@@ -17,7 +17,7 @@
     "@iskotify/ui": "workspace:*",
     "@iskotify/utils": "workspace:*",
     "@supabase/ssr": "^0.12.7",
-    "@upstash/redis": "1.41.0",
+    "@upstash/redis": "1.41.1",
     "fflate": "^0.8.3",
     "googleapis": "^188.0.0",
     "nativewind": "^4.2.7",
@@ -33,7 +33,7 @@
   },
   "devDependencies": {
     "@iskotify/tsconfig": "workspace:*",
-    "@types/node": "^22.20.5",
+    "@types/node": "^22.20.7",
     "@types/papaparse": "5.5.2",
     "@types/react": "~19.2.10",
     "@types/react-dom": "~19.2.0",
