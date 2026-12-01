@@ -1,13 +1,15 @@
 import type { Listing } from '@iskotify/utils'
 
+const MANILA_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Manila',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
 /** Current calendar date in Asia/Manila as YYYY-MM-DD. */
 export function todayManilaIso(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Manila',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now)
+  return MANILA_DATE_FORMATTER.format(now)
 }
 
 /**
