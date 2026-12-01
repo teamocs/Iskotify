@@ -30,7 +30,7 @@ export function initAnalytics(): void {
     posthog.init(KEY, {
       api_host: HOST,
       capture_pageview: false,  // sent manually via screenView() on route change
-      autocapture: true,        // DOM click/element autocapture (web only)
+      autocapture: false,       // off: DOM click capture leaks $el_text (names, emails, income/IP labels)
       persistence: 'localStorage+cookie',
       person_profiles: 'identified_only',
     })
@@ -52,7 +52,7 @@ export function setAnalyticsConsent(next: boolean): void {
       if (!started) initAnalytics()
       else {
         posthog.opt_in_capturing()
-        posthog.set_config({ autocapture: true })
+        posthog.set_config({ autocapture: false })
       }
       if (started && heldId) posthog.identify(heldId)
     } else {

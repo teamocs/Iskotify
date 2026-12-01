@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@iskotify/utils'
 import { checkAndIncrementRate } from '@/lib/redis/rateLimiter'
-import { BUG_SCREENSHOT_BUCKET, bugScreenshotPath } from '@/lib/admin/bugScreenshot'
+import { BUG_SCREENSHOT_BUCKET, bugScreenshotPath, isOwnedBugScreenshotPath } from '@/lib/admin/bugScreenshot'
 
 export const runtime = 'nodejs'
 
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
   const paths = [...new Set(
     ((reports ?? []) as { image_url: string | null }[])
       .map(r => bugScreenshotPath(r.image_url))
-      .filter((p): p is string => !!p),
+      .filter((p): p is string => !!p && isOwnedBugScreenshotPath(p, uid)),
   )]
   if (paths.length > 0) {
     const { error: removeError } = await supabase.storage.from(BUG_SCREENSHOT_BUCKET).remove(paths)

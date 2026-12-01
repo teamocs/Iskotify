@@ -13,7 +13,7 @@ import { SQLiteTable } from 'drizzle-orm/sqlite-core'
 import * as schema from '../../db/schema'
 import { CREATE_SQL, MIGRATIONS } from '../../db/client'
 import type { DrizzleClient } from '../../db/client'
-import { resetStudyData, STUDY_TABLES } from '../resetStudyData'
+import { resetStudyData, resetAllAccountData, STUDY_TABLES } from '../resetStudyData'
 
 /** The student's study data: every one of these must be empty after a reset. */
 const CLEARED = [
@@ -90,6 +90,15 @@ describe('resetStudyData', () => {
 
   it('STUDY_TABLES is exactly the cleared set', () => {
     expect(STUDY_TABLES.map(t => getTableName(t)).sort()).toEqual([...CLEARED].sort())
+  })
+})
+
+describe('resetAllAccountData (used by Delete Account)', () => {
+  it('clears every study table AND notes, labels, assignments, and sent-report queue', async () => {
+    const { raw, db } = makeDb()
+    seed(raw)
+    await resetAllAccountData(db)
+    for (const t of [...CLEARED, ...KEPT]) expect([t, count(raw, t)]).toEqual([t, 0])
   })
 })
 

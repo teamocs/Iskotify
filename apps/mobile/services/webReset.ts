@@ -10,6 +10,7 @@
 // typeof guards so importing this module never breaks native bundling/tests.
 // Callers MUST only invoke clearWebData() when Platform.OS === 'web'.
 import { supabase } from './supabase'
+import { suspendWebPersist } from '../db/webPersist'
 
 const WEB_DB_NAME = 'iskotify'
 
@@ -57,10 +58,22 @@ function clearSupabaseLocalStorage(): void {
 }
 
 /**
+ * Wipe persisted browser storage (sql.js IndexedDB + Supabase localStorage
+ * session keys) without triggering a signOut or page reload. Suspends web
+ * persistence first so a pending debounce timer or pagehide listener cannot
+ * write the in-memory database back after deletion.
+ */
+export async function wipeWebStorage(): Promise<void> {
+  suspendWebPersist()
+  await deleteWebDatabase()
+  clearSupabaseLocalStorage()
+}
+
+/**
  * Fully reset a signed-in web user, then hard-reload to /auth/sign-in.
  *
  *   1. supabase.auth.signOut()       (best-effort)
- *   2. indexedDB.deleteDatabase()    (the sql.js persistence)
+ *   2. suspendWebPersist() + indexedDB.deleteDatabase()
  *   3. clear sb-* / supabase localStorage session keys
  *   4. window.location.replace('/auth/sign-in')  (hard reload)
  */
@@ -72,11 +85,8 @@ export async function clearWebData(): Promise<void> {
     console.warn('[webReset] signOut (non-fatal):', e)
   }
 
-  // 2. Drop the persisted sql.js IndexedDB database.
-  await deleteWebDatabase()
-
-  // 3. Clear the Supabase session from localStorage.
-  clearSupabaseLocalStorage()
+  // 2–3. Suspend further persists, drop IndexedDB, clear Supabase localStorage.
+  await wipeWebStorage()
 
   // 4. Hard reload so the fresh empty DB + no session take effect.
   try {

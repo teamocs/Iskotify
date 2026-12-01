@@ -38,3 +38,15 @@ export function bugScreenshotPath(imageUrl: string | null | undefined): string |
   if (!path || path.split('/').some(seg => seg === '' || seg === '..' || seg === '.')) return null
   return path
 }
+
+/**
+ * True only when `path` is scoped under the user's own `<uid>/` prefix in
+ * `app-bug-reports` (migration 079). Prevents a user from naming another user's
+ * flat screenshot filename in `app_bug_reports.image_url` and deleting it via
+ * the service-role `/api/account/delete` storage call.
+ */
+export function isOwnedBugScreenshotPath(path: string, userId: string): boolean {
+  const uid = userId.trim()
+  if (!uid || uid.includes('/')) return false
+  return path.startsWith(`${uid}/`)
+}

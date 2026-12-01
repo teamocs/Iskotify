@@ -9,7 +9,8 @@ import path from 'path'
 const root = path.join(__dirname, '..')
 const config = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')) as {
   cleanUrls?: boolean
-  rewrites?: Array<{ source: string; destination: string }>
+  rewrites?: { source: string; destination: string }[]
+  headers?: { source: string; headers: { key: string; value: string }[] }[]
 }
 
 function dynamicRoutes(dir: string, prefix = ''): string[] {
@@ -40,6 +41,17 @@ describe('vercel.json web routing', () => {
     // No .html: with cleanUrls Vercel serves the file only at its clean path.
     const destination = '/' + route
     expect(config.rewrites).toEqual(expect.arrayContaining([{ source, destination }]))
+  })
+
+  it('sets clickjacking and transport security headers on all routes', () => {
+    const catchAll = config.headers?.find(h => h.source === '/(.*)')
+    expect(catchAll?.headers).toEqual(expect.arrayContaining([
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+      { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
+    ]))
   })
 })
 

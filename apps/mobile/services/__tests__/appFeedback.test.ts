@@ -146,13 +146,19 @@ describe('submitBugReport', () => {
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ image_url: null }))
   })
 
-  it('sends the signed-in user id when a session exists', async () => {
+  it('sends the signed-in user id and prefixes screenshot uploads with <uid>/', async () => {
     const insert = mockTableInsert()
+    const { upload } = mockStorageBucket()
     supabase.auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'user-42' } } } })
 
-    await submitBugReport({ screen: 'General', description: 'hi' })
+    await submitBugReport({ screen: 'General', description: 'hi', imageUri: 'file:///tmp/shot.png' })
 
-    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'user-42' }))
+    const uploadedPath = upload.mock.calls[0][0] as string
+    expect(uploadedPath).toMatch(/^user-42\/\d+-[a-z0-9]+\.png$/)
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+      user_id: 'user-42',
+      image_url: uploadedPath,
+    }))
   })
 
   it('returns false (no throw) when the insert returns an error object', async () => {

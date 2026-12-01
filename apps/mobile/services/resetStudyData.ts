@@ -12,6 +12,10 @@ import {
   coachPhrases,
   examRuns,
   resultWatches,
+  notes,
+  noteLabels,
+  noteLabelAssignments,
+  questionFeedback,
 } from '../db/schema'
 
 /**
@@ -46,5 +50,20 @@ export const STUDY_TABLES = [
 export async function resetStudyData(db: DrizzleClient): Promise<void> {
   await db.transaction((tx) => {
     for (const table of STUDY_TABLES) tx.delete(table).run()
+  })
+}
+
+/**
+ * Clears ALL personal data on this device (study tables + notes + labels +
+ * sent-report queue) in one transaction. Used by Delete Account so a later
+ * user on a shared device can never inherit or upload the deleted user's notes.
+ */
+export async function resetAllAccountData(db: DrizzleClient): Promise<void> {
+  await db.transaction((tx) => {
+    for (const table of STUDY_TABLES) tx.delete(table).run()
+    tx.delete(noteLabelAssignments).run()
+    tx.delete(noteLabels).run()
+    tx.delete(notes).run()
+    tx.delete(questionFeedback).run()
   })
 }

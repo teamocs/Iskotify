@@ -96,7 +96,7 @@ export function DeleteAccountSheet({ visible, onClose, onDeleted }: Props) {
           We keep nothing about you afterwards, except the purchase records tax law requires if you bought Full Access, no longer linked to you.
         </Text>
         <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
-          Your notes on this device stay until you delete them from Notes. Usage analytics are not removed by this button; email teamocsph@gmail.com and we will delete what is linked to you.
+          This also clears your study data and notes on this device. Usage analytics are not removed by this button; email teamocsph@gmail.com and we will delete what is linked to you.
         </Text>
 
         <TextField
