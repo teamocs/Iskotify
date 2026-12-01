@@ -113,9 +113,17 @@ export async function POST(
     return NextResponse.json({ error: `Unknown table: ${params.table}` }, { status: 400 })
   }
 
-  const body = await req.json()
+  let body: unknown
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 })
+  }
   const allowedCols = new Set(config.columns.map(c => c.name))
-  const filtered = filterBody(body, allowedCols)
+  const filtered = filterBody(body as Record<string, unknown>, allowedCols)
 
   // Handle id based on idType
   if (config.idType === 'uuid') {
@@ -164,14 +172,24 @@ export async function PATCH(
     return NextResponse.json({ error: 'id query param is required' }, { status: 400 })
   }
 
-  const body = await req.json()
+  let body: unknown
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 })
+  }
   const allowedCols = new Set(config.columns.map(c => c.name))
   // Strip the id column from the update payload to avoid PK conflicts
   allowedCols.delete(config.idColumn)
-  const filtered = filterBody(body, allowedCols)
+  const filtered = filterBody(body as Record<string, unknown>, allowedCols)
 
-  // Always touch updated_at (all Data Manager tables have it)
-  const update = { ...filtered, updated_at: new Date().toISOString() }
+  // Touch updated_at only on tables that actually carry the column (upcat_passages does not).
+  const update = config.hasUpdatedAt === false
+    ? filtered
+    : { ...filtered, updated_at: new Date().toISOString() }
 
   const { error } = await supabase
     .from(config.table)

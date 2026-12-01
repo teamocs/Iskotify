@@ -513,6 +513,27 @@ describe('PATCH /api/admin/data/[table]', () => {
     expect(typeof updated.updated_at).toBe('string')
   })
 
+  it('does NOT inject updated_at when PATCHing upcat_passages (table has no updated_at column)', async () => {
+    adminUser()
+    mockUpdate.mockResolvedValueOnce({ error: null })
+    const { PATCH } = await import('../[table]/route')
+    const res = await PATCH(
+      makePatchReq('upcat_passages', 'rc-01', { subtest: 'Reading Comprehension', passage_text: 'Updated text' }),
+      makeContext('upcat_passages'),
+    )
+    expect(res.status).toBe(200)
+    const updated = lastUpdateArg as Record<string, unknown>
+    expect(updated).not.toHaveProperty('updated_at')
+    expect(updated).toEqual({ subtest: 'Reading Comprehension', passage_text: 'Updated text' })
+  })
+
+  it('returns 400 when PATCH body is not a JSON object', async () => {
+    adminUser()
+    const { PATCH } = await import('../[table]/route')
+    const res = await PATCH(makePatchReq('upcat_facts', 'uuid-1', null), makeContext('upcat_facts'))
+    expect(res.status).toBe(400)
+  })
+
   it('does not include idColumn in update payload', async () => {
     adminUser()
     mockUpdate.mockResolvedValueOnce({ error: null })

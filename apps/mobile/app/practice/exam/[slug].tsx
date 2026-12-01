@@ -549,8 +549,17 @@ export default function BlueprintExam() {
 
   function resumeExam() { restoreRun() }
 
-  /** "Submit what I answered": restore the expired run, then submit it for what it holds. */
-  function submitStaleRun() {
+  /** "Submit what I answered": verify free-mock cap (if full mock), restore the expired run, then submit it. */
+  async function submitStaleRun() {
+    const run = savedRunRef.current
+    if (!run) return
+    if (run.mode !== 'sprint' && slug) {
+      const ok = await fullMockAllowedNow(db, slug, runKeyFor('exam', slug))
+      if (!ok) {
+        setFullMockLocked(true)
+        return
+      }
+    }
     if (restoreRun()) setSubmitStale(true)
   }
 
@@ -617,12 +626,12 @@ export default function BlueprintExam() {
     send('START')
   }
 
-  /** One saved run per exam: starting the other mode replaces it, so ask first. */
+  /** One saved run per exam: starting a fresh attempt replaces it, so ask first. */
   function requestStart(mode: 'full' | 'sprint') {
     const savedMode = savedRunRef.current?.mode === 'sprint' ? 'sprint' : 'full'
-    if (!resumeAvailable || savedMode === mode) { void startExam(mode); return }
+    if (!resumeAvailable) { void startExam(mode); return }
     confirmAction(
-      mode === 'sprint' ? 'Start a Study Sprint?' : 'Start a Full Mock?',
+      mode === 'sprint' ? 'Start a Study Sprint?' : 'Start a new Full Mock?',
       `Your saved ${savedMode === 'sprint' ? 'Study Sprint' : 'Full Mock'} will be replaced and its answers lost.`,
       'Start',
       () => void startExam(mode),
@@ -687,7 +696,13 @@ export default function BlueprintExam() {
       // prestart screen stops offering "Resume" for a completed attempt. Only
       // once everything above (the part that can throw) worked: a failed submit
       // keeps the saved run. (blueprint is always set while a run is up.)
-      if (slug) void clearRun(runKeyFor('exam', slug)).catch(err => console.warn('[exam/[slug]] clearRun failed:', err))
+      if (slug) {
+        try {
+          await clearRun(runKeyFor('exam', slug))
+        } catch (err) {
+          console.warn('[exam/[slug]] clearRun failed:', err)
+        }
+      }
 
       // Finding #2: telemetry is best-effort — it must never gate the results
       // screen. The run is already 'submitting'; if this insert rejects
@@ -702,22 +717,23 @@ export default function BlueprintExam() {
       // Every section row of this sitting shares attemptKey so Progress/Best
       // group them as one attempt; a Study Sprint is a different kind so it is
       // never mistaken for a full mock.
-      // sectionResults only holds REACHED questions (the same set the attempt rows
-      // cover), so a section's total is what the student saw and a section never
-      // reached (early submit / total timer ran out) has no row, not a 0% session.
-      for (const sec of sectionResults) {
-        void recordSession({
-          listingSlug: slug,
-          topicId: '',
-          deckId: '',
-          score: sec.correct,
-          total: sec.total,
-          startTime: startedAt,
-          subtest: sec.subtest,
-          kind: examMode === 'sprint' ? 'sprint' : 'mock',
-          attemptKey: startedAt,
-        }).catch(err => console.warn('[exam/[slug]] recordSession failed:', err))
-      }
+      // Await (best-effort) so tapping "Retake exam" immediately sees the
+      // committed mock row when checking free limits.
+      await Promise.allSettled(
+        sectionResults.map(sec =>
+          recordSession({
+            listingSlug: slug,
+            topicId: '',
+            deckId: '',
+            score: sec.correct,
+            total: sec.total,
+            startTime: startedAt,
+            subtest: sec.subtest,
+            kind: examMode === 'sprint' ? 'sprint' : 'mock',
+            attemptKey: startedAt,
+          }).catch(err => console.warn('[exam/[slug]] recordSession failed:', err)),
+        ),
+      )
     }
 
     if (isUpcat) {

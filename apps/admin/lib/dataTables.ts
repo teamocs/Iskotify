@@ -19,6 +19,8 @@ export interface DataTableConfig {
   /** One-line description of what this table feeds in the mobile app (shown in the
    *  per-page help pill + the /admin/guide reference). */
   helpText?: string
+  /** Whether the Postgres table has an `updated_at` column (defaults to true). */
+  hasUpdatedAt?: boolean
 }
 
 export const DATA_TABLE_CONFIGS: DataTableConfig[] = [
@@ -152,7 +154,7 @@ export const DATA_TABLE_CONFIGS: DataTableConfig[] = [
       { name: 'country_region', label: 'Country/Region', type: 'text' },
       { name: 'courses_covered', label: 'Courses Covered (JSON array)', type: 'json' },
       { name: 'managing_body', label: 'Managing Body', type: 'text' },
-      { name: 'slots', label: 'Slots', type: 'number' },
+      { name: 'slots', label: 'Slots', type: 'text' },
       { name: 'requirements', label: 'Requirements', type: 'textarea' },
       { name: 'immigration_outcome', label: 'Immigration Outcome', type: 'text' },
       { name: 'website', label: 'Website', type: 'text' },
@@ -179,7 +181,7 @@ export const DATA_TABLE_CONFIGS: DataTableConfig[] = [
       { name: 'type', label: 'Type', type: 'text' },
       { name: 'is_suc', label: 'Is SUC', type: 'boolean' },
       { name: 'is_luc', label: 'Is LUC', type: 'boolean' },
-      { name: 'deped_school_id', label: 'DepEd School ID', type: 'text' },
+      { name: 'deped_school_id', label: 'DepEd School ID', type: 'number' },
       { name: 'rank_in_province', label: 'Rank in Province', type: 'number' },
     ],
   },
@@ -195,7 +197,7 @@ export const DATA_TABLE_CONFIGS: DataTableConfig[] = [
       { name: 'school_id', label: 'School ID (FK → tertiary_schools.id)', type: 'text', required: true },
       { name: 'data_tier', label: 'Data Tier', type: 'text' },
       { name: 'institution_type', label: 'Institution Type', type: 'text' },
-      { name: 'year_established', label: 'Year Established', type: 'number' },
+      { name: 'year_established', label: 'Year Established', type: 'text' },
       { name: 'known_for_courses', label: 'Known For Courses (JSON array)', type: 'json' },
       { name: 'prc_top_courses', label: 'PRC Top Courses (JSON array)', type: 'json' },
       { name: 'ched_coe_cod', label: 'CHED COE/COD', type: 'text' },
@@ -206,8 +208,8 @@ export const DATA_TABLE_CONFIGS: DataTableConfig[] = [
       { name: 'application_open', label: 'Application Open', type: 'text' },
       { name: 'application_close', label: 'Application Close', type: 'text' },
       { name: 'exam_month', label: 'Exam Month', type: 'text' },
-      { name: 'estimated_passing_rate', label: 'Estimated Passing Rate', type: 'number' },
-      { name: 'estimated_slots', label: 'Estimated Slots', type: 'number' },
+      { name: 'estimated_passing_rate', label: 'Estimated Passing Rate', type: 'text' },
+      { name: 'estimated_slots', label: 'Estimated Slots', type: 'text' },
       { name: 'tuition_fee_range', label: 'Tuition Fee Range', type: 'text' },
       { name: 'free_tuition', label: 'Free Tuition', type: 'boolean' },
       { name: 'academic_calendar', label: 'Academic Calendar', type: 'text' },
@@ -216,7 +218,7 @@ export const DATA_TABLE_CONFIGS: DataTableConfig[] = [
       { name: 'website_url', label: 'Website URL', type: 'text' },
       { name: 'application_portal_url', label: 'Application Portal URL', type: 'text' },
       { name: 'facebook_url', label: 'Facebook URL', type: 'text' },
-      { name: 'exam_difficulty', label: 'Exam Difficulty', type: 'text' },
+      { name: 'exam_difficulty', label: 'Exam Difficulty', type: 'number' },
       { name: 'notable_programs', label: 'Notable Programs (JSON array)', type: 'json' },
       { name: 'prc_strong_boards', label: 'PRC Strong Boards (JSON array)', type: 'json' },
       { name: 'notes', label: 'Notes', type: 'textarea' },
@@ -243,8 +245,8 @@ export const DATA_TABLE_CONFIGS: DataTableConfig[] = [
       { name: 'raw_pass_rate', label: 'Raw Pass Rate', type: 'number' },
       { name: 'total_examinees', label: 'Total Examinees', type: 'number' },
       { name: 'total_passers', label: 'Total Passers', type: 'number' },
-      { name: 'years_with_data', label: 'Years With Data', type: 'number' },
-      { name: 'exam_periods', label: 'Exam Periods', type: 'text' },
+      { name: 'years_with_data', label: 'Years With Data', type: 'text' },
+      { name: 'exam_periods', label: 'Exam Periods', type: 'number' },
       { name: 'tertiary_school_id', label: 'Tertiary School ID', type: 'text' },
     ],
   },
@@ -270,7 +272,7 @@ export const DATA_TABLE_CONFIGS: DataTableConfig[] = [
       { name: 'quality_tier', label: 'Quality Tier', type: 'text' },
       { name: 'accreditations', label: 'Accreditations (JSON array)', type: 'json' },
       { name: 'has_prc_board', label: 'Has PRC Board', type: 'boolean' },
-      { name: 'qs_subject_rank', label: 'QS Subject Rank', type: 'number' },
+      { name: 'qs_subject_rank', label: 'QS Subject Rank', type: 'text' },
       { name: 'data_confidence', label: 'Data Confidence', type: 'text' },
       { name: 'tertiary_school_id', label: 'Tertiary School ID', type: 'text' },
     ],
@@ -425,6 +427,7 @@ export const DATA_TABLE_CONFIGS: DataTableConfig[] = [
     label: 'UPCAT Passages',
     idColumn: 'set_id',
     idType: 'text',
+    hasUpdatedAt: false,
     searchColumns: ['set_id', 'subtest'],
     helpText: 'Reading passages shared by sets of upcat_questions (e.g. Reading Comprehension). set_id is referenced by upcat_questions.set_id. Questions themselves are managed via the UPCAT question-bank importer.',
     columns: [

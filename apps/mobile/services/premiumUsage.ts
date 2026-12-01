@@ -65,9 +65,17 @@ export async function countPracticeHeld(db: DrizzleClient, exceptKey: string, no
   return held
 }
 
-/** Is another full mock of this exam unfinished? (UPCAT has two full-mock routes.) */
-export async function hasHeldFullMock(db: DrizzleClient, listingSlug: string, exceptKey: string, now: number = Date.now()): Promise<boolean> {
-  return (await openRuns(db, exceptKey, now)).some(r =>
-    r.kind === 'exam' ? r.slug === listingSlug && r.mode === 'full'
-      : r.kind === 'upcat' && listingSlug === 'upcat' && upcatDrillKind(r.slug, r.mode) === 'mock')
+/**
+ * Is another full mock of this exam unfinished? (UPCAT has two full-mock routes.)
+ * Full mocks have a lifetime per-exam cap (not a daily cap), and an expired full
+ * mock can still be submitted until discarded, so ANY saved full mock holds the
+ * slot regardless of age.
+ */
+export async function hasHeldFullMock(db: DrizzleClient, listingSlug: string, exceptKey: string, _now: number = Date.now()): Promise<boolean> {
+  const rows = await db.select().from(examRuns)
+  return rows.some(r =>
+    r.runKey !== exceptKey && (
+      r.kind === 'exam' ? r.slug === listingSlug && r.mode === 'full'
+        : r.kind === 'upcat' && listingSlug === 'upcat' && upcatDrillKind(r.slug, r.mode) === 'mock'
+    ))
 }

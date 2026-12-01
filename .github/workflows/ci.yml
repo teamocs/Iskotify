@@ -51,3 +51,11 @@ jobs:
         run: pnpm turbo run test
         env:
           CI: 'true'
+
+      # Both vercel.json files disable PR preview builds (master-only deploys),
+      # so gate PRs here on both production builds before merge.
+      - name: Build (admin)
+        run: pnpm --filter @iskotify/admin build
+
+      - name: Build (mobile web)
+        run: pnpm --filter @iskotify/mobile exec expo export -p web

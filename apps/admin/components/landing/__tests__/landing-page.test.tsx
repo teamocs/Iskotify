@@ -32,7 +32,12 @@ const LISTING = {
 }
 vi.mock('@iskotify/utils', () => ({
   createServerClient: () => ({
-    from: () => ({ select: () => ({ order: () => Promise.resolve({ data: [LISTING] }) }) }),
+    from: () => ({
+      select: () => ({
+        neq: () => ({ order: () => Promise.resolve({ data: [LISTING] }) }),
+        order: () => Promise.resolve({ data: [LISTING] }),
+      }),
+    }),
   }),
 }))
 

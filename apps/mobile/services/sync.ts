@@ -954,10 +954,30 @@ export interface SyncOnLaunchOptions {
   guest?: boolean
 }
 
+/**
+ * Ask Postgres for its UTC clock (migration 080 `server_now()`). Keeps the
+ * incremental `updated_at` cursor immune to a fast device clock that would
+ * otherwise permanently skip catalog updates and unpublishes. Falls back to
+ * `Date.now()` if offline or before migration 080 is applied.
+ */
+async function fetchServerNowMs(): Promise<number> {
+  try {
+    const rpc = (supabase as unknown as { rpc?: (fn: string) => PromiseLike<{ data?: unknown; error?: unknown }> }).rpc
+    if (typeof rpc === 'function') {
+      const { data, error } = await rpc.call(supabase, 'server_now')
+      if (!error && typeof data === 'number' && Number.isFinite(data) && data > 0) {
+        return data
+      }
+    }
+  } catch { /* fall back to device clock */ }
+  return Date.now()
+}
+
 export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions = {}): Promise<void> {
   markSyncStart()
-  // Captured BEFORE the first query: the cursor written at the end is this minus the margin.
-  const syncStartedAt = Date.now()
+  // Captured BEFORE the first query (preferring server UTC time): the cursor
+  // written at the end is this minus the margin.
+  const syncStartedAt = await fetchServerNowMs()
   try {
     const [settingsRows, focusRows] = await Promise.all([
       db.select().from(userSettings).where(eq(userSettings.id, 1)).limit(1),

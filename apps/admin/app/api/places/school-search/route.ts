@@ -69,10 +69,12 @@ export async function GET(req: NextRequest) {
 
   // 2. Cache miss (or no Redis) — this request would bill a live Places call,
   // so rate-limit it per client IP. Cache hits above are never throttled.
-  // checkAndIncrementRate fails open when Redis is unconfigured/unreachable.
+  // Fail closed in production when Redis is unavailable so an outage cannot
+  // expose the billed Google Places key to unbounded traffic.
   const rate = await checkAndIncrementRate(`school-search:${clientIp(req)}`, {
     max: RATE_MAX,
     windowSec: RATE_WINDOW_SEC,
+    failClosed: process.env.NODE_ENV === 'production',
   })
   if (!rate.allowed) {
     return NextResponse.json(

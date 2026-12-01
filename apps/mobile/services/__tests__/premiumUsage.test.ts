@@ -170,12 +170,16 @@ describe('saved runs hold part of the free limits', () => {
     expect(await hasHeldFullMock(db, 'ustet', '', NOW)).toBe(false)
   })
 
-  it('the UPCAT runner full mock counts for upcat only; sprints, drills and expired mocks never do', async () => {
+  it('the UPCAT runner full mock counts for upcat even after expiring overnight; sprints and drills never do', async () => {
     const { db } = makeDb()
     await save(db, 'upcat:all:full')
     expect(await hasHeldFullMock(db, 'upcat', 'exam:upcat', NOW)).toBe(true)
     expect(await hasHeldFullMock(db, 'all', '', NOW)).toBe(false)
+    // An overnight expired full mock can still be submitted until discarded, so it keeps holding the slot.
     await save(db, 'upcat:all:full', { endTime: MANILA_MIDNIGHT - 1 }, MANILA_MIDNIGHT - 60_000)
+    expect(await hasHeldFullMock(db, 'upcat', '', NOW)).toBe(true)
+    // Clearing it leaves only sprints and drills, which never hold a full-mock slot.
+    await db.delete(schema.examRuns)
     await save(db, 'exam:upcat', { mode: 'sprint' })
     await save(db, 'upcat:all:quick')
     expect(await hasHeldFullMock(db, 'upcat', '', NOW)).toBe(false)
