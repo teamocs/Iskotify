@@ -12,16 +12,15 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const router = useRouter()
 
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
     setLoading(true)
     try {
+      const supabase = createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      )
       const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) {
         setError('Invalid email or password')
@@ -72,7 +71,7 @@ export default function LoginPage() {
             />
           </div>
           {error && (
-            <p className="text-sm text-danger bg-danger-soft rounded-[10px] px-3 py-2">{error}</p>
+            <p role="alert" className="text-sm text-danger bg-danger-soft rounded-[10px] px-3 py-2">{error}</p>
           )}
           <button
             type="submit"

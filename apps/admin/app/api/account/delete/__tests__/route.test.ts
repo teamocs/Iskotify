@@ -39,10 +39,12 @@ beforeEach(() => {
     order.push('list')
     return {
       data: [
-        { image_url: 'abc123.jpg' },
-        { image_url: 'https://x.supabase.co/storage/v1/object/public/app-bug-reports/old/shot.png' },
+        { image_url: `${UID}/1700000000000-abc123.jpg` },
+        { image_url: `https://x.supabase.co/storage/v1/object/public/app-bug-reports/${UID}/shot.png` },
         { image_url: null },
+        { image_url: `${UID}/1700000000000-abc123.jpg` },
         { image_url: 'abc123.jpg' },
+        { image_url: '22222222-2222-4222-8222-222222222222/victim.png' },
         { image_url: '../escape' },
       ],
       error: null,
@@ -115,12 +117,12 @@ describe('POST /api/account/delete: happy path', () => {
     expect(order).toEqual(['getUser', 'list', 'remove', 'rpc', 'deleteUser'])
   })
 
-  it("removes exactly the user's own screenshot paths from the private bucket (deduplicated, bad values dropped)", async () => {
+  it("removes only the user's own <uid>/ screenshot paths from the private bucket (foreign, flat and bad values dropped)", async () => {
     await POST(req())
     expect(mockFrom).toHaveBeenCalledWith('app_bug_reports')
     expect(mockEq).toHaveBeenCalledWith('user_id', UID)
     expect(mockStorageFrom).toHaveBeenCalledWith('app-bug-reports')
-    expect(mockRemove).toHaveBeenCalledWith(['abc123.jpg', 'old/shot.png'])
+    expect(mockRemove).toHaveBeenCalledWith([`${UID}/1700000000000-abc123.jpg`, `${UID}/shot.png`])
   })
 
   it('skips the storage call when the user has no screenshots', async () => {

@@ -170,19 +170,14 @@ export default function EstimatorGradesScreen() {
     try {
       const patch: Parameters<typeof updateSettings>[1] = {}
       if (consented) {
-        const g8 = parseGwaText(g8Text)
-        const g9 = parseGwaText(g9Text)
-        const g10 = parseGwaText(g10Text)
-        const g11 = parseGwaText(g11Text)
-
-        if (g8 !== null) patch.hsGwaG8 = g8
-        if (g9 !== null) patch.hsGwaG9 = g9
-        if (g10 !== null) patch.hsGwaG10 = g10
-        if (g11 !== null) patch.hsGwaG11 = g11
+        patch.hsGwaG8 = parseGwaText(g8Text)
+        patch.hsGwaG9 = parseGwaText(g9Text)
+        patch.hsGwaG10 = parseGwaText(g10Text)
+        patch.hsGwaG11 = parseGwaText(g11Text)
         patch.isIndigenous = isIndigenous
       }
-      if (schoolType !== null) patch.schoolType = schoolType
-      if (targetCampus !== null) patch.targetCampus = targetCampus
+      patch.schoolType = schoolType
+      patch.targetCampus = targetCampus
 
       await updateSettings(db, patch)
       router.back()

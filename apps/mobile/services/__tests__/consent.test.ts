@@ -81,6 +81,16 @@ describe('sensitive consent', () => {
     })
     expect(mockSchedule).toHaveBeenCalledWith(db)
   })
+
+  it('clamps sensitiveWithdrawnAt above a forward-skewed grant timestamp so withdrawal always wins', async () => {
+    const db = makeDb()
+    await updateSettings(db, { gwa: 92, sensitiveConsentAt: 9_000_000 })
+    await withdrawSensitiveConsent(db, 5000)
+    const s = await getSettings(db)
+    expect(s.sensitiveConsentAt).toBe(0)
+    expect(s.sensitiveWithdrawnAt).toBe(9_000_001)
+    expect(s.gwa).toBeNull()
+  })
 })
 
 describe('setAnalyticsOptIn', () => {

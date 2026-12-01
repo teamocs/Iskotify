@@ -36,7 +36,7 @@ import {
   subjects, topics, flashcards, listings, userSettings,
   focusListings, savedDecks, userProgress, practiceSessions,
   userRequirements, questionAttempts, flashcardSrs, studyPlanItems,
-  notes as notesTable, noteLabels, noteLabelAssignments,
+  notes as notesTable, noteLabels, noteLabelAssignments, questionFeedback,
   upcatPassages, upcatQuestions, upcatFacts, upcatCutoffs,
   careerCourses, careerDestinations, careerCountries, careerPrograms,
   aiCareerImpact, careerFacts,
@@ -383,6 +383,52 @@ const USER_SETTINGS_RESET = {
 
 const trimmed = (v: string | null | undefined): string => (typeof v === 'string' ? v.trim() : '')
 
+/**
+ * Wipe all personal data for the current account from local SQLite while
+ * preserving the synced read-only catalog, sync cursor, and device prefs.
+ * Reused on account switch (`reconcileAccountOwner`) and explicit Sign Out
+ * so a shared device never exposes the previous student's profile, grades,
+ * income, notes, or reminders.
+ */
+export async function clearLocalAccountData(
+  db: DrizzleClient,
+  nextOwnerUserId = '',
+): Promise<void> {
+  cancelPendingPush()
+  const reminderNotes = await db.select({ id: notesTable.id }).from(notesTable).where(isNotNull(notesTable.reminderAt))
+  await db.transaction((tx) => {
+    for (const table of STUDY_TABLES) {
+      if (table === userSettings) continue
+      tx.delete(table).run()
+    }
+    tx.delete(noteLabelAssignments).run()
+    tx.delete(noteLabels).run()
+    tx.delete(notesTable).run()
+    tx.delete(questionFeedback).run()
+    tx.insert(userSettings)
+      .values({ id: 1, ...USER_SETTINGS_RESET, ownerUserId: nextOwnerUserId })
+      .onConflictDoUpdate({ target: userSettings.id, set: { ...USER_SETTINGS_RESET, ownerUserId: nextOwnerUserId } })
+      .run()
+  })
+  if (reminderNotes.length > 0) {
+    // Loaded lazily: the notifications module pulls in expo-constants, which the
+    // sync engine (and its tests) must not depend on at import time.
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { cancelNoteReminder } = require('./notifications') as typeof import('./notifications')
+      for (const n of reminderNotes) await cancelNoteReminder(n.id).catch(() => undefined)
+    } catch (e) {
+      console.warn('[sync] could not cancel the previous account note reminders (non-fatal):', e)
+    }
+  }
+  // The previous person's analytics consent (and held id) must not carry over.
+  resetAnalytics()
+  // Nor their Full Access (the cache columns were reset above).
+  forgetPremiumState()
+  invalidate('')
+  scheduleWebPersist()
+}
+
 export async function reconcileAccountOwner(
   db: DrizzleClient,
   userId: string,
@@ -423,40 +469,8 @@ export async function reconcileAccountOwner(
     }
   }
 
-  // Different account: nothing queued for the previous user may be uploaded, and
-  // their note reminders must stop firing on this device.
-  cancelPendingPush()
-  const reminderNotes = await db.select({ id: notesTable.id }).from(notesTable).where(isNotNull(notesTable.reminderAt))
-  await db.transaction((tx) => {
-    for (const table of STUDY_TABLES) {
-      if (table === userSettings) continue
-      tx.delete(table).run()
-    }
-    tx.delete(noteLabelAssignments).run()
-    tx.delete(noteLabels).run()
-    tx.delete(notesTable).run()
-    tx.insert(userSettings)
-      .values({ id: 1, ...USER_SETTINGS_RESET, ownerUserId: userId })
-      .onConflictDoUpdate({ target: userSettings.id, set: { ...USER_SETTINGS_RESET, ownerUserId: userId } })
-      .run()
-  })
-  if (reminderNotes.length > 0) {
-    // Loaded lazily: the notifications module pulls in expo-constants, which the
-    // sync engine (and its tests) must not depend on at import time.
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { cancelNoteReminder } = require('./notifications') as typeof import('./notifications')
-      for (const n of reminderNotes) await cancelNoteReminder(n.id).catch(() => undefined)
-    } catch (e) {
-      console.warn('[sync] could not cancel the previous account note reminders (non-fatal):', e)
-    }
-  }
-  // The previous person's analytics consent (and held id) must not carry over.
-  resetAnalytics()
-  // Nor their Full Access (the cache columns were reset above).
-  forgetPremiumState()
-  invalidate('')
-  scheduleWebPersist()
+  // Different account: wipe all previous-user local data and cancel reminders.
+  await clearLocalAccountData(db, userId)
   return 'switched'
 }
 
@@ -653,11 +667,38 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
       const local = localRows[0]
       const str = (remote: string | undefined | null, localVal: string | undefined | null, dflt: string) =>
         nonEmpty(remote) ? remote : (localVal && localVal !== '[]' ? localVal : (remote ?? dflt))
+      const optStr = (key: keyof typeof remoteSettings, localVal: string | undefined | null): string | null => {
+        const remote = remoteSettings[key] as string | undefined | null
+        if (nonEmpty(remote)) return remote
+        if (!merging && key in remoteSettings) return null
+        return nonEmpty(localVal) ? localVal : null
+      }
+      const optNum = (key: keyof typeof remoteSettings, localVal: number | undefined | null): number | null => {
+        const remote = remoteSettings[key]
+        if (typeof remote === 'number' && Number.isFinite(remote)) return remote
+        if (!merging && key in remoteSettings && remote === null) return null
+        return typeof localVal === 'number' && Number.isFinite(localVal) ? localVal : null
+      }
       // Consent (P1b): each part is merged on its own (utils/consent.ts mergeConsent)
       // and an older backup never blanks it. A withdrawal of the sensitive-data
       // consent made on another device, if newer than this device's grant, also
       // clears the details here, so no device keeps them without consent.
       const consentValues = resolveConsent(local, remoteSettings, merging)
+      const sensitiveValues = consentValues.sensitiveConsentAt > 0
+        ? {
+            incomeBracket: optStr('incomeBracket', local?.incomeBracket),
+            gwa: optNum('gwa', local?.gwa),
+            hsGwaG8: optNum('hsGwaG8', local?.hsGwaG8),
+            hsGwaG9: optNum('hsGwaG9', local?.hsGwaG9),
+            hsGwaG10: optNum('hsGwaG10', local?.hsGwaG10),
+            hsGwaG11: optNum('hsGwaG11', local?.hsGwaG11),
+            isIndigenous: Boolean(
+              remoteSettings.isIndigenous !== undefined
+                ? remoteSettings.isIndigenous
+                : (local?.isIndigenous ?? false),
+            ),
+          }
+        : SENSITIVE_CLEARED
       const settingsValues = {
         id: 1,
         googleId: str(remoteSettings.googleId, local?.googleId, ''),
@@ -676,7 +717,13 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
         targetExams: str(remoteSettings.targetExams, local?.targetExams, '[]'),
         targetCourses: str(remoteSettings.targetCourses, local?.targetCourses, '[]'),
         schoolRegion: str(remoteSettings.schoolRegion, local?.schoolRegion, ''),
+        province: optStr('province', local?.province),
+        city: optStr('city', local?.city),
+        schoolType: optStr('schoolType', local?.schoolType),
+        targetCampus: optStr('targetCampus', local?.targetCampus),
+        scoreDisclaimerAck: Boolean(remoteSettings.scoreDisclaimerAck || local?.scoreDisclaimerAck),
         ...consentValues,
+        ...sensitiveValues,
       }
       await db.insert(userSettings)
         .values(settingsValues)
@@ -907,10 +954,30 @@ export interface SyncOnLaunchOptions {
   guest?: boolean
 }
 
+/**
+ * Ask Postgres for its UTC clock (migration 080 `server_now()`). Keeps the
+ * incremental `updated_at` cursor immune to a fast device clock that would
+ * otherwise permanently skip catalog updates and unpublishes. Falls back to
+ * `Date.now()` if offline or before migration 080 is applied.
+ */
+async function fetchServerNowMs(): Promise<number> {
+  try {
+    const rpc = (supabase as unknown as { rpc?: (fn: string) => PromiseLike<{ data?: unknown; error?: unknown }> }).rpc
+    if (typeof rpc === 'function') {
+      const { data, error } = await rpc.call(supabase, 'server_now')
+      if (!error && typeof data === 'number' && Number.isFinite(data) && data > 0) {
+        return data
+      }
+    }
+  } catch { /* fall back to device clock */ }
+  return Date.now()
+}
+
 export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions = {}): Promise<void> {
   markSyncStart()
-  // Captured BEFORE the first query: the cursor written at the end is this minus the margin.
-  const syncStartedAt = Date.now()
+  // Captured BEFORE the first query (preferring server UTC time): the cursor
+  // written at the end is this minus the margin.
+  const syncStartedAt = await fetchServerNowMs()
   try {
     const [settingsRows, focusRows] = await Promise.all([
       db.select().from(userSettings).where(eq(userSettings.id, 1)).limit(1),

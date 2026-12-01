@@ -70,8 +70,7 @@ export default function DeleteAccountPage() {
             <li>Your early-access sign-up, if you made one.</li>
           </ul>
           <p>
-            Your study data and notes on your own device are not on our servers. The app clears your study data
-            when you delete your account; any notes stay on that device until you delete them in Notes or uninstall the app.
+            When you delete your account in the app, your study data and notes on that device are also cleared so the next person on a shared device cannot see them.
           </p>
         </Section>
 

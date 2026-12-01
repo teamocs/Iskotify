@@ -5,7 +5,7 @@ import { createDrizzleClient, type DrizzleClient } from './client'
 import { registerWebPersist } from './webPersist'
 
 // Re-export so callers can import from the canonical db entry point on native.
-export { scheduleWebPersist, flushWebPersist } from './webPersist'
+export { scheduleWebPersist, flushWebPersist, suspendWebPersist } from './webPersist'
 
 export const DrizzleContext = createContext<DrizzleClient | null>(null)
 
@@ -33,9 +33,9 @@ function WebDrizzleProvider({ children }: { children: React.ReactNode }) {
         const { openWebDatabase, makeIndexedDbStore } = await import('./web/openWebDatabase')
         const handle = await openWebDatabase(makeIndexedDbStore())
         if (cancelled) return
-        // Register the scheduler (+ finding #3's immediate flush) so services/
-        // hooks can call scheduleWebPersist()/flushWebPersist().
-        registerWebPersist(handle.schedulePersist, handle.flush)
+        // Register the scheduler (+ finding #3's immediate flush + suspend for full wipes)
+        // so services/hooks can call scheduleWebPersist()/flushWebPersist()/suspendWebPersist().
+        registerWebPersist(handle.schedulePersist, handle.flush, handle.suspendPersist)
         setDb(handle.db as unknown as DrizzleClient)
       } catch (err) {
         console.error('[DrizzleProvider] web db init failed:', err)

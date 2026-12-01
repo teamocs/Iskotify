@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { createServerClient } from '@iskotify/utils'
 import type { Listing } from '@iskotify/utils'
+import { filterOpenListings } from '@/lib/landing/openListings'
 import { Nav } from '@/components/landing/Nav'
 import { Hero } from '@/components/landing/Hero'
 import { TodaySection } from '@/components/landing/TodaySection'
@@ -51,8 +52,9 @@ async function getListings(): Promise<Listing[]> {
     const { data } = await supabase
       .from('listings')
       .select('id, title, slug, type, status, provider, region, grant_amount, coverage, deadline, exam_date, external_url')
+      .neq('status', 'closed')
       .order('deadline', { ascending: true, nullsFirst: false })
-    return (data as Listing[]) ?? []
+    return filterOpenListings((data as Listing[]) ?? [])
   } catch {
     return []
   }

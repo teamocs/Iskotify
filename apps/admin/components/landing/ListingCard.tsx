@@ -13,11 +13,12 @@ const TYPE_STYLES: Record<string, { badge: string; label: string; accent: string
 }
 
 function formatDeadline(listing: Listing): string {
+  const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' }
   if (listing.type === 'exam' && listing.exam_date) {
-    return `Exam: ${new Date(listing.exam_date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}`
+    return `Exam: ${new Date(listing.exam_date).toLocaleDateString('en-PH', opts)}`
   }
   if (listing.deadline) {
-    return `Deadline: ${new Date(listing.deadline).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}`
+    return `Deadline: ${new Date(listing.deadline).toLocaleDateString('en-PH', opts)}`
   }
   return 'Opens soon'
 }
@@ -78,9 +79,9 @@ export function ListingCard({ listing }: { listing: Listing }) {
         <span className={`text-sm font-semibold font-body ${isClosed ? 'text-ink-muted' : 'text-maroon'}`}>
           {formatDeadline(listing)}
         </span>
-        {!isClosed && (
+        {!isClosed && listing.external_url && /^https?:\/\//i.test(listing.external_url) && (
           <a
-            href={listing.external_url || '#'}
+            href={listing.external_url}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-11 flex-shrink-0 items-center bg-maroon text-ink-inverse rounded-sm px-4 text-sm font-semibold font-body hover:bg-maroon-hover transition-colors"

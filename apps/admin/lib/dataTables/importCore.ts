@@ -78,7 +78,9 @@ export async function importDataTable(
           return
         }
       }
-      payload['updated_at'] = now
+      if (config.hasUpdatedAt !== false) {
+        payload['updated_at'] = now
+      }
       payloads.push(payload)
     } catch (e) {
       errors.push({ row: rowNum, message: e instanceof Error ? e.message : String(e) })

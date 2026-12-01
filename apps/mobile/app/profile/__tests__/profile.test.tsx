@@ -62,6 +62,7 @@ const mockSignOutOrder: string[] = []
 jest.mock('../../../services/sync', () => ({
   syncOnLaunch: jest.fn().mockResolvedValue(undefined),
   pushBeforeSignOut: jest.fn(async () => { mockSignOutOrder.push('push') }),
+  clearLocalAccountData: jest.fn(async () => { mockSignOutOrder.push('clearLocal') }),
 }))
 
 const mockResetAnalytics = jest.fn()
@@ -444,7 +445,7 @@ describe('ProfileScreen — interactions', () => {
     alertSpy.mockRestore()
   })
 
-  it('Sign Out pushes unsynced edits BEFORE signing out (best effort, never blocks sign-out)', async () => {
+  it('Sign Out pushes unsynced edits, wipes local personal data, then signs out (best effort, never blocks sign-out)', async () => {
     const { supabase } = require('../../../services/supabase')
     const sync = require('../../../services/sync')
     mockSignOutOrder.length = 0
@@ -454,7 +455,7 @@ describe('ProfileScreen — interactions', () => {
     })
     const { getByText } = render(<ProfileScreen />)
     fireEvent.press(getByText('Sign Out'))
-    await waitFor(() => expect(mockSignOutOrder).toEqual(['push', 'signOut']))
+    await waitFor(() => expect(mockSignOutOrder).toEqual(['push', 'clearLocal', 'signOut']))
     // a failing push must not trap the user signed in
     sync.pushBeforeSignOut.mockRejectedValueOnce(new Error('offline'))
     supabase.auth.signOut.mockClear()
@@ -551,28 +552,28 @@ describe('ProfileScreen — WEB sign-out & reset', () => {
     delete (global as any).window
   })
 
-  it('Sign Out uses window.confirm (NOT Alert) and signs out on confirm', async () => {
+  it('Sign Out uses window.confirm (NOT Alert) and clears browser data + signs out via clearWebData on confirm', async () => {
     const alertSpy = jest.spyOn(Alert, 'alert')
+    const { clearWebData } = require('../../../services/webReset')
     const { getByText } = render(<ProfileScreen />)
     await waitFor(() => expect(getByText('Sign Out')).toBeTruthy())
     fireEvent.press(getByText('Sign Out'))
     expect((global as any).window.confirm).toHaveBeenCalled()
     expect(alertSpy).not.toHaveBeenCalled()
-    const { supabase } = require('../../../services/supabase')
-    await waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalled())
-    const { router } = require('expo-router')
-    expect(router.replace).toHaveBeenCalledWith('/auth/sign-in')
+    await waitFor(() => expect(clearWebData).toHaveBeenCalled())
     alertSpy.mockRestore()
   })
 
-  it('Sign Out does NOT sign out when window.confirm returns false', async () => {
+  it('Sign Out does NOT sign out or wipe storage when window.confirm returns false', async () => {
     ;(global as any).window.confirm = jest.fn(() => false)
+    const { clearWebData } = require('../../../services/webReset')
     const { getByText } = render(<ProfileScreen />)
     await waitFor(() => expect(getByText('Sign Out')).toBeTruthy())
     fireEvent.press(getByText('Sign Out'))
     expect((global as any).window.confirm).toHaveBeenCalled()
     const { supabase } = require('../../../services/supabase')
     expect(supabase.auth.signOut).not.toHaveBeenCalled()
+    expect(clearWebData).not.toHaveBeenCalled()
   })
 
   it('renders the web reset row labeled "Clear data & sign out"', async () => {

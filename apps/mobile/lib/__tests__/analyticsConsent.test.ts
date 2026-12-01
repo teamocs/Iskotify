@@ -33,17 +33,17 @@ describe('web (posthog-js)', () => {
     expect(ph.identify).not.toHaveBeenCalled()
   })
 
-  it('initialises with autocapture on once consent allows it', () => {
+  it('initialises with autocapture OFF once consent allows it (RA 10173: no $el_text PII/SPI capture)', () => {
     const { ph, a } = load()
     a.setAnalyticsConsent(true)
     expect(ph.init).toHaveBeenCalledTimes(1)
-    expect(ph.init.mock.calls[0]![1]).toMatchObject({ autocapture: true })
+    expect(ph.init.mock.calls[0]![1]).toMatchObject({ autocapture: false })
     expect(ph.opt_in_capturing).toHaveBeenCalled()
     a.capture('x')
     expect(ph.capture).toHaveBeenCalledWith('x', undefined)
   })
 
-  it('switching off opts the SDK out, disables autocapture, forgets the identity and stops events', () => {
+  it('switching off opts the SDK out, keeps autocapture disabled, forgets the identity and stops events', () => {
     const { ph, a } = load()
     a.setAnalyticsConsent(true)
     a.setAnalyticsConsent(false)
@@ -56,7 +56,7 @@ describe('web (posthog-js)', () => {
     expect(ph.capture).not.toHaveBeenCalled()
   })
 
-  it('switching back on opts in again and re-enables autocapture without a second init', () => {
+  it('switching back on opts in again and keeps autocapture OFF without a second init', () => {
     const { ph, a } = load()
     a.setAnalyticsConsent(true)
     a.setAnalyticsConsent(false)
@@ -64,7 +64,7 @@ describe('web (posthog-js)', () => {
     a.setAnalyticsConsent(true)
     expect(ph.init).toHaveBeenCalledTimes(1)
     expect(ph.opt_in_capturing).toHaveBeenCalled()
-    expect(ph.set_config).toHaveBeenLastCalledWith({ autocapture: true })
+    expect(ph.set_config).toHaveBeenLastCalledWith({ autocapture: false })
     a.capture('again')
     expect(ph.capture).toHaveBeenCalledWith('again', undefined)
   })

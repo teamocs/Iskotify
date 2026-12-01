@@ -8,9 +8,10 @@
  *   3. remove every localStorage key matching /^sb-/ (and any 'supabase' key)
  *   4. window.location.replace('/auth/sign-in')
  */
-import { clearWebData } from '../webReset'
+import { clearWebData, wipeWebStorage } from '../webReset'
 
 const mockSignOut = jest.fn()
+const mockSuspendWebPersist = jest.fn()
 
 jest.mock('../supabase', () => ({
   supabase: {
@@ -18,6 +19,9 @@ jest.mock('../supabase', () => ({
       signOut: (...args: any[]) => mockSignOut(...args),
     },
   },
+}))
+jest.mock('../../db/webPersist', () => ({
+  suspendWebPersist: (...args: any[]) => mockSuspendWebPersist(...args),
 }))
 
 // ── Fakes ─────────────────────────────────────────────────────────────────────
@@ -136,6 +140,27 @@ describe('clearWebData', () => {
     })
     await clearWebData()
     expect(replaceSpy).toHaveBeenCalledWith('/auth/sign-in')
+  })
+
+  it("suspends web persistence before deleting IndexedDB so pagehide cannot re-save deleted data", async () => {
+    const order: string[] = []
+    mockSuspendWebPersist.mockImplementation(() => { order.push('suspend') })
+    deleteDatabaseSpy.mockImplementation((_name: string): DeleteRequest => {
+      order.push('deleteDb')
+      const req: DeleteRequest = { onsuccess: null, onerror: null, onblocked: null }
+      setTimeout(() => req.onsuccess?.call(req, {}), 0)
+      return req
+    })
+    await clearWebData()
+    expect(order).toEqual(['suspend', 'deleteDb'])
+  })
+
+  it('wipeWebStorage suspends persist, deletes IndexedDB and clears Supabase keys without reloading', async () => {
+    await wipeWebStorage()
+    expect(mockSuspendWebPersist).toHaveBeenCalledTimes(1)
+    expect(deleteDatabaseSpy).toHaveBeenCalledWith('iskotify')
+    expect((global as any).localStorage.getItem('sb-abc-auth-token')).toBeNull()
+    expect(replaceSpy).not.toHaveBeenCalled()
   })
 
   it('does not hang when deleteDatabase fires onblocked', async () => {

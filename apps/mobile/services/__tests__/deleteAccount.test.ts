@@ -10,9 +10,17 @@ import { takeAccountNotice, ACCOUNT_DELETED_NOTICE } from '../accountNotice'
 const calls: string[] = []
 const mockGetSession = jest.fn()
 const mockSignOut = jest.fn()
-const mockReset = jest.fn()
+const mockResetAll = jest.fn()
+const mockCancelPush = jest.fn()
+const mockWipeWebStorage = jest.fn()
 const mockFetch = jest.fn()
+let mockPlatformOS: 'ios' | 'android' | 'web' = 'android'
 
+jest.mock('react-native', () => ({
+  Platform: {
+    get OS() { return mockPlatformOS },
+  },
+}))
 jest.mock('../supabase', () => ({
   supabase: {
     auth: {
@@ -22,7 +30,13 @@ jest.mock('../supabase', () => ({
   },
 }))
 jest.mock('../resetStudyData', () => ({
-  resetStudyData: (...a: unknown[]) => mockReset(...a),
+  resetAllAccountData: (...a: unknown[]) => mockResetAll(...a),
+}))
+jest.mock('../pushScheduler', () => ({
+  cancelPendingPush: (...a: unknown[]) => mockCancelPush(...a),
+}))
+jest.mock('../webReset', () => ({
+  wipeWebStorage: (...a: unknown[]) => mockWipeWebStorage(...a),
 }))
 const mockPush = jest.fn()
 jest.mock('../sync', () => ({
@@ -42,13 +56,16 @@ const okResponse = (status = 200, body: unknown = { ok: true }) =>
 
 beforeEach(() => {
   calls.length = 0
+  mockPlatformOS = 'android'
   jest.clearAllMocks()
   takeAccountNotice() // drain
   ;(global as { fetch: unknown }).fetch = mockFetch
   mockGetSession.mockResolvedValue({ data: { session: { access_token: 'tok-123' } } })
+  mockCancelPush.mockImplementation(() => { calls.push('cancelPush') })
   mockFetch.mockImplementation(async () => { calls.push('request'); return okResponse() })
-  mockReset.mockImplementation(async () => { calls.push('reset') })
+  mockResetAll.mockImplementation(async () => { calls.push('reset') })
   mockSignOut.mockImplementation(async () => { calls.push('signOut'); return { error: null } })
+  mockWipeWebStorage.mockImplementation(async () => { calls.push('wipeWeb') })
 })
 
 describe('isDeleteConfirmed', () => {
@@ -64,7 +81,7 @@ describe('isDeleteConfirmed', () => {
 })
 
 describe('deleteAccount', () => {
-  it('POSTs to /api/account/delete with the session token, then resets local data, then signs out', async () => {
+  it('cancels pending pushes, POSTs to /api/account/delete with the session token, then wipes all local data, then signs out', async () => {
     const res = await deleteAccount(db)
     expect(res).toEqual({ ok: true })
     expect(mockFetch).toHaveBeenCalledTimes(1)
@@ -72,8 +89,24 @@ describe('deleteAccount', () => {
     expect(url).toMatch(/\/api\/account\/delete$/)
     expect(init.method).toBe('POST')
     expect(init.headers.Authorization).toBe('Bearer tok-123')
-    expect(mockReset).toHaveBeenCalledWith(db)
-    expect(calls).toEqual(['request', 'reset', 'signOut'])
+    expect(mockResetAll).toHaveBeenCalledWith(db)
+    expect(mockWipeWebStorage).not.toHaveBeenCalled()
+    expect(calls).toEqual(['cancelPush', 'request', 'reset', 'signOut'])
+  })
+
+  it('on web, also wipes IndexedDB and Supabase localStorage after the server confirms deletion', async () => {
+    mockPlatformOS = 'web'
+    const res = await deleteAccount(db)
+    expect(res).toEqual({ ok: true })
+    expect(calls).toEqual(['cancelPush', 'request', 'reset', 'signOut', 'wipeWeb'])
+  })
+
+  it('on web, never wipes IndexedDB when the server deletion fails', async () => {
+    mockPlatformOS = 'web'
+    mockFetch.mockResolvedValue(okResponse(500, {}))
+    const res = await deleteAccount(db)
+    expect(res.ok).toBe(false)
+    expect(mockWipeWebStorage).not.toHaveBeenCalled()
   })
 
   it('sends no user id in the body (the server takes it from the verified token)', async () => {
@@ -125,7 +158,7 @@ describe('deleteAccount', () => {
     expect(res.ok).toBe(false)
     if (!res.ok) expect(res.error).toMatch(/sign in again/i)
     expect(mockFetch).not.toHaveBeenCalled()
-    expect(mockReset).not.toHaveBeenCalled()
+    expect(mockResetAll).not.toHaveBeenCalled()
   })
 
   it('on 401 asks to sign in again and keeps ALL local data', async () => {
@@ -133,7 +166,7 @@ describe('deleteAccount', () => {
     const res = await deleteAccount(db)
     expect(res.ok).toBe(false)
     if (!res.ok) expect(res.error).toMatch(/sign in again/i)
-    expect(mockReset).not.toHaveBeenCalled()
+    expect(mockResetAll).not.toHaveBeenCalled()
     expect(mockSignOut).not.toHaveBeenCalled()
     expect(takeAccountNotice()).toBeNull()
   })
@@ -143,7 +176,7 @@ describe('deleteAccount', () => {
     const res = await deleteAccount(db)
     expect(res.ok).toBe(false)
     if (!res.ok) expect(res.error).toMatch(/Nothing was deleted/)
-    expect(mockReset).not.toHaveBeenCalled()
+    expect(mockResetAll).not.toHaveBeenCalled()
     expect(mockSignOut).not.toHaveBeenCalled()
     expect(takeAccountNotice()).toBeNull()
   })
@@ -153,7 +186,7 @@ describe('deleteAccount', () => {
     const res = await deleteAccount(db)
     expect(res.ok).toBe(false)
     if (!res.ok) expect(res.error).toMatch(/couldn.t delete your account/i)
-    expect(mockReset).not.toHaveBeenCalled()
+    expect(mockResetAll).not.toHaveBeenCalled()
   })
 
   it('on a network failure keeps ALL local data too', async () => {
@@ -161,12 +194,12 @@ describe('deleteAccount', () => {
     const res = await deleteAccount(db)
     expect(res.ok).toBe(false)
     if (!res.ok) expect(res.error).toMatch(/connection/i)
-    expect(mockReset).not.toHaveBeenCalled()
+    expect(mockResetAll).not.toHaveBeenCalled()
     expect(mockSignOut).not.toHaveBeenCalled()
   })
 
   it('once the server has deleted the account, a local reset failure still ends signed out and counts as success', async () => {
-    mockReset.mockRejectedValue(new Error('disk full'))
+    mockResetAll.mockRejectedValue(new Error('disk full'))
     const res = await deleteAccount(db)
     expect(res).toEqual({ ok: true })
     expect(mockSignOut).toHaveBeenCalled()

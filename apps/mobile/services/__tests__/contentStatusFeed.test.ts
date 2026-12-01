@@ -153,12 +153,19 @@ describe('syncOnLaunch + content status feed', () => {
     supabase.from.mockImplementation(() => chain)
     supabase.auth.getUser.mockResolvedValue({ data: { user: null } })
     const cursor = () => (ctx.raw.prepare('SELECT last_synced_at FROM user_settings WHERE id = 1').get() as any).last_synced_at
-    return { ...ctx, cursor }
+    const mockFeedRpc = (...responses: Array<{ data: unknown; error: unknown }>) => {
+      let i = 0
+      supabase.rpc.mockImplementation(async (fn: string) => {
+        if (fn === 'server_now') return { data: Date.now(), error: null }
+        return responses[Math.min(i++, responses.length - 1)] ?? { data: [], error: null }
+      })
+    }
+    return { ...ctx, cursor, mockFeedRpc }
   }
 
   it('propagates unpublished and deleted content using the pull cursor', async () => {
-    const { raw, db, cursor } = setup()
-    supabase.rpc.mockResolvedValueOnce({ data: [
+    const { raw, db, cursor, mockFeedRpc } = setup()
+    mockFeedRpc({ data: [
       feedRow('question', 'Q1', 'draft', '2026-09-30T01:00:00Z'),
       feedRow('flashcard', 'F1', 'deleted', '2026-09-30T02:00:00Z'),
       feedRow('topic', 'T2', 'draft', '2026-09-30T03:00:00Z'),
@@ -166,6 +173,7 @@ describe('syncOnLaunch + content status feed', () => {
 
     await syncOnLaunch(db)
 
+    expect(supabase.rpc).toHaveBeenCalledWith('server_now')
     expect(supabase.rpc).toHaveBeenCalledWith('content_status_feed',
       expect.objectContaining({ p_since: new Date(LAST_SYNCED).toISOString() }))
     expect(statuses(raw)).toEqual({
@@ -177,16 +185,16 @@ describe('syncOnLaunch + content status feed', () => {
   })
 
   it('asks for the whole feed from epoch on a heal', async () => {
-    const { raw, db } = setup()
+    const { raw, db, mockFeedRpc } = setup()
     raw.prepare('UPDATE user_settings SET sync_rev = 0').run()
-    supabase.rpc.mockResolvedValueOnce({ data: [], error: null })
+    mockFeedRpc({ data: [], error: null })
     await syncOnLaunch(db)
     expect(supabase.rpc).toHaveBeenCalledWith('content_status_feed', expect.objectContaining({ p_since: EPOCH }))
   })
 
   it('tolerates a server without the feed: sync completes and the cursor advances', async () => {
-    const { raw, db, cursor } = setup()
-    supabase.rpc.mockResolvedValueOnce({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } })
+    const { raw, db, cursor, mockFeedRpc } = setup()
+    mockFeedRpc({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } })
 
     await syncOnLaunch(db)
 
@@ -196,10 +204,11 @@ describe('syncOnLaunch + content status feed', () => {
   })
 
   it('a failed feed page does not advance the cursor or apply a partial feed', async () => {
-    const { raw, db, cursor } = setup()
-    supabase.rpc
-      .mockResolvedValueOnce({ data: Array.from({ length: 1000 }, (_, i) => feedRow('question', i === 0 ? 'Q1' : `X${i}`, 'draft', '2026-09-30T01:00:00Z')), error: null })
-      .mockResolvedValueOnce({ data: null, error: { code: '500', message: 'boom' } })
+    const { raw, db, cursor, mockFeedRpc } = setup()
+    mockFeedRpc(
+      { data: Array.from({ length: 1000 }, (_, i) => feedRow('question', i === 0 ? 'Q1' : `X${i}`, 'draft', '2026-09-30T01:00:00Z')), error: null },
+      { data: null, error: { code: '500', message: 'boom' } },
+    )
 
     await syncOnLaunch(db)
 

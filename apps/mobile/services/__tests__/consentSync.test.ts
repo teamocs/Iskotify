@@ -10,7 +10,7 @@ import { drizzle } from 'drizzle-orm/better-sqlite3'
 import * as schema from '../../db/schema'
 import { CREATE_SQL, MIGRATIONS } from '../../db/client'
 import type { DrizzleClient } from '../../db/client'
-import { pullUserData, pushUserData, reconcileAccountOwner, _resetPushSchedulerForTests } from '../sync'
+import { pullUserData, pushUserData, reconcileAccountOwner, clearLocalAccountData, _resetPushSchedulerForTests } from '../sync'
 import { _clearForTests } from '../queryCache'
 
 const mockState: {
@@ -226,6 +226,61 @@ describe('pull (restore)', () => {
     mockState.remote = { settings: { fullName: 'Juan', ...CONSENT, sensitiveConsentAt: 0 } }
     await pullUserData(db)
     expect(row(raw)).toMatchObject({ sensitive_consent_at: 50, gwa: 90 })
+  })
+
+  it('restores all 12 scholarship and estimator fields on a fresh second device and preserves them on subsequent push', async () => {
+    const deviceA = makeDb()
+    synced(deviceA.raw, {
+      age_band: 'adult', consent_version: '2026-10-01', consented_at: 100, sensitive_consent_at: 200,
+      province: 'Camarines Sur', city: 'Naga', income_bracket: '<=100k', gwa: 93.5,
+      hs_gwa_g8: 91, hs_gwa_g9: 92, hs_gwa_g10: 93, hs_gwa_g11: 94,
+      school_type: 'public', is_indigenous: 1, target_campus: 'UP Diliman', score_disclaimer_ack: 1,
+    })
+    expect(await pushUserData(deviceA.db)).toBe(true)
+
+    // Fresh Device B: never pulled before (merging = true).
+    const deviceB = makeDb()
+    await pullUserData(deviceB.db)
+    expect(row(deviceB.raw)).toMatchObject({
+      province: 'Camarines Sur', city: 'Naga', income_bracket: '<=100k', gwa: 93.5,
+      hs_gwa_g8: 91, hs_gwa_g9: 92, hs_gwa_g10: 93, hs_gwa_g11: 94,
+      school_type: 'public', is_indigenous: 1, target_campus: 'UP Diliman', score_disclaimer_ack: 1,
+      sensitive_consent_at: 200,
+    })
+
+    // Next push from Device B must keep all 12 fields intact in the cloud backup (never wipe with nulls).
+    expect(await pushUserData(deviceB.db)).toBe(true)
+    expect(mockState.remote!.settings).toMatchObject({
+      province: 'Camarines Sur', city: 'Naga', incomeBracket: '<=100k', gwa: 93.5,
+      hsGwaG8: 91, hsGwaG9: 92, hsGwaG10: 93, hsGwaG11: 94,
+      schoolType: 'public', isIndigenous: true, targetCampus: 'UP Diliman', scoreDisclaimerAck: true,
+    })
+  })
+})
+
+describe('clearLocalAccountData (shared-device sign-out)', () => {
+  it('wipes all personal settings, study tables, notes and feedback while preserving catalog sync cursor', async () => {
+    const { raw, db } = makeDb()
+    const now = Date.now()
+    synced(raw, {
+      ...GRADES, full_name: 'Student A', email: 'a@example.com', google_id: 'u1',
+      province: 'Albay', last_synced_at: 99999, sync_rev: 3, sensitive_consent_at: 50,
+    })
+    raw.exec(`
+      INSERT INTO notes (id, title, content, created_at, updated_at) VALUES ('n1', 'Private', 'Secret', ${now}, ${now});
+      INSERT INTO question_feedback (card_id, reason, created_at) VALUES ('q1', 'Typo', ${now});
+    `)
+
+    await clearLocalAccountData(db)
+
+    expect(row(raw)).toMatchObject({
+      owner_user_id: '', full_name: '', email: null, google_id: null,
+      gwa: null, income_bracket: null, province: null, is_indigenous: 0, sensitive_consent_at: 0,
+      last_synced_at: 99999, sync_rev: 3,
+    })
+    expect((raw.prepare('SELECT COUNT(*) AS n FROM notes').get() as { n: number }).n).toBe(0)
+    expect((raw.prepare('SELECT COUNT(*) AS n FROM question_feedback').get() as { n: number }).n).toBe(0)
+    expect(mockResetAnalytics).toHaveBeenCalled()
   })
 })
 

@@ -426,11 +426,14 @@ describe('BlueprintExam: Batch B', () => {
       await waitFor(() => expect(mockSaveRun).toHaveBeenCalled())
       expect(mockSaveRun.mock.calls[0]![0].mode).toBe(started)
     })
-    it('the same mode starts straight away, as before', async () => {
+    it('starting the same mode over a saved run also asks before overwriting its answers', async () => {
       await open('full')
       fireEvent.press(screen.getByText('Full Mock'))
+      expect(alertSpy).toHaveBeenCalledTimes(1)
+      expect(mockSaveRun).not.toHaveBeenCalled()
+      await confirmLast()
       await waitFor(() => expect(mockSaveRun).toHaveBeenCalled())
-      expect(alertSpy).not.toHaveBeenCalled()
+      expect(mockSaveRun.mock.calls[0]![0].mode).toBe('full')
     })
   })
 

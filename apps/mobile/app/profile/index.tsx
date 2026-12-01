@@ -63,7 +63,7 @@ import { WebRefreshButton } from '../../components/ui/WebRefreshButton'
 import { decorative, focusRing, heading } from '../../components/ui/a11y'
 import { layout, motion, radius, spacing } from '../../theme/tokens'
 import { useSyncStatus } from '../../hooks/useSyncStatus'
-import { syncOnLaunch, pushBeforeSignOut } from '../../services/sync'
+import { syncOnLaunch, pushBeforeSignOut, clearLocalAccountData } from '../../services/sync'
 import { usePremium } from '../../hooks/usePremium'
 import { remindersSupported } from '../../utils/remindersSupported'
 import { signOutPremium } from '../../services/premiumState'
@@ -413,22 +413,35 @@ export default function ProfileScreen() {
   function handleSignOut() {
     confirmDestructive(
       'Sign Out?',
-      'Your local progress stays on this device. Your cloud backup is safe.',
+      'Your cloud backup is safe. Signing out clears your personal data from this device so the next person on it can’t see it.',
       'Sign Out',
       async () => {
         // Unsynced edits can't be pushed once signed out; try now (best effort).
         try { await pushBeforeSignOut(db) } catch (err) { console.warn('[profile] push before sign-out failed:', err) }
-        try {
-          await supabase.auth.signOut()
-        } catch (err) {
-          console.warn('[profile] signOut failed:', err)
-        }
         // Forget the account id and stop analytics until the next person's own consent applies.
         resetAnalytics()
         // RevenueCat forgets the account and this device starts free (never throws).
         await signOutPremium(db)
         // The next person on this device never sees what was searched.
         await clearRecentSearches()
+        if (Platform.OS === 'web') {
+          try {
+            await clearWebData()
+          } catch (err) {
+            console.warn('[profile] web sign-out wipe failed:', err)
+          }
+          return
+        }
+        try {
+          await clearLocalAccountData(db)
+        } catch (err) {
+          console.warn('[profile] local sign-out wipe failed:', err)
+        }
+        try {
+          await supabase.auth.signOut()
+        } catch (err) {
+          console.warn('[profile] signOut failed:', err)
+        }
         leaveSignedOut(postSignOutRoute)
       },
     )
@@ -764,6 +777,10 @@ export default function ProfileScreen() {
         onDeleted={() => {
           setDeleteOpen(false)
           void clearRecentSearches()
+          if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.replace) {
+            window.location.replace('/auth/sign-in')
+            return
+          }
           leaveSignedOut(postSignOutRoute)
         }}
       />

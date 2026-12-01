@@ -150,6 +150,11 @@ export interface WebDatabaseHandle {
    * window can't drop the last answer on tab close.
    */
   flush(): Promise<void>
+  /**
+   * Cancels any pending debounced persist and stops future writes (including
+   * visibilitychange/pagehide) so wiping IndexedDB cannot be undone by reload.
+   */
+  suspendPersist(): void
 }
 
 /**
@@ -241,7 +246,10 @@ export async function openWebDatabase(
 
   // ── Persistence ────────────────────────────────────────────────────────────
 
+  let suspended = false
+
   async function persistNow(): Promise<void> {
+    if (suspended) return
     try {
       const bytes = sqlDb.export()
       await store.save(bytes)
@@ -252,6 +260,7 @@ export async function openWebDatabase(
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   function schedulePersist(): void {
+    if (suspended) return
     if (debounceTimer !== null) clearTimeout(debounceTimer)
     debounceTimer = setTimeout(() => {
       debounceTimer = null
@@ -262,11 +271,21 @@ export async function openWebDatabase(
   // Review finding #3: cancel any pending debounce and persist right away —
   // used from beforeunload, where there's no time left to wait ~2s.
   async function flush(): Promise<void> {
+    if (suspended) return
     if (debounceTimer !== null) {
       clearTimeout(debounceTimer)
       debounceTimer = null
     }
     await persistNow()
+  }
+
+  /** Stop pending and future persists (including pagehide) before wiping IndexedDB. */
+  function suspendPersist(): void {
+    suspended = true
+    if (debounceTimer !== null) {
+      clearTimeout(debounceTimer)
+      debounceTimer = null
+    }
   }
 
   // Flush on tab-close / navigation / reload (browser only). visibilitychange
@@ -285,5 +304,5 @@ export async function openWebDatabase(
     window.addEventListener('pagehide', () => { void persistNow() })
   }
 
-  return { db, persistNow, schedulePersist, flush }
+  return { db, persistNow, schedulePersist, flush, suspendPersist }
 }

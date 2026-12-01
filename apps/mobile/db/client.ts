@@ -104,7 +104,11 @@ export const MIGRATIONS = [
   )`,
   `INSERT OR IGNORE INTO focus_listings (listing_slug, priority, added_at)
    SELECT selected_listing_slug, 1, (strftime('%s','now') * 1000)
-   FROM user_settings WHERE id = 1 AND selected_listing_slug != ''`,
+   FROM user_settings
+   WHERE id = 1
+     AND selected_listing_slug != ''
+     AND selected_listing_slug != 'general-cet'
+     AND NOT EXISTS (SELECT 1 FROM focus_listings)`,
   `ALTER TABLE user_settings ADD COLUMN notifications_enabled INTEGER NOT NULL DEFAULT 1`,
   `ALTER TABLE user_settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'`,
   `ALTER TABLE flashcards ADD COLUMN options TEXT NOT NULL DEFAULT '[]'`,

@@ -32,6 +32,8 @@ android/local.properties
 .env
 .env.local
 .env.*.local
+google-play-service-account.json
+**/google-play-service-account.json
 
 # IDE / OS
 .idea/

@@ -8,7 +8,7 @@ import { useRecordSession } from '../../../hooks/useRecordSession'
 import { useRecordAttempts } from '../../../hooks/useRecordAttempts'
 import { loadAdmissionEstimateSnapshot, type AdmissionEstimateSnapshot } from '../../../hooks/useAdmissionEstimate'
 import { estimateDeltaMessage } from '../../../utils/estimateDelta'
-import { buildExam, scoreExam, SUBTESTS, type ExamQuestion, type Subtest, type RawUpcatQuestion } from '../../../utils/upcatExam'
+import { buildExam, scoreExam, isMissingRequiredFigure, SUBTESTS, type ExamQuestion, type Subtest, type RawUpcatQuestion } from '../../../utils/upcatExam'
 import { prefetchSessionImages } from '../../../utils/prefetchQuestionImages'
 import { createTimingState, onIdxChange, finalizeTiming, type TimingState } from '../../../utils/attemptTiming'
 import { buildAttemptRows } from '../../../utils/attemptRows'
@@ -285,7 +285,11 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   function restoreRun(): boolean {
     const run = savedRunRef.current
     if (!run) return false
-    const ordered = reorderByIds<RawUpcatQuestion, 'questionId'>(parsedRef.current, run.questionIds, 'questionId')
+    const ordered = reorderByIds<RawUpcatQuestion, 'questionId'>(
+      parsedRef.current.filter(q => !isMissingRequiredFigure(q)),
+      run.questionIds,
+      'questionId',
+    )
     if (ordered.length === 0) {
       void clearRun(run.runKey)
       void buildFreshExam()
@@ -422,7 +426,11 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     // Fix 1: run finished — stop offering "Resume" for a completed attempt. Only
     // once everything above (the part that can throw) worked: a failed submit
     // keeps the saved run.
-    void clearRun(runKey).catch(err => console.warn('[practice/upcat/[subtest]] clearRun failed:', err))
+    try {
+      await clearRun(runKey)
+    } catch (err) {
+      console.warn('[practice/upcat/[subtest]] clearRun failed:', err)
+    }
 
     // Finding #2: telemetry is best-effort — it must never gate the results
     // screen. The run is already 'submitting'; if this insert rejects
@@ -434,21 +442,23 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
       console.warn('[practice/upcat/[subtest]] recordAttempts failed:', err)
     }
 
-    for (const st of Object.keys(result.bySubtest)) {
-      const b = result.bySubtest[st]!
-      void recordSession({
-        listingSlug: 'upcat',
-        // Mistakes mode is labelled by its topic; a subtest run has none.
-        topicId: isMistakes ? MISTAKES_SLUG : '',
-        deckId: '',
-        score: b.correct,
-        total: b.total,
-        startTime: startedAt,
-        subtest: st,
-        kind: upcatDrillKind(subtestParam, mode),
-        attemptKey: startedAt,
-      }).catch(err => console.warn('[practice/upcat/[subtest]] recordSession failed:', err))
-    }
+    await Promise.allSettled(
+      Object.keys(result.bySubtest).map(st => {
+        const b = result.bySubtest[st]!
+        return recordSession({
+          listingSlug: 'upcat',
+          // Mistakes mode is labelled by its topic; a subtest run has none.
+          topicId: isMistakes ? MISTAKES_SLUG : '',
+          deckId: '',
+          score: b.correct,
+          total: b.total,
+          startTime: startedAt,
+          subtest: st,
+          kind: upcatDrillKind(subtestParam, mode),
+          attemptKey: startedAt,
+        }).catch(err => console.warn('[practice/upcat/[subtest]] recordSession failed:', err))
+      }),
+    )
 
     // Post-session delta: snapshot again now that this session's attempts are
     // recorded, and show the change only if the student was already ready

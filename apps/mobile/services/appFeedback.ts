@@ -78,14 +78,15 @@ function imageMeta(uri: string): { contentType: string; ext: string } {
  * private (migration 062), so there is no public URL: the admin console signs a
  * short-lived link from this path when a staff member opens the screenshot.
  */
-async function uploadBugImage(uri: string): Promise<string | null> {
+async function uploadBugImage(uri: string, userId: string | null): Promise<string | null> {
   try {
     const base64 = await FileSystem.readAsStringAsync(uri, {
       encoding: FileSystem.EncodingType.Base64,
     })
     const bytes = base64ToBytes(base64)
     const { contentType, ext } = imageMeta(uri)
-    const path = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+    const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+    const path = userId ? `${userId}/${filename}` : filename
     const { error } = await supabase.storage.from(BUG_BUCKET).upload(path, bytes, { contentType })
     return error ? null : path
   } catch {
@@ -105,7 +106,7 @@ export async function submitBugReport(input: BugReportInput): Promise<boolean> {
     // the admin console handles both).
     let imagePath: string | null = null
     if (input.imageUri) {
-      imagePath = await uploadBugImage(input.imageUri)
+      imagePath = await uploadBugImage(input.imageUri, userId)
     }
     const { error } = await supabase.from('app_bug_reports').insert({
       screen: input.screen.trim() || 'General',

@@ -1,9 +1,12 @@
+import { Platform } from 'react-native'
 import type { DrizzleClient } from '../db/client'
 import { supabase } from './supabase'
-import { resetStudyData } from './resetStudyData'
+import { resetAllAccountData } from './resetStudyData'
+import { cancelPendingPush } from './pushScheduler'
 import { setAccountNotice, ACCOUNT_DELETED_NOTICE } from './accountNotice'
 import { resetAnalytics } from '../lib/analytics'
 import { signOutPremium } from './premiumState'
+import { wipeWebStorage } from './webReset'
 
 const ADMIN_BASE_URL = process.env.EXPO_PUBLIC_ADMIN_BASE_URL ?? 'https://iskotify.ph'
 const REQUEST_TIMEOUT_MS = 30000
@@ -45,6 +48,10 @@ export async function deleteAccount(db: DrizzleClient): Promise<DeleteAccountRes
   }
   if (!token) return { ok: false, error: SIGNED_OUT_ERROR }
 
+  // Stop any debounced backup push before asking the server to delete, so an
+  // in-flight timer cannot recreate user_app_data during/after deletion.
+  cancelPendingPush()
+
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS)
   try {
@@ -73,7 +80,7 @@ export async function deleteAccount(db: DrizzleClient): Promise<DeleteAccountRes
   // The account is gone. Whatever happens below, the deletion succeeded, so
   // local cleanup is best-effort and never turns into an error.
   try {
-    await resetStudyData(db)
+    await resetAllAccountData(db)
   } catch (e) {
     console.warn('[deleteAccount] local reset failed (non-fatal):', e)
   }
@@ -88,5 +95,14 @@ export async function deleteAccount(db: DrizzleClient): Promise<DeleteAccountRes
   // RevenueCat forgets the account and this device starts free. Never throws.
   await signOutPremium(db)
   setAccountNotice(ACCOUNT_DELETED_NOTICE)
+  // On web, suspend further IndexedDB writes and delete the sql.js IndexedDB
+  // database + Supabase session storage so nothing survives page close/reload.
+  if (Platform.OS === 'web') {
+    try {
+      await wipeWebStorage()
+    } catch (e) {
+      console.warn('[deleteAccount] web storage wipe failed (non-fatal):', e)
+    }
+  }
   return { ok: true }
 }
