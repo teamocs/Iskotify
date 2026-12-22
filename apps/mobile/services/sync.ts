@@ -45,6 +45,7 @@ import {
   admissionsUpdates,
   examSkillCategories, examBlueprints, examBlueprintSections, examCourseNotes,
 } from '../db/schema'
+import { fetchServerNowMs } from './serverClock'
 import { supabase } from './supabase'
 import { pushPendingReports } from './questionReports'
 import { batchUpsert } from './syncBatch'
@@ -165,12 +166,12 @@ export async function syncPrimaryListing(db: DrizzleClient): Promise<void> {
 // Resolves true when the backup row was written, false when signed out or when
 // the upsert was rejected (the error is logged; the next push retries in full).
 /**
- * The Full Access cache (premium_cached / premium_checked_at / premium_user_id) is this device's
+ * The Full Access cache (premium_cached / _checked_at / _user_id / _expires_at) is this device's
  * copy of the store / server answer, not the student's data: it never goes into
  * the backup (and the restore below never reads it back).
  */
-function withoutPremiumCache<T extends { premiumCached?: unknown; premiumCheckedAt?: unknown; premiumUserId?: unknown }>(row: T): Omit<T, 'premiumCached' | 'premiumCheckedAt' | 'premiumUserId'> {
-  const { premiumCached: _p, premiumCheckedAt: _c, premiumUserId: _u, ...rest } = row
+function withoutPremiumCache<T extends { premiumCached?: unknown; premiumCheckedAt?: unknown; premiumUserId?: unknown; premiumExpiresAt?: unknown }>(row: T): Omit<T, 'premiumCached' | 'premiumCheckedAt' | 'premiumUserId' | 'premiumExpiresAt'> {
+  const { premiumCached: _p, premiumCheckedAt: _c, premiumUserId: _u, premiumExpiresAt: _e, ...rest } = row
   return rest
 }
 
@@ -375,6 +376,7 @@ const USER_SETTINGS_RESET = {
   premiumCached: false,
   premiumCheckedAt: 0,
   premiumUserId: '',
+  premiumExpiresAt: null,
   // The next person sees Today's scholarship-profile prompt afresh.
   profilePromptDismissedAt: 0,
   pushDirtyAt: 0,
@@ -949,25 +951,6 @@ export interface SyncOnLaunchOptions {
    * the device) and queued question reports are not sent.
    */
   guest?: boolean
-}
-
-/**
- * Ask Postgres for its UTC clock (migration 080 `server_now()`). Keeps the
- * incremental `updated_at` cursor immune to a fast device clock that would
- * otherwise permanently skip catalog updates and unpublishes. Falls back to
- * `Date.now()` if offline or before migration 080 is applied.
- */
-async function fetchServerNowMs(): Promise<number> {
-  try {
-    const rpc = (supabase as unknown as { rpc?: (fn: string) => PromiseLike<{ data?: unknown; error?: unknown }> }).rpc
-    if (typeof rpc === 'function') {
-      const { data, error } = await rpc.call(supabase, 'server_now')
-      if (!error && typeof data === 'number' && Number.isFinite(data) && data > 0) {
-        return data
-      }
-    }
-  } catch { /* fall back to device clock */ }
-  return Date.now()
 }
 
 export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions = {}): Promise<void> {

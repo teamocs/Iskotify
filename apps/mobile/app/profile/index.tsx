@@ -65,6 +65,7 @@ import { layout, motion, radius, spacing } from '../../theme/tokens'
 import { useSyncStatus } from '../../hooks/useSyncStatus'
 import { syncOnLaunch, pushBeforeSignOut, clearLocalAccountData } from '../../services/sync'
 import { usePremium } from '../../hooks/usePremium'
+import { formatAccessDate } from '../../utils/premiumLimits'
 import { remindersSupported } from '../../utils/remindersSupported'
 import { signOutPremium } from '../../services/premiumState'
 
@@ -651,17 +652,21 @@ export default function ProfileScreen() {
     </View>
   )
 
+  const accessEnd = premium.expiresAt === null ? null : formatAccessDate(premium.expiresAt)
+  const accessLine = !accessEnd ? 'Unlimited practice and full mocks'
+    : premium.isPremium ? `Full Access until ${accessEnd}` : `Ended on ${accessEnd}. Tap to renew`
+
   const secondary = (
     <View style={{ gap: spacing.xl }}>
       {premium.enabled || signedIn ? <InsetGroup header="Account" headerLevel={2} inset={false}>
         {premium.enabled ? (
           <InsetRow
             title="Iskotify Full Access"
-            subtitle={premium.isPremium ? 'Unlimited practice and full mocks' : 'Unlimited practice and full mocks. One-time payment'}
+            subtitle={accessLine}
             icon={Crown3Outlined}
             iconTone={premium.isPremium ? 'success' : 'accent'}
             trailing={premium.isPremium ? <Badge label="Active" tone="success" /> : undefined}
-            accessibilityLabel={premium.isPremium ? 'Iskotify Full Access, active' : undefined}
+            accessibilityLabel={premium.isPremium ? `Iskotify Full Access, active. ${accessLine}` : undefined}
             onPress={() => router.push('/upgrade?from=profile')}
           />
         ) : null}

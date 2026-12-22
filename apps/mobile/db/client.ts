@@ -681,6 +681,8 @@ export const MIGRATIONS = [
   // (services/questionHistory.ts). answered_at is included so the last-seen
   // lookup is answered from the index alone.
   `CREATE INDEX IF NOT EXISTS question_attempts_source_question_idx ON question_attempts (source_table, question_id, answered_at)`,
+  // ── Plans: when the cached Full Access ends (epoch ms); NULL = no end date ──
+  `ALTER TABLE user_settings ADD COLUMN premium_expires_at INTEGER`,
 ]
 
 export function createDrizzleClient(rawDb: SQLiteDatabase) {

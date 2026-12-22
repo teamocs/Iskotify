@@ -7,10 +7,15 @@ import {
   manilaDayBounds,
   isPaywallEnabled,
   resolvePremium,
+  formatAccessDate,
   trimToAllowance,
 } from '../premiumLimits'
 
 describe('premium limits', () => {
+  it('writes the end date as a Philippine day', () => {
+    expect(formatAccessDate(Date.parse('2027-04-22T17:00:00Z'))).toBe('April 23, 2027')
+  })
+
   it('keeps the agreed free numbers in one place', () => {
     expect(FREE_DAILY_PRACTICE_QUESTIONS).toBe(30)
     expect(FREE_FULL_MOCKS_PER_EXAM).toBe(1)

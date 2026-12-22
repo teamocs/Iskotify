@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { randomBytes } from 'crypto'
 import { createServerClient } from '@iskotify/utils'
+import { entitlementActive, getPlan, type EntitlementRow } from '@iskotify/utils/plans'
 import { checkAndIncrementRate } from '@/lib/redis/rateLimiter'
 import { buildCheckoutSessionBody } from '@/lib/payments/paymongo'
 import { isMockTester, newMockReference, paymentsEnabled } from '@/lib/payments/mock'
@@ -8,17 +9,19 @@ import { bearerToken, clientIp, json, preflight, webAppUrl } from '@/lib/payment
 
 export const runtime = 'nodejs'
 
-// POST /api/payments/checkout: starts a web purchase of Iskotify Full Access
-// (PHP 500, one time) through PayMongo Checkout (GCash, Maya, cards, QR Ph).
+// POST /api/payments/checkout {plan}: starts a web purchase of Iskotify Full Access
+// through PayMongo Checkout (GCash, Maya, cards, QR Ph). `plan` is a plan id from
+// @iskotify/utils/plans; the price and length come from there, never from the client.
 //
 // Auth: `Authorization: Bearer <the student's Supabase access token>` (in the
 // middleware's BEARER_ENDPOINTS). Only the id auth.getUser(token) returns is
-// used; nothing in the body is read. That id rides in the session metadata and
-// the PayMongo webhook grants it (migration 067's public.entitlements).
+// used. It rides in the session metadata with the plan id, and the PayMongo webhook
+// grants it (public.entitlements, migration 081). Buying while access is running adds
+// to it; only access with no end date cannot be bought again.
 //
 // Behind PAYMENTS_ENABLED: anything but 'true' answers 503 payments_disabled, except
 // for an admin account, which gets the test checkout page (lib/payments/mock.ts).
-// Responses: 200 {checkoutUrl} | 401 not_signed_in | 409 already_premium |
+// Responses: 200 {checkoutUrl} | 400 invalid_plan | 401 not_signed_in | 409 already_premium |
 //            429 rate_limited | 500 not_configured / lookup_failed |
 //            502 checkout_failed | 503 payments_disabled
 
@@ -71,21 +74,32 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const { data: ent, error: entError } = await supabase
+  const plan = getPlan(((await req.json().catch(() => null)) as { plan?: unknown } | null)?.plan)
+  if (!plan) return json(req, { error: 'invalid_plan' }, 400)
+
+  const { data, error: entError } = await supabase
     .from('entitlements')
-    .select('premium')
+    .select('premium, revoked_at, expires_at')
     .eq('user_id', uid)
     .maybeSingle()
   if (entError) {
     console.error('[payments/checkout] entitlement lookup failed:', entError)
     return json(req, { error: 'lookup_failed' }, 500)
   }
-  if ((ent as { premium?: boolean } | null)?.premium) return json(req, { error: 'already_premium' }, 409)
+  const ent = data as EntitlementRow | null
+  const active = entitlementActive(ent, Date.now())
+  if (active && !ent?.expires_at) return json(req, { error: 'already_premium' }, 409)
+  const until = active ? Date.parse(ent!.expires_at!) : null
 
-  if (mock) return json(req, { checkoutUrl: `${webAppUrl()}/mock-checkout?reference=${newMockReference()}` })
+  if (mock) {
+    const url = `${webAppUrl()}/mock-checkout?reference=${newMockReference()}&plan=${plan.id}`
+    return json(req, { checkoutUrl: until ? `${url}&until=${until}` : url })
+  }
 
   const body = buildCheckoutSessionBody({
     userId: uid,
+    plan,
+    until,
     webAppUrl: webAppUrl(),
     referenceNumber: `ISK-${Date.now().toString(36)}-${randomBytes(6).toString('hex')}`,
   })

@@ -650,6 +650,20 @@ describe('BlueprintExam', () => {
       expect(screen.getByRole('button', { name: 'Full Mock' })).toBeTruthy()
     })
 
+    it('a mock started with Full Access can still be resumed after it ended', async () => {
+      Object.assign(mockPremium, { enabled: true, isPremium: false, unlimited: false })
+      mockGate.fullMockAllowed = false
+      mockLoadRun.mockResolvedValue({
+        runKey: 'exam:test-mock', kind: 'exam', slug: 'test-mock', mode: 'full',
+        questionIds: ['Q2', 'Q1'], sectionNames: ['Math', 'Math'],
+        answers: { 0: 3 }, idx: 1, sectionIdx: 0, floorIdx: 0,
+        endTime: Date.now() + 60_000, sectionEndTime: null, startedAt: Date.now(), updatedAt: Date.now(),
+      })
+      render(<BlueprintExam />)
+      fireEvent.press(await screen.findByText('Resume where you left off'))
+      await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
+    })
+
     it('re-checks the free full mock once the premium state has loaded (loading is not a lasting pass)', async () => {
       Object.assign(mockPremium, { enabled: true, unlimited: false, loading: true })
       mockGate.fullMockAllowed = true // the gate fails open while loading

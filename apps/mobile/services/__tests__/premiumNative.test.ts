@@ -22,7 +22,10 @@ function load() {
 
 const premiumInfo = () => ({ entitlements: { active: { premium: { identifier: 'premium', isActive: true } }, all: {} } })
 const freeInfo = () => ({ entitlements: { active: {}, all: {} } })
-const pkg = { identifier: '$rc_lifetime', product: { priceString: '₱499.00', identifier: 'full_access' } }
+const pkgFor = (id: string, priceString: string) =>
+  ({ identifier: id, product: { priceString, pricePerMonthString: '₱100.00', identifier: `iskotify_full_access:prepaid-${id}` } })
+const pkg = pkgFor('12m', '₱999.00')
+const offering = { current: { availablePackages: [pkgFor('4m', '₱449.00'), pkgFor('8m', '₱699.00'), pkg] }, all: {} }
 
 beforeEach(() => {
   jest.clearAllMocks()
@@ -46,7 +49,8 @@ describe('configure', () => {
     let m = load()
     m.configureStore()
     expect(P.configure).not.toHaveBeenCalled()
-    expect(await m.getFullAccessPrice()).toBeNull()
+    expect(await m.getPlanPrices()).toEqual({})
+    expect(m.INITIAL_PRICES).toEqual({})
     await m.storeLogIn('u1')
     expect(P.logIn).not.toHaveBeenCalled()
 
@@ -130,11 +134,22 @@ describe('identity', () => {
 })
 
 describe('price', () => {
-  it("shows the current offering's localized price", async () => {
+  it("shows the store's own prices, each on its plan", async () => {
     const m = load()
     m.configureStore()
-    P.getOfferings.mockResolvedValueOnce({ current: { availablePackages: [pkg] }, all: {} })
-    expect(await m.getFullAccessPrice()).toBe('₱499.00')
+    P.getOfferings.mockResolvedValueOnce(offering)
+    expect(await m.getPlanPrices()).toEqual({
+      '4m': { price: '₱449.00', perMonth: '₱100.00' },
+      '8m': { price: '₱699.00', perMonth: '₱100.00' },
+      '12m': { price: '₱999.00', perMonth: '₱100.00' },
+    })
+  })
+
+  it('leaves out a plan the store does not offer (never the web price)', async () => {
+    const m = load()
+    m.configureStore()
+    P.getOfferings.mockResolvedValueOnce({ current: { availablePackages: [pkg, pkgFor('24m', '₱1.00')] }, all: {} })
+    expect(Object.keys(await m.getPlanPrices())).toEqual(['12m'])
   })
 })
 
@@ -144,12 +159,20 @@ describe('purchase', () => {
     expect(m.storeHasPremium).toBeUndefined()
   })
 
-  it('buys the one package as the signed-in user', async () => {
+  it('never sells another plan in place of a missing one', async () => {
     const m = load()
     m.configureStore()
     P.getOfferings.mockResolvedValueOnce({ current: { availablePackages: [pkg] }, all: {} })
+    expect((await m.purchaseFullAccess('u1', '4m')).status).toBe('error')
+    expect(P.purchasePackage).not.toHaveBeenCalled()
+  })
+
+  it('buys the chosen plan as the signed-in user', async () => {
+    const m = load()
+    m.configureStore()
+    P.getOfferings.mockResolvedValueOnce(offering)
     P.purchasePackage.mockResolvedValueOnce({ customerInfo: premiumInfo(), productIdentifier: 'full_access' })
-    expect(await m.purchaseFullAccess('u1')).toEqual({ status: 'success' })
+    expect(await m.purchaseFullAccess('u1', '12m')).toEqual({ status: 'success' })
     expect(P.logIn).toHaveBeenCalledWith('u1')
     expect(P.purchasePackage).toHaveBeenCalledWith(pkg)
   })
@@ -157,37 +180,37 @@ describe('purchase', () => {
   it('treats a cancelled purchase silently', async () => {
     const m = load()
     m.configureStore()
-    P.getOfferings.mockResolvedValueOnce({ current: { availablePackages: [pkg] }, all: {} })
+    P.getOfferings.mockResolvedValueOnce(offering)
     P.purchasePackage.mockRejectedValueOnce(Object.assign(new Error('cancelled'), { userCancelled: true, code: '1' }))
-    expect(await m.purchaseFullAccess('u1')).toEqual({ status: 'cancelled' })
+    expect(await m.purchaseFullAccess('u1', '12m')).toEqual({ status: 'cancelled' })
   })
 
   it('reports a failed purchase and a missing product', async () => {
     const m = load()
     m.configureStore()
-    P.getOfferings.mockResolvedValueOnce({ current: { availablePackages: [pkg] }, all: {} })
+    P.getOfferings.mockResolvedValueOnce(offering)
     P.purchasePackage.mockRejectedValueOnce(Object.assign(new Error('boom'), { userCancelled: false, code: '2' }))
-    expect((await m.purchaseFullAccess('u1')).status).toBe('error')
+    expect((await m.purchaseFullAccess('u1', '12m')).status).toBe('error')
     P.getOfferings.mockResolvedValueOnce({ current: null, all: {} })
-    expect((await m.purchaseFullAccess('u1')).status).toBe('error')
+    expect((await m.purchaseFullAccess('u1', '12m')).status).toBe('error')
   })
 
   it('never buys under another RevenueCat user when the logIn failed', async () => {
     const m = load()
     m.configureStore()
-    P.getOfferings.mockResolvedValue({ current: { availablePackages: [pkg] }, all: {} })
+    P.getOfferings.mockResolvedValue(offering)
     P.logIn.mockRejectedValueOnce(new Error('offline'))
-    expect(await m.purchaseFullAccess('u1')).toEqual({ status: 'error', message: NETWORK_ERROR })
+    expect(await m.purchaseFullAccess('u1', '12m')).toEqual({ status: 'error', message: NETWORK_ERROR })
     expect(P.purchasePackage).not.toHaveBeenCalled()
   })
 
   it('never buys when RevenueCat is still on a different user (e.g. the previous account)', async () => {
     const m = load()
     m.configureStore()
-    P.getOfferings.mockResolvedValue({ current: { availablePackages: [pkg] }, all: {} })
+    P.getOfferings.mockResolvedValue(offering)
     await m.storeLogIn('u1')
     P.getAppUserID.mockResolvedValueOnce('u-previous')
-    expect(await m.purchaseFullAccess('u1')).toEqual({ status: 'error', message: NETWORK_ERROR })
+    expect(await m.purchaseFullAccess('u1', '12m')).toEqual({ status: 'error', message: NETWORK_ERROR })
     expect(P.purchasePackage).not.toHaveBeenCalled()
   })
 

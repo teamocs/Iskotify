@@ -61,13 +61,14 @@ beforeEach(() => {
 
 it('never uploads the premium cache with the settings backup', async () => {
   const { raw, db } = makeDb()
-  synced(raw, { premium_cached: 1, premium_checked_at: 500, premium_user_id: 'u1' })
+  synced(raw, { premium_cached: 1, premium_checked_at: 500, premium_user_id: 'u1', premium_expires_at: 900 })
   expect(await pushUserData(db)).toBe(true)
   const settings = (mockState.remote as { settings: Record<string, unknown> }).settings
   expect(settings.fullName).toBe('Juan')
   expect(settings).not.toHaveProperty('premiumCached')
   expect(settings).not.toHaveProperty('premiumCheckedAt')
   expect(settings).not.toHaveProperty('premiumUserId')
+  expect(settings).not.toHaveProperty('premiumExpiresAt')
 })
 
 // Not premium, but the same rule: a local-only column stays off the backup.
@@ -85,22 +86,22 @@ it('never uploads the retired focus_mode_enabled column', async () => {
 it('never restores premium from a backup', async () => {
   const { raw, db } = makeDb()
   synced(raw)
-  mockState.remote = { user_id: 'u1', settings: { fullName: 'Juan', premiumCached: true, premiumCheckedAt: 9, premiumUserId: 'u1' } }
+  mockState.remote = { user_id: 'u1', settings: { fullName: 'Juan', premiumCached: true, premiumCheckedAt: 9, premiumUserId: 'u1', premiumExpiresAt: 9 } }
   await pullUserData(db)
-  expect(row(raw)).toMatchObject({ premium_cached: 0, premium_checked_at: 0, premium_user_id: '' })
+  expect(row(raw)).toMatchObject({ premium_cached: 0, premium_checked_at: 0, premium_user_id: '', premium_expires_at: null })
 })
 
 it('a different account signing in starts free on this device', async () => {
   const { raw, db } = makeDb()
-  synced(raw, { premium_cached: 1, premium_checked_at: 500, premium_user_id: 'u1' })
+  synced(raw, { premium_cached: 1, premium_checked_at: 500, premium_user_id: 'u1', premium_expires_at: 900 })
   expect(await reconcileAccountOwner(db, 'u2')).toBe('switched')
-  expect(row(raw)).toMatchObject({ owner_user_id: 'u2', premium_cached: 0, premium_checked_at: 0, premium_user_id: '' })
+  expect(row(raw)).toMatchObject({ owner_user_id: 'u2', premium_cached: 0, premium_checked_at: 0, premium_user_id: '', premium_expires_at: null })
   expect(mockForget).toHaveBeenCalledTimes(1)
 })
 
 it('the same account signing in again keeps its access', async () => {
   const { raw, db } = makeDb()
-  synced(raw, { premium_cached: 1, premium_checked_at: 500, premium_user_id: 'u1' })
+  synced(raw, { premium_cached: 1, premium_checked_at: 500, premium_user_id: 'u1', premium_expires_at: 900 })
   mockForget.mockClear()
   expect(await reconcileAccountOwner(db, 'u1')).toBe('same')
   expect(row(raw)).toMatchObject({ premium_cached: 1, premium_user_id: 'u1' })

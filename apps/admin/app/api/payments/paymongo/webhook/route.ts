@@ -4,7 +4,7 @@ import {
   CHECKOUT_PAID_EVENT, checkPaidCheckout, expectedLivemode, minimalPaymongoPayload, parsePaymongoEvent,
 } from '@/lib/payments/paymongo'
 import { verifyPaymongoSignature } from '@/lib/payments/signature'
-import { markProcessed, grantEntitlement, recordEvent, userExists } from '@/lib/payments/store'
+import { applyPurchase, markProcessed, recordEvent, userExists } from '@/lib/payments/store'
 import { grantRevenueCatPromotional } from '@/lib/payments/revenuecat'
 
 export const runtime = 'nodejs'
@@ -23,13 +23,13 @@ export const runtime = 'nodejs'
 //      only if it is a uuid of an existing user;
 //   2. payment_events insert of a MINIMAL record = idempotency (a replay
 //      conflicts -> 200 no-op);
-//   3. the session must be exactly ours: PHP 500, an 'ISK-' reference number,
-//      and livemode matching PAYMONGO_SECRET_KEY (sk_live_ / sk_test_). Otherwise
+//   3. the session must be exactly ours: a plan id we sell, paid at that plan's
+//      price in PHP, an 'ISK-' reference number, and livemode matching PAYMONGO_SECRET_KEY (sk_live_ / sk_test_). Otherwise
 //      (or with no valid user) it stays on record for manual review: 200, no grant;
-//   4. grant_entitlement(user, 'web') (a failure leaves it unprocessed and answers
-//      500 so PayMongo's retry can grant);
-//   5. best effort: a promotional 'premium' entitlement in RevenueCat, so the
-//      Android app sees it. Failure is logged, never a retry.
+//   4. apply_purchase(user, plan), keyed by the checkout session so it counts once
+//      (a failure leaves it unprocessed and answers 500 so PayMongo's retry can grant);
+//   5. best effort: a promotional 'premium' entitlement in RevenueCat until
+//      the same end date, so the Android app sees it. Failure is logged, never a retry.
 // Other event types: 200, ignored. Bad signature: 401.
 //
 // Not gated by PAYMENTS_ENABLED: a payment that did happen is always honoured;
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
   }
 
   const check = checkPaidCheckout(event, keyLivemode)
-  const reviewReason = !userId ? 'no valid user' : check.ok ? null : (check as { reason: string }).reason
+  const reviewReason = !userId ? 'no valid user' : 'reason' in check ? check.reason : null
 
   try {
     const recorded = await recordEvent(db, {
@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
     return json({ error: 'server_error' }, 500)
   }
 
-  if (!userId || reviewReason) {
+  if (!userId || !('plan' in check)) {
     // Paid, but not something we can grant (deleted account, tampered metadata,
     // wrong amount/currency/mode, a session we did not create). It is on record
     // for manual review or refund; retrying would not help.
@@ -119,8 +119,13 @@ export async function POST(req: NextRequest) {
     return json({ received: true, granted: false })
   }
 
+  let expiresAt: string | null
   try {
-    await grantEntitlement(db, userId, 'web')
+    expiresAt = await applyPurchase(db, {
+      userId, provider: 'paymongo', ref: event.sessionId ?? event.eventId,
+      plan: check.plan.id, months: check.plan.months,
+      startsAt: event.paidAtMs ? new Date(event.paidAtMs).toISOString() : null, expiresAt: null,
+    })
     await markProcessed(db, event.eventId)
   } catch (err) {
     console.error('[payments/paymongo] grant failed:', err)
@@ -128,8 +133,10 @@ export async function POST(req: NextRequest) {
   }
 
   const rcKey = process.env.REVENUECAT_SECRET_API_KEY
-  if (rcKey) {
-    const rc = await grantRevenueCatPromotional(userId, rcKey)
+  if (expiresAt && Date.parse(expiresAt) <= Date.now()) {
+    console.warn('[payments/paymongo] paid time already over; RevenueCat not updated', event.eventId)
+  } else if (rcKey) {
+    const rc = await grantRevenueCatPromotional(userId, rcKey, expiresAt)
     if (!rc.ok) console.error('[payments/paymongo] RevenueCat promotional grant failed', rc.status ?? 'network', userId)
   } else {
     console.warn('[payments/paymongo] REVENUECAT_SECRET_API_KEY not set; RevenueCat not updated', userId)

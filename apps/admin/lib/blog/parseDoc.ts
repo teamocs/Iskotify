@@ -43,10 +43,10 @@ const KEYS = [
 ]
 const KEY_RE = new RegExp(`(?:^|\\s)(${KEYS.join('|')}):(?=\\s|$)`, 'g')
 
-// Claims the owner must sign off before a post goes live (the ₱500 Full Access plan exists).
+// Claims the owner must sign off before a post goes live (paid Full Access plans exist).
 const CLAIMS: { re: RegExp; label: string }[] = [
-  { re: /free while in early access/i, label: 'Says Iskotify is “free while in Early Access” — check it against the ₱500 Full Access plan.' },
-  { re: /no subscription/i, label: 'Says “no subscription” — check it against the ₱500 Full Access plan.' },
+  { re: /free while in early access/i, label: 'Says Iskotify is “free while in Early Access” — check it against the paid Full Access plans.' },
+  { re: /no subscription/i, label: 'Says “no subscription” — check it against the paid Full Access plans.' },
 ]
 
 const unescape = (s: string) => s.replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, '$1')

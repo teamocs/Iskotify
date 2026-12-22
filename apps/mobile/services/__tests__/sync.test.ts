@@ -264,6 +264,7 @@ function makeTestDb(): DrizzleClient {
       premium_cached INTEGER NOT NULL DEFAULT 0,
       premium_checked_at INTEGER NOT NULL DEFAULT 0,
       premium_user_id TEXT NOT NULL DEFAULT '',
+      premium_expires_at INTEGER,
       profile_prompt_dismissed_at INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE focus_listings (
@@ -790,6 +791,7 @@ function makeRawFlashcardDb(): InstanceType<typeof Database> {
       premium_cached INTEGER NOT NULL DEFAULT 0,
       premium_checked_at INTEGER NOT NULL DEFAULT 0,
       premium_user_id TEXT NOT NULL DEFAULT '',
+      premium_expires_at INTEGER,
       profile_prompt_dismissed_at INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE focus_listings (

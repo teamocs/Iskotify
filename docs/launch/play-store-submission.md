@@ -41,7 +41,7 @@ Iskotify is an independent study app by Online Creative Solutions. It is not aff
 **Privacy policy:** https://iskotify.ph/privacy
 **Account deletion URL:** https://iskotify.ph/delete-account
 
-If purchases are on: say "Optional one-time purchase for unlimited practice and full mocks." Never state the web price or web payment.
+If purchases are on: say "Optional paid plans for unlimited practice and full mocks. They do not renew by themselves." Never state the web price or web payment.
 
 ### Graphics still to make
 - App icon 512 x 512 PNG

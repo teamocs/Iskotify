@@ -72,7 +72,7 @@ jest.mock('../../../lib/analytics', () => ({
 }))
 
 // P3 Full Access: flag off by default, so every existing test is unchanged.
-const mockPremium = { enabled: false, isPremium: false, unlimited: true, loading: false, refresh: jest.fn() }
+const mockPremium = { enabled: false, isPremium: false, unlimited: true, loading: false, expiresAt: null as number | null, refresh: jest.fn() }
 jest.mock('../../../hooks/usePremium', () => ({ usePremium: () => mockPremium }))
 const mockSignOutPremium = jest.fn(async (..._a: unknown[]) => undefined)
 jest.mock('../../../services/premiumState', () => ({ signOutPremium: (...a: unknown[]) => mockSignOutPremium(...a) }))
@@ -713,7 +713,7 @@ describe('ProfileScreen — Iskotify Full Access (P3)', () => {
   beforeEach(() => {
     const { useDb } = require('../../../hooks/useDb')
     useDb.mockReturnValue(makeDb())
-    Object.assign(mockPremium, { enabled: false, isPremium: false, unlimited: true })
+    Object.assign(mockPremium, { enabled: false, isPremium: false, unlimited: true, expiresAt: null })
     mockSignOutPremium.mockClear()
   })
 
@@ -730,6 +730,17 @@ describe('ProfileScreen — Iskotify Full Access (P3)', () => {
     fireEvent.press(screen.getByText('Iskotify Full Access'))
     expect(router.push).toHaveBeenCalledWith('/upgrade?from=profile')
     expect(screen.queryByText('Active')).toBeNull()
+  })
+
+  it('says until when, or since when it ended', () => {
+    const expiresAt = Date.parse('2027-04-23T04:00:00Z')
+    Object.assign(mockPremium, { enabled: true, isPremium: true, unlimited: true, expiresAt })
+    const { unmount } = render(<ProfileScreen />)
+    expect(screen.getByText('Full Access until April 23, 2027')).toBeTruthy()
+    unmount()
+    Object.assign(mockPremium, { isPremium: false, unlimited: false })
+    render(<ProfileScreen />)
+    expect(screen.getByText('Ended on April 23, 2027. Tap to renew')).toBeTruthy()
   })
 
   it('says Active when the student has Full Access', () => {

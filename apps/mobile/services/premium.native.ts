@@ -12,12 +12,16 @@
 // that. Without a key (or on iOS for now) every call is a quiet no-op.
 import { Platform } from 'react-native'
 import Purchases, { type CustomerInfo, type PurchasesPackage } from 'react-native-purchases'
-import { ENTITLEMENT_ID, NETWORK_ERROR, PURCHASE_ERROR, type PurchaseOutcome } from './premiumTypes'
+import { PLANS, getPlan, type PlanId } from '@iskotify/utils/plans'
+import { ENTITLEMENT_ID, NETWORK_ERROR, PURCHASE_ERROR, type PlanPrices, type PurchaseOutcome } from './premiumTypes'
 
 export type { PurchaseOutcome }
 
 /** Which purchase path this build offers. */
 export const PURCHASE_CHANNEL: 'play' | 'web' = 'play'
+
+/** Nothing is known before Google Play answers: the web price must never show here. */
+export const INITIAL_PRICES: PlanPrices = {}
 
 let configured = false
 let loggedInAs: string | null = null
@@ -87,19 +91,26 @@ export async function storeLogOut(): Promise<void> {
   }
 }
 
-async function currentPackage(): Promise<PurchasesPackage | null> {
-  const offerings = await Purchases.getOfferings()
-  return offerings.current?.availablePackages?.[0] ?? null
+/** The current offering's package for a plan, matched by its store product (never by position). */
+function packageFor(packages: PurchasesPackage[] | undefined, plan: PlanId): PurchasesPackage | null {
+  const productId = getPlan(plan)?.playProductId
+  return packages?.find(p => p.product.identifier === productId) ?? null
 }
 
-/** The localized Play price of Full Access (e.g. "₱500.00"); null when unknown. */
-export async function getFullAccessPrice(): Promise<string | null> {
-  if (!configured) return null
+/** The localized Play prices (e.g. "₱998.00"); a plan the store doesn't offer is left out. */
+export async function getPlanPrices(): Promise<PlanPrices> {
+  if (!configured) return {}
   try {
-    return (await currentPackage())?.product.priceString ?? null
+    const packages = (await Purchases.getOfferings()).current?.availablePackages
+    const prices: PlanPrices = {}
+    for (const { id } of PLANS) {
+      const product = packageFor(packages, id)?.product
+      if (product) prices[id] = { price: product.priceString, perMonth: product.pricePerMonthString ?? null }
+    }
+    return prices
   } catch (e) {
     console.warn('[premium] getOfferings failed:', e)
-    return null
+    return {}
   }
 }
 
@@ -108,14 +119,14 @@ function isCancelled(e: unknown): boolean {
   return !!err && (err.userCancelled === true || err.code === Purchases.PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR)
 }
 
-/** Buy Full Access through Google Play as the signed-in student. */
-export async function purchaseFullAccess(userId: string): Promise<PurchaseOutcome> {
+/** Buy one plan through Google Play as the signed-in student. */
+export async function purchaseFullAccess(userId: string, plan: PlanId): Promise<PurchaseOutcome> {
   if (!userId) return { status: 'signed_out' }
   if (!configured) return { status: 'error', message: PURCHASE_ERROR }
   if (!(await storeIsUser(userId))) { loggedInAs = null; return { status: 'error', message: NETWORK_ERROR } }
   let pkg: PurchasesPackage | null
   try {
-    pkg = await currentPackage()
+    pkg = packageFor((await Purchases.getOfferings()).current?.availablePackages, plan)
   } catch (e) {
     console.warn('[premium] getOfferings failed:', e)
     return { status: 'error', message: NETWORK_ERROR }

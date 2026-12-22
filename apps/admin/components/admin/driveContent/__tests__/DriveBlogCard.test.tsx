@@ -40,7 +40,7 @@ describe('DriveBlogCard', () => {
   })
 
   it('lists flagged claims and keeps Publish disabled until they are confirmed', () => {
-    const html = render({ previews: [preview({ flags: ['Says “no subscription” — check it against the ₱500 Full Access plan.'] })] })
+    const html = render({ previews: [preview({ flags: ['Says “no subscription” — check it against the paid Full Access plans.'] })] })
     expect(html).toContain('Says “no subscription”')
     expect(html).toContain('I’ve checked these claims')
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*Publish</)
