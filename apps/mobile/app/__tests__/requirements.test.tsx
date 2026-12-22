@@ -34,9 +34,10 @@ jest.mock('../../hooks/useFocusListings', () => ({
 // lazily at call time. Real useDb() is likewise a stable reference.
 let mockRows: Array<{ slug: string; requirements: string | null }> = []
 let mockPending = false
+let mockFail = false
 jest.mock('../../hooks/useDb', () => {
   const db = {
-    select: () => ({ from: () => ({ where: () => (mockPending ? new Promise(() => {}) : Promise.resolve(mockRows)) }) }),
+    select: () => ({ from: () => ({ where: () => (mockFail ? Promise.reject(new Error('disk')) : mockPending ? new Promise(() => {}) : Promise.resolve(mockRows)) }) }),
   }
   return { useDb: () => db }
 })
@@ -120,5 +121,18 @@ describe('RequirementsScreen', () => {
     render(<RequirementsScreen />)
     await screen.findByText('UPCAT')
     expect(screen.getByTestId('requirements-grid').props.style.flexDirection).toBe('column')
+  })
+})
+
+describe('RequirementsScreen load failure', () => {
+  it('offers a retry instead of claiming there are no requirements', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    mockFocus = [{ slug: 'upcat', title: 'UPCAT', type: 'exam' }]
+    mockRows = [{ slug: 'upcat', requirements: null }]
+    mockFail = true
+    render(<RequirementsScreen />)
+    fireEvent.press(await screen.findByText('Try again'))
+    mockFail = false
+    expect(screen.queryByText(/No requirements listed yet/)).toBeNull()
   })
 })

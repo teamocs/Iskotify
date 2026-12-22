@@ -131,6 +131,8 @@ jest.mock('../../../hooks/useFocusListings', () => ({
   }),
 }))
 
+const SIGNED_IN = { fullName: 'Maria Santos', googleId: 'google-uid-123', email: 'maria@example.com', selectedListingSlug: '' }
+
 describe('ProfileScreen — empty DB', () => {
   beforeEach(() => {
     const { useDb } = require('../../../hooks/useDb')
@@ -233,15 +235,16 @@ describe('ProfileScreen — empty DB', () => {
     render(<ProfileScreen />)
     await screen.findByText('Student')
     expect(aria(screen.getByRole('header', { name: 'Profile' }), 'aria-level')).toBe(1)
-    for (const name of ['Exams in focus', 'Study', 'Account', 'Help', 'Your data']) {
+    for (const name of ['Exams in focus', 'Study', 'Help', 'Your data']) {
       expect(aria(screen.getByRole('header', { name }), 'aria-level')).toBe(2)
     }
   })
 
   // P4: inset grouped sections in the iOS order.
-  it('groups its rows under Study, Account and Help, then a destructive Sign out', async () => {
+  it('groups its rows under Study, Account and Help when signed in', async () => {
+    require('../../../hooks/useDb').useDb.mockReturnValue(makeDb(SIGNED_IN))
     render(<ProfileScreen />)
-    await screen.findByText('Student')
+    await screen.findByText('Sign Out')
     for (const name of ['Study', 'Account', 'Help', 'Your data']) {
       expect(screen.getByRole('header', { name })).toBeTruthy()
     }
@@ -404,7 +407,7 @@ describe('ProfileScreen — sign-in entry hidden when signed in', () => {
 describe('ProfileScreen — interactions', () => {
   beforeEach(() => {
     const { useDb } = require('../../../hooks/useDb')
-    useDb.mockReturnValue(makeDb())
+    useDb.mockReturnValue(makeDb(SIGNED_IN))
     jest.spyOn(Alert, 'alert')
   })
 
@@ -426,8 +429,9 @@ describe('ProfileScreen — interactions', () => {
     })
   })
 
-  it('renders Sign Out + Reset App Data action cards', () => {
+  it('renders Sign Out + Reset App Data action cards', async () => {
     const { getByText } = render(<ProfileScreen />)
+    await screen.findByText('Sign Out')
     expect(getByText('Sign Out')).toBeTruthy()
     expect(getByText('Reset App Data')).toBeTruthy()
   })
@@ -438,6 +442,7 @@ describe('ProfileScreen — interactions', () => {
       destructive?.onPress?.()
     })
     const { getByText } = render(<ProfileScreen />)
+    await screen.findByText('Sign Out')
     fireEvent.press(getByText('Sign Out'))
     expect(alertSpy).toHaveBeenCalledWith('Sign Out?', expect.any(String), expect.any(Array))
     const { supabase } = require('../../../services/supabase')
@@ -454,6 +459,7 @@ describe('ProfileScreen — interactions', () => {
       buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
     })
     const { getByText } = render(<ProfileScreen />)
+    await screen.findByText('Sign Out')
     fireEvent.press(getByText('Sign Out'))
     await waitFor(() => expect(mockSignOutOrder).toEqual(['push', 'clearLocal', 'signOut']))
     // a failing push must not trap the user signed in
@@ -470,6 +476,7 @@ describe('ProfileScreen — interactions', () => {
       buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
     })
     const { getByText } = render(<ProfileScreen />)
+    await screen.findByText('Sign Out')
     fireEvent.press(getByText('Sign Out'))
     await waitFor(() => expect(mockResetAnalytics).toHaveBeenCalled())
     alertSpy.mockRestore()
@@ -512,6 +519,14 @@ describe('ProfileScreen — interactions', () => {
     expect(message).toMatch(/Export Data first/)
     expect(message).not.toMatch(/ALL local data/)
     alertSpy.mockRestore()
+  })
+
+  it('never offers a guest Sign Out: it would erase work that has no cloud copy', async () => {
+    require('../../../hooks/useDb').useDb.mockReturnValue(makeDb())
+    render(<ProfileScreen />)
+    await screen.findByText('Student')
+    expect(screen.queryByText('Sign Out')).toBeNull()
+    expect(screen.getByText(/saved on this device only/)).toBeTruthy()
   })
 })
 
@@ -728,8 +743,9 @@ describe('ProfileScreen — Iskotify Full Access (P3)', () => {
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
       buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
     })
+    require('../../../hooks/useDb').useDb.mockReturnValue(makeDb(SIGNED_IN))
     const { getByText } = render(<ProfileScreen />)
-    fireEvent.press(getByText('Sign Out'))
+    fireEvent.press(await screen.findByText('Sign Out'))
     await waitFor(() => expect(mockSignOutPremium).toHaveBeenCalledTimes(1))
     fireEvent.press(getByText('Reset App Data'))
     await waitFor(() => expect(mockSignOutPremium).toHaveBeenCalledTimes(2))

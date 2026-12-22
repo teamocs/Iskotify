@@ -25,6 +25,10 @@ jest.mock('../../../hooks/useDb', () => ({
   useDb: jest.fn(),
 }))
 
+// The guard itself is tested in hooks/__tests__/usePreventLeave.test.ts.
+const mockUsePreventLeave = jest.fn()
+jest.mock('../../../hooks/usePreventLeave', () => ({ usePreventLeave: (...a: unknown[]) => mockUsePreventLeave(...a) }))
+
 jest.mock('../../../services/questionReports', () => ({
   submitQuestionReport: jest.fn().mockResolvedValue(undefined),
 }))
@@ -518,6 +522,20 @@ describe('FlashcardExam focus-mode frame (redesign M3)', () => {
     expect(flat(exit).minWidth ?? flat(exit).width).toBeGreaterThanOrEqual(44)
     fireEvent.press(exit)
     expect(onExit).toHaveBeenCalled()
+  })
+
+  it('asks before leaving once a question is answered, because the answers are not saved', () => {
+    const onExit = jest.fn()
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    render(<FlashcardExam {...DEFAULT_PROPS} onExit={onExit} />)
+    fireEvent.press(screen.getAllByRole('radio')[0]!)
+    expect(mockUsePreventLeave).toHaveBeenLastCalledWith(true, expect.any(Function))
+    fireEvent.press(screen.getByRole('button', { name: 'Exit exam' }))
+    expect(onExit).not.toHaveBeenCalled()
+    const buttons = alertSpy.mock.calls.at(-1)![2] as { text: string; onPress?: () => void }[]
+    act(() => { buttons.find(b => b.text === 'Leave')!.onPress!() })
+    expect(onExit).toHaveBeenCalledTimes(1)
+    expect(mockUsePreventLeave).toHaveBeenLastCalledWith(false, expect.any(Function))
   })
 
   it('on phones opens the navigator as a sheet from the header (no 30px strip)', async () => {

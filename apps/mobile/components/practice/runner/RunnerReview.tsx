@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { View, Text, Pressable, type ViewProps } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { ChevronDownOutlined, ChevronUpOutlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../../theme/ThemeContext'
@@ -20,6 +20,7 @@ interface Props {
   answers: Record<number, number>
   /** Open every section (the results screen's "Review mistakes" action). */
   expandAll?: boolean
+  onLayout?: ViewProps['onLayout']
 }
 
 /**
@@ -27,7 +28,7 @@ interface Props {
  * section per subtest / subject, mistakes first inside each, expanded on
  * demand. Keeps a long results page scannable on a phone.
  */
-export function RunnerReview({ items, answers, expandAll = false }: Props) {
+export function RunnerReview({ items, answers, expandAll = false, onLayout }: Props) {
   const { theme: t } = useTheme()
   const sections = groupReviewBySection(items, answers, items.map(i => i.correctIndex))
   const [open, setOpen] = useState<Record<string, boolean>>({})
@@ -35,7 +36,7 @@ export function RunnerReview({ items, answers, expandAll = false }: Props) {
   if (items.length === 0) return null
 
   return (
-    <View>
+    <View onLayout={onLayout}>
       <SectionHeader title="Review" subtitle="Mistakes first, with explanations" />
       <View style={{ gap: spacing.sm }}>
         {sections.map(sec => {

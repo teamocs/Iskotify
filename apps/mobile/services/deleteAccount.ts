@@ -2,6 +2,7 @@ import { Platform } from 'react-native'
 import type { DrizzleClient } from '../db/client'
 import { supabase } from './supabase'
 import { resetAllAccountData } from './resetStudyData'
+import { cancelEveryReminder } from './notifications'
 import { cancelPendingPush } from './pushScheduler'
 import { setAccountNotice, ACCOUNT_DELETED_NOTICE } from './accountNotice'
 import { resetAnalytics } from '../lib/analytics'
@@ -81,6 +82,7 @@ export async function deleteAccount(db: DrizzleClient): Promise<DeleteAccountRes
   // local cleanup is best-effort and never turns into an error.
   try {
     await resetAllAccountData(db)
+    await cancelEveryReminder()
   } catch (e) {
     console.warn('[deleteAccount] local reset failed (non-fatal):', e)
   }

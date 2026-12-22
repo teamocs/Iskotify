@@ -43,7 +43,7 @@ jest.mock('../supabase', () => ({
     })),
   },
 }))
-jest.mock('../notifications', () => ({ cancelNoteReminder: jest.fn().mockResolvedValue(undefined) }))
+jest.mock('../notifications', () => ({ cancelEveryReminder: jest.fn().mockResolvedValue(undefined) }))
 jest.mock('../questionReports', () => ({ pushPendingReports: jest.fn().mockResolvedValue(undefined) }))
 
 type Raw = InstanceType<typeof Database>

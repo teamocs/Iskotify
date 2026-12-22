@@ -20,6 +20,7 @@ import { ResultsScoreCard } from '../../../components/practice/ResultsScoreCard'
 import { ExamFocusHeader } from '../../../components/practice/ExamFocusHeader'
 import { QuestionNavPanel } from '../../../components/practice/QuestionNavPanel'
 import { SessionLoading, SessionEmpty, SessionError } from '../../../components/practice/SessionStates'
+import { useReviewReveal } from '../../../components/practice/useReviewReveal'
 import { RunnerFrame } from '../../../components/practice/runner/RunnerFrame'
 import { RunnerActions } from '../../../components/practice/runner/RunnerActions'
 import { RunnerReview } from '../../../components/practice/runner/RunnerReview'
@@ -122,7 +123,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   const qPaneRef = useRef<ScrollView>(null)
   // Fix 3: "Review mistakes" (the results screen's primary action) opens every
   // review section at once, as in the mock exam runner.
-  const [reviewMistakesTapped, setReviewMistakesTapped] = useState(false)
+  const review = useReviewReveal()
   // P3 Full Access: which free limit stopped a new run (never set with the paywall flag off).
   const [cap, setCap] = useState<'practice' | 'mock' | null>(null)
   const { unlimited: premiumUnlimited } = usePremium()
@@ -606,7 +607,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     const missed = questions.filter((q, i) => mistakeIds.has(q.questionId) && isReached(i, answers, visitedRef.current))
     const fixed = missed.filter(q => answers[questions.indexOf(q)] === q.correctIndex).length
     return (
-      <Screen>
+      <Screen scrollRef={review.scrollRef}>
         <View style={{ gap: spacing.xxl, paddingTop: spacing.lg }}>
           {/* Peak-end moment: warm, short, then the facts. Never a verdict. */}
           <PageTitle
@@ -654,12 +655,13 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
               imageHeight: q.imageHeight,
             }))}
             answers={answers}
-            expandAll={reviewMistakesTapped}
+            expandAll={review.revealed}
+            onLayout={review.onReviewLayout}
           />
 
           {/* Fix 3 + P4: one primary "Review N answers", a tinted drill, the way back quiet. */}
           <View style={{ gap: spacing.sm }}>
-            <Button label={reviewAnswersLabel(counts.wrong + counts.skipped)} onPress={() => setReviewMistakesTapped(true)} fullWidth size="lg" />
+            <Button label={reviewAnswersLabel(counts.wrong + counts.skipped)} onPress={review.reveal} fullWidth size="lg" />
             <Button
               label={isMistakes ? 'Retry mistakes' : 'Retake exam'}
               variant="tinted"

@@ -19,14 +19,14 @@ import { WebHead } from '../components/WebHead'
 import { WebSetupOverlay } from '../components/WebSetupOverlay'
 import { markFirstSyncDone } from '../services/syncStatus'
 import { pruneOldTrashedNotesDb } from '../hooks/useNotes'
-import { notes as notesTable, userSettings, focusListings as focusListingsTable } from '../db/schema'
-import { eq, and, gt } from 'drizzle-orm'
+import { userSettings, focusListings as focusListingsTable } from '../db/schema'
+import { eq } from 'drizzle-orm'
 import { hasOnboardingFocus } from '../utils/onboardingStatus'
 import { webEntryTarget } from '../utils/webEntryTarget'
 import { runWebEntryGate } from '../components/auth/webEntryGate'
 import { WebGuestRouteGuard } from '../components/auth/WebGuestRouteGuard'
 import { supabase } from '../services/supabase'
-import { requestNotificationPermissions, scheduleNoteReminder } from '../services/notifications'
+import { syncNoteReminders } from '../services/noteReminders'
 import { identifyUser, resetAnalytics } from '../lib/analytics'
 import { applyAnalyticsConsent, identifyAfterConsent } from '../services/analyticsConsent'
 import { AnalyticsScreenTracker } from '../components/AnalyticsScreenTracker'
@@ -222,14 +222,17 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
 
     // ── Native: original local-DB-first routing ────────────────────────────
     // Proactively pull + apply any pending OTA update so users actually receive
-    // fixes on this launch, instead of only after a second manual relaunch. Bounded
-    // to ~5s so a slow network can't block startup; reloadAsync restarts the app.
+    // fixes on this launch, instead of only after a second manual relaunch. The check
+    // AND the download share one 5s limit: on slow data the app opens now, the
+    // download finishes behind it and expo-updates applies it on the next launch.
     if (Updates.isEnabled) {
       try {
-        const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000))
-        const check = await Promise.race([Updates.checkForUpdateAsync(), timeout])
-        if (check && check.isAvailable) {
-          await Updates.fetchUpdateAsync()
+        const timeout = new Promise<false>((resolve) => setTimeout(() => resolve(false), 5000))
+        const download = Updates.checkForUpdateAsync()
+          .then(async check => check.isAvailable && (await Updates.fetchUpdateAsync()).isNew)
+        // A failure after the timeout has nobody left to catch it.
+        download.catch(() => undefined)
+        if (await Promise.race([download, timeout])) {
           await Updates.reloadAsync()
           return  // app restarts with the new bundle; nothing below runs
         }
@@ -267,27 +270,8 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
     // Prune notes older than 7 days in trash — fire and forget
     pruneOldTrashedNotesDb(db).catch(e => console.warn('[layout] prune trash:', e))
 
-    // Re-schedule any note reminders lost after a device reboot — fire and forget
-    ;(async () => {
-      try {
-        const rows = await db.select({
-          id: notesTable.id,
-          title: notesTable.title,
-          reminderAt: notesTable.reminderAt,
-        }).from(notesTable).where(and(
-          eq(notesTable.isArchived, false),
-          eq(notesTable.isTrashed, false),
-          gt(notesTable.reminderAt, Date.now()),
-        ))
-        for (const row of rows) {
-          if (row.reminderAt) {
-            await scheduleNoteReminder(row.id, row.title, new Date(row.reminderAt))
-          }
-        }
-      } catch (e) {
-        console.warn('[layout] reschedule note reminders:', e)
-      }
-    })()
+    // Restores note reminders lost after a device reboot, and drops stale ones.
+    void syncNoteReminders(db)
 
     // Background sync — deferred until after all interactions/animations finish so
     // the initial navigation render is not jank-blocked by I/O.
@@ -296,8 +280,8 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
         .catch(e => console.warn('[layout] bg sync:', e))
     })
 
-    // Request notification permission on startup (non-blocking)
-    requestNotificationPermissions().catch(e => console.warn('[layout] notif permission:', e))
+    // Notification permission is not requested here: the student is asked when it
+    // means something (the first exam in Focus, or a reminder they set themselves).
   }, [db, onReady])
 
   useEffect(() => {

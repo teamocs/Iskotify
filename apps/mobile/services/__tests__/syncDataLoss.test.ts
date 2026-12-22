@@ -59,7 +59,7 @@ jest.mock('../supabase', () => ({
   },
 }))
 const mockCancelReminder = jest.fn().mockResolvedValue(undefined)
-jest.mock('../notifications', () => ({ cancelNoteReminder: (id: string) => mockCancelReminder(id) }))
+jest.mock('../notifications', () => ({ cancelEveryReminder: () => mockCancelReminder() }))
 jest.mock('../questionReports', () => ({ pushPendingReports: jest.fn().mockResolvedValue(undefined) }))
 
 function makeDb() {
@@ -357,12 +357,12 @@ describe('6. concurrent pulls', () => {
   })
 })
 
-describe('7. account switch cancels the previous account note reminders', () => {
-  it('cancels a scheduled reminder for every note that had one', async () => {
+describe('7. account switch cancels the previous account reminders', () => {
+  it('silences every reminder on the device: notes, study and exam countdowns', async () => {
     const { raw, db } = makeDb()
     raw.exec(`INSERT INTO user_settings (id, owner_user_id) VALUES (1, 'A')`)
     raw.exec(`INSERT INTO notes (id, title, content, created_at, updated_at, reminder_at) VALUES ('r1', 't', 'c', 1, 1, 99), ('r2', 't', 'c', 1, 1, 98), ('plain', 't', 'c', 1, 1, NULL)`)
     expect(await reconcileAccountOwner(db, 'B', 'b@x.ph')).toBe('switched')
-    expect(mockCancelReminder.mock.calls.map(c => c[0]).sort()).toEqual(['r1', 'r2'])
+    expect(mockCancelReminder).toHaveBeenCalledTimes(1)
   })
 })

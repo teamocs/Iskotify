@@ -70,7 +70,7 @@ describe('notification copy is calm and factual', () => {
   it('deadline countdowns name the deadline and point at the requirements', async () => {
     await scheduleIskotifyNotifications(listings as any)
     const by = (id: string) => contents().find(c => c.id === id)!.content
-    expect(by('exam-7d-dost').title).toBe('DOST-SEI deadline is in 7 days')
-    expect(by('exam-7d-dost').body).toMatch(/requirements/i)
+    expect(by('deadline-7d-dost').title).toBe('DOST-SEI deadline is in 7 days')
+    expect(by('deadline-7d-dost').body).toMatch(/requirements/i)
   })
 })

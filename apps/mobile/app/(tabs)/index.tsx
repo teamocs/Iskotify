@@ -23,6 +23,7 @@ import { usePracticeData } from '../../hooks/usePracticeData'
 import { useFocusListings } from '../../hooks/useFocusListings'
 import { useHomeCatalog } from '../../hooks/useHomeCatalog'
 import { useNotifications } from '../../hooks/useNotifications'
+import { cancelCountdownNotifications } from '../../services/notifications'
 import { useStudyPlan } from '../../hooks/useStudyPlan'
 import { useDb } from '../../hooks/useDb'
 import { useSyncStatus } from '../../hooks/useSyncStatus'
@@ -158,9 +159,13 @@ export default function TodayScreen() {
   // Reminder copy is fixed (services/notifications.ts) — it must not depend on
   // the plan or streak, so it only reschedules when the focus list changes.
   useEffect(() => {
-    if (focusedListings.length === 0) return
-    void scheduleReminders(focusedListings)
-  }, [focusedListings, scheduleReminders])
+    if (focusedListings.length > 0) {
+      void scheduleReminders(focusedListings)
+    } else if (!stats.loading && !stats.error) {
+      // The last focus exam was removed: its countdowns must not fire.
+      void cancelCountdownNotifications().catch(e => console.warn('[today] cancel countdowns:', e))
+    }
+  }, [focusedListings, stats.loading, stats.error, scheduleReminders])
 
   const nextStep = pickNextStep({
     items: studyPlan.items,

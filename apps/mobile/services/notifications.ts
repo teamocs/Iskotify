@@ -32,7 +32,10 @@ export interface NotificationListing {
   deadline: number | null
 }
 
-const OUR_PREFIXES = ['exam-7d-', 'exam-3d-', 'exam-1d-', 'note-reminder-']
+// Note reminders are not in this list: they follow the notes (noteReminders.ts),
+// so a study reschedule must never cancel them. The deadline ids carry their kind,
+// or a listing's deadline countdown would replace its exam countdown.
+const COUNTDOWN_PREFIXES = ['exam-7d-', 'exam-3d-', 'exam-1d-', 'deadline-7d-', 'deadline-3d-', 'deadline-1d-']
 const OUR_IDS     = ['daily-practice', 'weekly-weak-areas']
 
 // ── Note reminder helpers ─────────────────────────────────────────────────────
@@ -88,18 +91,40 @@ export async function requestNotificationPermissions(): Promise<boolean> {
   return status === 'granted'
 }
 
-export async function cancelAllIskotifyNotifications(): Promise<void> {
+async function cancelWhere(match: (identifier: string) => boolean): Promise<void> {
   const N = getN()
   if (!N) return
   const scheduled = await N.getAllScheduledNotificationsAsync()
   await Promise.all(
-    scheduled
-      .filter(n =>
-        OUR_IDS.includes(n.identifier) ||
-        OUR_PREFIXES.some(p => n.identifier.startsWith(p))
-      )
-      .map(n => N.cancelScheduledNotificationAsync(n.identifier))
+    scheduled.filter(n => match(n.identifier)).map(n => N.cancelScheduledNotificationAsync(n.identifier))
   )
+}
+
+const isCountdown = (id: string) => COUNTDOWN_PREFIXES.some(p => id.startsWith(p))
+
+/** The study reminders (daily, weekly, countdowns). Note reminders are kept. */
+export async function cancelAllIskotifyNotifications(): Promise<void> {
+  await cancelWhere(id => OUR_IDS.includes(id) || isCountdown(id))
+}
+
+/** Drop every note reminder, then schedule one per given note. */
+export async function replaceNoteReminders(
+  notes: { id: string; title: string; reminderAt: number | null }[],
+): Promise<void> {
+  await cancelWhere(id => id.startsWith('note-reminder-'))
+  for (const n of notes) {
+    if (n.reminderAt) await scheduleNoteReminder(n.id, n.title, new Date(n.reminderAt))
+  }
+}
+
+/** This device's data was wiped: nothing about the previous student may still ring. */
+export async function cancelEveryReminder(): Promise<void> {
+  await cancelWhere(() => true)
+}
+
+/** The student has no focus exam left: its countdowns must not fire. */
+export async function cancelCountdownNotifications(): Promise<void> {
+  await cancelWhere(isCountdown)
 }
 
 export interface ScheduleOptions {
@@ -199,7 +224,7 @@ export async function scheduleIskotifyNotifications(
 
       if (at7d > now) {
         await N.scheduleNotificationAsync({
-          identifier: `exam-7d-${listing.slug}`,
+          identifier: `${kind}-7d-${listing.slug}`,
           content: {
             title: `${label} is in 7 days`,
             body: COUNTDOWN_BODY[kind][7],
@@ -213,7 +238,7 @@ export async function scheduleIskotifyNotifications(
       }
       if (at3d > now) {
         await N.scheduleNotificationAsync({
-          identifier: `exam-3d-${listing.slug}`,
+          identifier: `${kind}-3d-${listing.slug}`,
           content: {
             title: `${label} is in 3 days`,
             body: COUNTDOWN_BODY[kind][3],
@@ -227,7 +252,7 @@ export async function scheduleIskotifyNotifications(
       }
       if (at1d > now) {
         await N.scheduleNotificationAsync({
-          identifier: `exam-1d-${listing.slug}`,
+          identifier: `${kind}-1d-${listing.slug}`,
           content: {
             title: `${label} is tomorrow`,
             body: COUNTDOWN_BODY[kind][1],

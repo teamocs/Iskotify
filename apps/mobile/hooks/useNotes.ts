@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router'
 import { desc, and, eq, lt } from 'drizzle-orm'
 import { useDb } from './useDb'
 import { schedulePushUserData } from '../services/pushScheduler'
+import { syncNoteReminders } from '../services/noteReminders'
 import { notes as notesTable, noteLabelAssignments } from '../db/schema'
 import type { DrizzleClient } from '../db/client'
 
@@ -184,6 +185,7 @@ export function useNotes(filter: 'active' | 'archived' | 'trashed' = 'active'): 
       .set({ isTrashed: true, trashedAt: now, updatedAt: now })
       .where(eq(notesTable.id, id))
     schedulePushUserData(db)
+    void syncNoteReminders(db)
     setNotesList(prev => prev.filter(n => n.id !== id))
   }, [db])
 
@@ -193,6 +195,7 @@ export function useNotes(filter: 'active' | 'archived' | 'trashed' = 'active'): 
       .set({ isArchived: true, updatedAt: now })
       .where(eq(notesTable.id, id))
     schedulePushUserData(db)
+    void syncNoteReminders(db)
     setNotesList(prev => prev.filter(n => n.id !== id))
   }, [db])
 
@@ -202,6 +205,7 @@ export function useNotes(filter: 'active' | 'archived' | 'trashed' = 'active'): 
       .set({ isArchived: false, updatedAt: now })
       .where(eq(notesTable.id, id))
     schedulePushUserData(db)
+    void syncNoteReminders(db)
     setNotesList(prev => prev.filter(n => n.id !== id))
   }, [db])
 
@@ -211,6 +215,7 @@ export function useNotes(filter: 'active' | 'archived' | 'trashed' = 'active'): 
       .set({ isTrashed: false, trashedAt: null, updatedAt: now })
       .where(eq(notesTable.id, id))
     schedulePushUserData(db)
+    void syncNoteReminders(db)
     setNotesList(prev => prev.filter(n => n.id !== id))
   }, [db])
 
@@ -218,6 +223,7 @@ export function useNotes(filter: 'active' | 'archived' | 'trashed' = 'active'): 
     await db.delete(noteLabelAssignments).where(eq(noteLabelAssignments.noteId, id))
     await db.delete(notesTable).where(eq(notesTable.id, id))
     schedulePushUserData(db)
+    void syncNoteReminders(db)
     setNotesList(prev => prev.filter(n => n.id !== id))
   }, [db])
 
@@ -229,6 +235,7 @@ export function useNotes(filter: 'active' | 'archived' | 'trashed' = 'active'): 
     }
     await db.delete(notesTable).where(eq(notesTable.isTrashed, true))
     schedulePushUserData(db)
+    void syncNoteReminders(db)
     setNotesList([])
   }, [db])
 

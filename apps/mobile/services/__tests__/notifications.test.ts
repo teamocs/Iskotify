@@ -23,7 +23,7 @@ jest.mock('expo-notifications', () => ({
   SchedulableTriggerInputTypes: { DAILY: 'daily', WEEKLY: 'weekly', DATE: 'date' },
 }))
 
-import { scheduleIskotifyNotifications } from '../notifications'
+import { scheduleIskotifyNotifications, cancelCountdownNotifications, replaceNoteReminders } from '../notifications'
 
 function dailyCall() {
   return mockScheduleNotificationAsync.mock.calls.find(([opts]) => opts.identifier === 'daily-practice')
@@ -101,5 +101,46 @@ describe('scheduleIskotifyNotifications — weeklySummaryEnabled', () => {
     await scheduleIskotifyNotifications([], { weeklySummaryEnabled: false })
     expect(weeklyCall()).toBeUndefined()
     expect(dailyCall()).toBeDefined() // daily nudge is unaffected
+  })
+})
+
+describe('reminders do not erase each other', () => {
+  const DAY = 86_400_000
+  const ids = () => mockScheduleNotificationAsync.mock.calls.map(([o]) => o.identifier as string)
+
+  it('gives the exam and the deadline of one listing their own countdowns', async () => {
+    const at = Date.now() + 30 * DAY
+    await scheduleIskotifyNotifications([{ slug: 'upcat', title: 'UPCAT', examDate: at, deadline: at - DAY }])
+    expect(ids()).toEqual(expect.arrayContaining(['exam-7d-upcat', 'deadline-7d-upcat']))
+    expect(new Set(ids()).size).toBe(ids().length)
+  })
+
+  it('keeps note reminders when the study reminders are rescheduled', async () => {
+    mockCancelScheduledNotificationAsync.mockClear()
+    mockGetAllScheduledNotificationsAsync.mockResolvedValue(
+      ['note-reminder-n1', 'exam-7d-upcat', 'deadline-1d-upcat', 'daily-practice'].map(identifier => ({ identifier })))
+    await scheduleIskotifyNotifications([])
+    expect(mockCancelScheduledNotificationAsync.mock.calls.flat().sort()).toEqual(['daily-practice', 'deadline-1d-upcat', 'exam-7d-upcat'])
+  })
+
+  it('cancels only the countdowns when the last focus exam goes', async () => {
+    mockCancelScheduledNotificationAsync.mockClear()
+    mockGetAllScheduledNotificationsAsync.mockResolvedValue(
+      ['note-reminder-n1', 'exam-7d-upcat', 'daily-practice'].map(identifier => ({ identifier })))
+    await cancelCountdownNotifications()
+    expect(mockCancelScheduledNotificationAsync.mock.calls.flat()).toEqual(['exam-7d-upcat'])
+  })
+})
+
+describe('replaceNoteReminders', () => {
+  it('silences a trashed note and keeps the live one', async () => {
+    mockCancelScheduledNotificationAsync.mockClear()
+    mockGetAllScheduledNotificationsAsync.mockResolvedValue(
+      ['note-reminder-gone', 'note-reminder-live', 'daily-practice'].map(identifier => ({ identifier })))
+    await replaceNoteReminders([{ id: 'live', title: 'Physics', reminderAt: Date.now() + 60_000 }])
+    const cancelled = mockCancelScheduledNotificationAsync.mock.calls.flat()
+    expect(cancelled).toContain('note-reminder-gone')
+    expect(cancelled).not.toContain('daily-practice')
+    expect(mockScheduleNotificationAsync.mock.calls.map(([o]) => o.identifier)).toEqual(['note-reminder-live'])
   })
 })

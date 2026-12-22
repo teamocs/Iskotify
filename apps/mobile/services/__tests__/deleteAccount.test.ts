@@ -16,6 +16,8 @@ const mockWipeWebStorage = jest.fn()
 const mockFetch = jest.fn()
 let mockPlatformOS: 'ios' | 'android' | 'web' = 'android'
 
+const mockCancelEveryReminder = jest.fn().mockResolvedValue(undefined)
+jest.mock('../notifications', () => ({ cancelEveryReminder: () => mockCancelEveryReminder() }))
 jest.mock('react-native', () => ({
   Platform: {
     get OS() { return mockPlatformOS },
@@ -122,6 +124,12 @@ describe('deleteAccount', () => {
   it('never pushes a backup first (it would re-create what is being deleted)', async () => {
     await deleteAccount(db)
     expect(mockPush).not.toHaveBeenCalled()
+  })
+
+  it('silences every reminder on the device once the account is gone', async () => {
+    mockCancelEveryReminder.mockClear()
+    await deleteAccount(db)
+    expect(mockCancelEveryReminder).toHaveBeenCalledTimes(1)
   })
 
   it('switches analytics off once the account is gone', async () => {

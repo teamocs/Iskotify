@@ -28,7 +28,7 @@ import { DateActionSheet } from '../calendar/DateActionSheet'
 import { MonthSheet } from '../calendar/MonthSheet'
 import { spacing } from '../../theme/tokens'
 import { useHomeStats } from '../../hooks/useHomeStats'
-import { scheduleNoteReminder, cancelNoteReminder } from '../../services/notifications'
+import { requestNotificationPermissions, scheduleNoteReminder, cancelNoteReminder } from '../../services/notifications'
 import type { QuickReminderPayload } from '../calendar/QuickReminderForm'
 import { fmtShortDate, sourceHost, type BadgeSpec } from './exploreModel'
 import { DateTile } from './DateTile'
@@ -189,6 +189,7 @@ export function NewsFeed({ refreshKey = 0 }: { refreshKey?: number } = {}) {
     })
     schedulePushUserData(db)
     try {
+      await requestNotificationPermissions()
       await scheduleNoteReminder(id, payload.title, new Date(payload.reminderAt))
     } catch (err) {
       console.warn('[news/reminder] schedule failed:', err)

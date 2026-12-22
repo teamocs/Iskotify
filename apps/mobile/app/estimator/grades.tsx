@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { View, Text, Pressable, Switch } from 'react-native'
+import { ErrorState } from '../../components/ui/ErrorState'
 import { KeyboardScroll } from '../../components/ui/KeyboardScroll'
 import { router } from 'expo-router'
 import { useDb } from '../../hooks/useDb'
@@ -102,12 +103,16 @@ export default function EstimatorGradesScreen() {
 
   // UI
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
 
   // ── Load saved settings on mount ──────────────────────────────────────────
   useEffect(() => {
     let cancelled = false
     async function load() {
+      setLoadFailed(false)
       try {
         const s = await getSettings(db)
         if (cancelled) return
@@ -121,6 +126,7 @@ export default function EstimatorGradesScreen() {
         if (s.targetCampus) setTargetCampus(s.targetCampus)
       } catch (e) {
         console.warn('[estimator/grades] load error:', e)
+        if (!cancelled) setLoadFailed(true)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -128,7 +134,7 @@ export default function EstimatorGradesScreen() {
     void load()
     return () => { cancelled = true }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [attempt])
 
   // ── Validation ────────────────────────────────────────────────────────────
   function validateAll(): boolean {
@@ -167,6 +173,7 @@ export default function EstimatorGradesScreen() {
   async function handleSave() {
     if (consented && !validateAll()) return
     setSaving(true)
+    setSaveFailed(false)
     try {
       const patch: Parameters<typeof updateSettings>[1] = {}
       if (consented) {
@@ -183,6 +190,7 @@ export default function EstimatorGradesScreen() {
       router.back()
     } catch (e) {
       console.warn('[estimator/grades] save error:', e)
+      setSaveFailed(true)
     } finally {
       setSaving(false)
     }
@@ -209,6 +217,15 @@ export default function EstimatorGradesScreen() {
     )
   }
 
+  // An empty form after a failed read would overwrite the saved grades on Save.
+  if (loadFailed) {
+    return (
+      <Screen header={header} edges={['top', 'bottom']}>
+        <ErrorState onRetry={() => { setLoading(true); setAttempt(n => n + 1) }} />
+      </Screen>
+    )
+  }
+
   const gwaFields: {
     label: string; placeholder: string; value: string; error: string | null; warning: string | null
     onChange: (text: string) => void; last?: boolean
@@ -230,7 +247,14 @@ export default function EstimatorGradesScreen() {
   )
 
   const save = (
-    <Button label="Save" onPress={() => void handleSave()} loading={saving} size="lg" fullWidth />
+    <View style={{ gap: spacing.sm }}>
+      {saveFailed ? (
+        <Text accessibilityLiveRegion="polite" style={iosTextStyle('footnote', t.dangerStrong)} maxFontSizeMultiplier={1.6}>
+          Your grades were not saved. Please try again.
+        </Text>
+      ) : null}
+      <Button label="Save" onPress={() => void handleSave()} loading={saving} size="lg" fullWidth />
+    </View>
   )
 
   const form = (

@@ -57,6 +57,8 @@ jest.mock('../../../hooks/useDb', () => {
 })
 
 jest.mock('../../../services/notifications', () => ({
+  requestNotificationPermissions: jest.fn().mockResolvedValue(true),
+  cancelCountdownNotifications: jest.fn().mockResolvedValue(undefined),
   scheduleNoteReminder: jest.fn().mockResolvedValue(undefined),
   cancelNoteReminder: jest.fn().mockResolvedValue(undefined),
 }))
