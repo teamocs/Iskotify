@@ -12,6 +12,8 @@ interface Props {
   /** Section time left when the exam is section-timed; the total becomes secondary. */
   sectionRemaining?: number | null
   onLeave: () => void
+  /** Spoken name of the close control. */
+  leaveLabel?: string
   /** Mark the current question to come back to, or clear its mark. */
   onMark?: () => void
   marked?: boolean
@@ -23,7 +25,7 @@ interface Props {
  * A section-timed exam leads with the section clock; the total follows.
  */
 export function ExamFocusHeader({
-  title, position, total, answered, remaining, sectionRemaining, onLeave, onMark, marked,
+  title, position, total, answered, remaining, sectionRemaining, onLeave, leaveLabel = 'Leave exam', onMark, marked,
 }: Props) {
   const sectionTimed = sectionRemaining != null
   const timers: RunnerTimer[] = sectionTimed
@@ -39,7 +41,7 @@ export function ExamFocusHeader({
       total={total}
       answered={answered}
       onLeave={onLeave}
-      leaveLabel="Leave exam"
+      leaveLabel={leaveLabel}
       onMark={onMark}
       marked={marked}
       timers={timers}

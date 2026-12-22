@@ -12,7 +12,7 @@ import {
   buildDiagnosticSessionParams, weakestSubject, isBundledDiagnosticId, SECONDS_PER_QUESTION, QUESTIONS_PER_SUBTEST,
 } from '../../../utils/diagnosticExam'
 import { prefetchSessionImages } from '../../../utils/prefetchQuestionImages'
-import { createTimingState, onIdxChange, finalizeTiming, type TimingState } from '../../../utils/attemptTiming'
+import { createTimingState, onIdxChange, finalizeTiming, skipTime, type TimingState } from '../../../utils/attemptTiming'
 import { buildAttemptRows } from '../../../utils/attemptRows'
 import type { PreAssessQuestion } from '../../../data/preAssessment'
 import { QuestionCard } from '../../../components/practice/QuestionCard'
@@ -27,6 +27,8 @@ import { RunnerReview } from '../../../components/practice/runner/RunnerReview'
 import { Screen } from '../../../components/ui/Screen'
 import { PageTitle } from '../../../components/ui/PageTitle'
 import { Button } from '../../../components/ui/Button'
+import { StatNumber } from '../../../components/ui/StatNumber'
+import { InsetGroup, InsetRow } from '../../../components/ui/InsetGroup'
 import { ResultsBreakdown } from '../../../components/practice/ResultsBreakdown'
 import { resultCounts } from '../../../components/practice/resultsCopy'
 import { isReached } from '../../../utils/examSubmit'
@@ -41,8 +43,9 @@ import { useGuestMode } from '../../../hooks/useGuestMode'
 import { GUEST_INTRO_HREF, GUEST_SIGNUP_HREF } from '../../../utils/guestPreview'
 import { useExamRunPersistence } from '../../../hooks/useExamRunPersistence'
 import { useReviewMarks } from '../../../hooks/useReviewMarks'
+import { usePausableClock } from '../../../hooks/usePausableClock'
 import { confirmAction } from '../../../utils/confirmAction'
-import { reorderByIds, remapIndexedById, remapIndexes, remapSingleIndex, isRunExpired } from '../../../utils/examRunPersistence'
+import { reorderByIds, remapIndexedById, remapIndexes, remapSingleIndex, isRunExpired, thawRun, timeLeftLabel, clockUsedMs } from '../../../utils/examRunPersistence'
 import { buildPreAssessFromUpcat, type UpcatLocalRow } from '../../../utils/preAssessmentSource'
 import { PRE_ASSESS_QUESTIONS } from '../../../data/preAssessment'
 import {
@@ -77,14 +80,19 @@ import { useRunner } from '../../../hooks/useRunner'
  * the student's exam.
  */
 export default function DiagnosticExam() {
-  const params = useLocalSearchParams<{ subject?: string | string[]; exam?: string | string[] }>()
+  const params = useLocalSearchParams<{ subject?: string | string[]; exam?: string | string[]; begin?: string | string[] }>()
   const subjectParam = firstParam(params.subject)
   const examParam = normalizeExamParam(params.exam)
   // Keyed on the target params: a different exam/subject is a new sitting with fresh state.
-  return <DiagnosticRun key={`${examParam ?? ''}|${subjectParam ?? ''}`} subjectParam={subjectParam} examParamRaw={examParam} />
+  return <DiagnosticRun key={`${examParam ?? ''}|${subjectParam ?? ''}`} subjectParam={subjectParam} examParamRaw={examParam} begin={firstParam(params.begin) === '1'} />
 }
 
-function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; examParamRaw?: string }) {
+function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
+  subjectParam?: string
+  examParamRaw?: string
+  /** Skip the start page (/try already showed the length and the clock). */
+  begin: boolean
+}) {
   const db = useDb()
   const { theme: t } = useTheme()
   // Redesign M3: the question navigator is a side panel on expanded widths and
@@ -159,12 +167,17 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
   // Countdown timer (60s/question). Auto-submits at zero. endTime is an absolute
   // timestamp so the clock stays accurate even if the interval drifts.
   const [endTime, setEndTime] = useState<number | null>(null)
+  // Leaving stops the clock: a diagnostic is practice, not the real exam.
   const [remaining, setRemaining] = useState(0)
   const submitRef = useRef<() => void>(() => {})
   // Per-question timing (Task D) — see app/practice/exam/[slug].tsx for the
   // same pattern: starts once questions load (the run starts), then
   // accumulates elapsed ms per index as idx changes.
   const timingRef = useRef<TimingState | null>(null)
+  const { paused, saveTick } = usePausableClock(running, away => {
+    setEndTime(end => (end == null ? null : end + away))
+    if (timingRef.current) timingRef.current = skipTime(timingRef.current, away)
+  })
   useEffect(() => {
     if (runActive && timingRef.current === null) {
       timingRef.current = createTimingState(idx, Date.now())
@@ -179,8 +192,16 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
     if (runActive) visitedRef.current.add(idx)
   }, [runActive, idx])
 
-  /** Builds a brand-new sample from the already-fetched bank rows and arms the timer. */
-  function buildFreshExam() {
+  /** Starts the sitting: the clock runs from here, never from the load. */
+  function beginRun(count: number) {
+    setStartedAt(Date.now())
+    visitedRef.current = new Set()
+    setEndTime(Date.now() + count * SECONDS_PER_QUESTION * 1000)
+    send('START')
+  }
+
+  /** Builds a brand-new sample from the already-fetched bank rows, then starts it or shows the start page. */
+  function buildFreshExam(start: boolean) {
     // A load that re-runs mid-run or on results must not swap the sample.
     if (runnerReducer(runRef.current, { type: 'START' }) === runRef.current) return
     let built: PreAssessQuestion[]
@@ -195,10 +216,9 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
     }
     prefetchSessionImages(built) // fire-and-forget; never blocks session start
     setQuestions(built)
-    setStartedAt(Date.now())
-    visitedRef.current = new Set()
-    if (built.length) setEndTime(Date.now() + built.length * SECONDS_PER_QUESTION * 1000)
-    send(built.length ? 'START' : 'UNAVAILABLE')
+    if (built.length === 0) send('UNAVAILABLE')
+    else if (start) beginRun(built.length)
+    else send('READY')
   }
 
   useEffect(() => {
@@ -259,11 +279,11 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
           if (!alive) return
           if (run && run.slug === diagnosticRunSlug(tgt, subjectParam) && run.questionIds.length > 0) {
             savedRunRef.current = run
-            setResumeStale(isRunExpired(run, Date.now()))
+            setResumeStale(isRunExpired(thawRun(run, Date.now()), Date.now()))
             send('READY')
             return
           }
-          buildFreshExam()
+          buildFreshExam(begin)
           return
         }
         setExamLabel('')
@@ -293,12 +313,12 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
         if (!alive) return
         if (run && run.questionIds.length > 0) {
           savedRunRef.current = run
-          setResumeStale(isRunExpired(run, Date.now()))
+          setResumeStale(isRunExpired(thawRun(run, Date.now()), Date.now()))
           send('READY')
           return
         }
 
-        buildFreshExam()
+        buildFreshExam(begin)
       } catch (err) {
         // A read failure is not an empty bank: offer a retry rather than the
         // "no questions" page (and never hang on loading).
@@ -321,8 +341,9 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
    *  resuming with slightly fewer questions is safer than resuming with a
    *  missing/stale one. */
   function restoreRun(): boolean {
-    const run = savedRunRef.current
-    if (!run) return false
+    const saved = savedRunRef.current
+    if (!saved) return false
+    const run = thawRun(saved, Date.now())
     let candidatePool: PreAssessQuestion[]
     if (targetRef.current.kind === 'blueprint' && sourceRef.current) {
       // An exam diagnostic: the saved ids pick from the blueprint's own pools, and each
@@ -340,7 +361,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
     const ordered = reorderByIds<PreAssessQuestion, 'id'>(candidatePool, run.questionIds, 'id')
     if (ordered.length === 0) {
       void clearRun(run.runKey)
-      buildFreshExam()
+      buildFreshExam(true)
       return false
     }
     setQuestions(ordered)
@@ -371,10 +392,11 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
   function startOver() {
     if (savedRunRef.current) void clearRun(savedRunRef.current.runKey)
     savedRunRef.current = null
-    buildFreshExam()
+    buildFreshExam(true)
   }
 
-  // Fix 1: persist answers/position/timer on every change while in progress.
+  // Fix 1: persist answers/position/timer on every change while in progress, and
+  // again on leaving or pausing: a stopped clock counts from the last save.
   // Review finding #2: only while running — never once submit has started (see
   // exam/[slug].tsx's save effect comment for the full rationale).
   useEffect(() => {
@@ -395,14 +417,14 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
       sectionEndTime: null,
       startedAt,
     }).catch(err => console.warn('[practice/diagnostic] saveRun failed:', err))
-  }, [running, runKey, target, subjectParam, questions, answers, marked, idx, endTime, startedAt, saveRun])
+  }, [running, runKey, target, subjectParam, questions, answers, marked, idx, endTime, startedAt, saveRun, saveTick, leaving])
 
   // Fix 1: leave-confirmation while running. If the timer submitted while the dialog
   // was open, CONFIRM_LEAVE is refused and nothing guards leaving any more: just go.
   const confirmLeave = () => {
     confirmAction(
-      'Leave the exam?',
-      'Your progress is saved.',
+      'Leave the diagnostic?',
+      'Your answers are saved, and the clock stops until you come back.',
       'Leave',
       () => { if (!send('CONFIRM_LEAVE')) goBackOr(homeHref) },
       { cancelLabel: 'Stay', destructive: true },
@@ -467,6 +489,9 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
       ? buildBlueprintDiagnosticSessionParams(bpSlug, questions, answers, visitedRef.current, startedAt)
       : buildDiagnosticSessionParams(reachedBySubject, startedAt)
 
+    // Study time is the time on the clock, not the hours a paused run was left.
+    const activeMs = clockUsedMs(questions.length * SECONDS_PER_QUESTION * 1000, endTime, Date.now())
+
     // Fix 1: run finished — stop offering "Resume" for a completed attempt. Only
     // once everything above (the part that can throw) worked: a failed submit
     // keeps the saved run.
@@ -483,7 +508,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
     }
 
     for (const params of sessionParams) {
-      void recordSession(params).catch(err => console.warn('[practice/diagnostic] recordSession failed:', err))
+      void recordSession({ ...params, activeMs }).catch(err => console.warn('[practice/diagnostic] recordSession failed:', err))
     }
   }
   submitRef.current = submit // keep the timer's auto-submit pointed at the latest closure
@@ -501,7 +526,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
   // timer does not retry every second; the student retries from the review sheet.
   const timerSubmittedRef = useRef(false)
   useEffect(() => {
-    if (!running || endTime == null) return
+    if (!running || paused || endTime == null) return
     const tick = () => {
       if (runRef.current.status !== 'running') return
       const rem = Math.max(0, Math.round((endTime - Date.now()) / 1000))
@@ -514,7 +539,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
     tick()
     const id = setInterval(tick, 1000)
     return () => clearInterval(id)
-  }, [running, endTime, runRef])
+  }, [running, paused, endTime, runRef])
 
   // ── Redesign M3: render ────────────────────────────────────────────────────
   // Same frame as app/practice/exam/[slug].tsx: pages (<Screen>) around the
@@ -579,15 +604,53 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
     )
   }
 
+  if (run.status === 'prestart' && !savedRunRef.current) {
+    // The start page: how long it is and what is in it, before any clock runs.
+    const perSection = new Map<string, number>()
+    for (const q of questions) perSection.set(q.subject, (perSection.get(q.subject) ?? 0) + 1)
+    const minutes = Math.round((questions.length * SECONDS_PER_QUESTION) / 60)
+    return (
+      <Screen header={<DetailTopBar bare fallbackHref={homeHref} />}>
+        <PageTitle
+          title={`${isBlueprint ? examLabel : subjectParam || 'UPCAT'} diagnostic`}
+          lead="A short check of where you are starting from. It shapes what Practice suggests next."
+        />
+        <View style={{ gap: spacing.xxl }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xxxl }}>
+            <StatNumber value={questions.length} label="Questions" />
+            <StatNumber value={minutes} unit="min" label="Time" />
+          </View>
+          <InsetGroup header="What it covers" headerLevel={2} inset={false}>
+            {[...perSection].map(([name, n]) => (
+              <InsetRow key={name} title={name} value={`${n} ${n === 1 ? 'question' : 'questions'}`} />
+            ))}
+          </InsetGroup>
+          {isBlueprint && comingSoon.length > 0 ? (
+            <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
+              {`Not available yet: ${comingSoon.join(', ')}.`}
+            </Text>
+          ) : null}
+          <View style={{ gap: spacing.md }}>
+            <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
+              The clock starts when you tap Start. If you have to leave, it stops and your answers are saved.
+            </Text>
+            <Button label="Start" onPress={() => beginRun(questions.length)} fullWidth size="lg" />
+          </View>
+        </View>
+      </Screen>
+    )
+  }
+
   if (run.status === 'prestart') {
     const diagnosticName = isBlueprint ? `${examLabel} diagnostic` : 'diagnostic'
+    const timeLeft = savedRunRef.current ? timeLeftLabel(thawRun(savedRunRef.current, Date.now()), Date.now()) : ''
     return (
       <Screen header={<DetailTopBar bare fallbackHref={homeHref} />}>
         <PageTitle
           title={resumeStale ? `Your last ${diagnosticName} ran out of time` : 'Resume where you left off?'}
           lead={resumeStale
             ? 'You can submit the answers you gave (questions you never reached are not counted), or discard that attempt and start fresh.'
-            : `You have an in-progress ${diagnosticName}. Your answers and timer were saved.`}
+            : `Your ${diagnosticName} answers are saved, and the clock stopped when you left: ${timeLeft}.`}
         />
         <View style={{ gap: spacing.sm }}>
           {resumeStale ? (
@@ -724,6 +787,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
           answered={answeredIdxs.size}
           remaining={remaining}
           onLeave={leave}
+          leaveLabel="Leave diagnostic"
           onMark={() => { if (!submitting) toggleMark(idx) }}
           marked={marked.has(idx)}
         />
@@ -773,6 +837,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
         onJump={jump}
         onClose={() => send('CLOSE_REVIEW')}
         onSubmit={() => { void submit() }}
+        noun="diagnostic"
       />
     </RunnerFrame>
   )

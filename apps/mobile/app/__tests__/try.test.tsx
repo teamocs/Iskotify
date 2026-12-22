@@ -64,14 +64,14 @@ describe('/try', () => {
   it('starts the UPCAT diagnostic by default', async () => {
     render(<TryScreen />)
     fireEvent.press(await screen.findByRole('button', { name: 'Start the diagnostic' }))
-    expect(mockPush).toHaveBeenCalledWith('/practice/diagnostic?exam=upcat')
+    expect(mockPush).toHaveBeenCalledWith('/practice/diagnostic?exam=upcat&begin=1')
   })
 
   it('starts the chosen exam', async () => {
     render(<TryScreen />)
     fireEvent.press(await screen.findByRole('radio', { name: /ACET/ }))
     fireEvent.press(screen.getByRole('button', { name: 'Start the diagnostic' }))
-    expect(mockPush).toHaveBeenCalledWith('/practice/diagnostic?exam=acet')
+    expect(mockPush).toHaveBeenCalledWith('/practice/diagnostic?exam=acet&begin=1')
   })
 
   it('waits for the questions before offering a start', async () => {

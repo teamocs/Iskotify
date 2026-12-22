@@ -269,7 +269,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
           <View style={{ gap: spacing.sm }}>
             <Button label={reviewAnswersLabel(counts.wrong + counts.skipped)} onPress={review.reveal} fullWidth size="lg" />
             <Button
-              label="Retake exam"
+              label="Retake quiz"
               variant="tinted"
               fullWidth
               onPress={() => {
@@ -320,7 +320,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
           total={questions.length}
           answered={answeredIdxs.size}
           onLeave={unsaved ? confirmLeave : onExit}
-          leaveLabel="Exit exam"
+          leaveLabel="Leave quiz"
           onMark={() => { if (!submitting) toggleMark(idx) }}
           marked={marked.has(idx)}
         />
@@ -346,7 +346,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
       }
       actions={
         // Fix 2: the last question never submits directly — it opens a review
-        // sheet with an explicit, confirmed "Submit exam".
+        // sheet with an explicit, confirmed "Submit quiz".
         <RunnerActions
           isLast={isLast}
           canGoBack={idx > 0}
@@ -384,6 +384,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
         onJump={jump}
         onClose={() => setReviewOpen(false)}
         onSubmit={() => { setReviewOpen(false); void submit() }}
+        noun="quiz"
         submitBlockedMessage={answeredIdxs.size === 0 ? 'Answer at least one question to submit.' : undefined}
       />
 

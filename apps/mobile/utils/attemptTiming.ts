@@ -41,6 +41,11 @@ export function onIdxChange(state: TimingState, newIdx: number, now: number): Ti
   }
 }
 
+/** Leaves out a break (the app was in the background for `awayMs`) from the question on screen. */
+export function skipTime(state: TimingState, awayMs: number): TimingState {
+  return { ...state, sinceTs: state.sinceTs + awayMs }
+}
+
 /**
  * Call once at submit() time to fold in the time spent on the
  * currently-displayed question (which never got an onIdxChange call since

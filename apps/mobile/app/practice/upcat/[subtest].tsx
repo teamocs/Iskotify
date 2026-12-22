@@ -10,7 +10,7 @@ import { loadAdmissionEstimateSnapshot, type AdmissionEstimateSnapshot } from '.
 import { estimateDeltaMessage } from '../../../utils/estimateDelta'
 import { buildExam, scoreExam, isMissingRequiredFigure, SUBTESTS, type ExamQuestion, type Subtest, type RawUpcatQuestion } from '../../../utils/upcatExam'
 import { prefetchSessionImages } from '../../../utils/prefetchQuestionImages'
-import { createTimingState, onIdxChange, finalizeTiming, type TimingState } from '../../../utils/attemptTiming'
+import { createTimingState, onIdxChange, finalizeTiming, skipTime, type TimingState } from '../../../utils/attemptTiming'
 import { buildAttemptRows } from '../../../utils/attemptRows'
 import { QuestionCard } from '../../../components/practice/QuestionCard'
 import { OptionList } from '../../../components/practice/OptionList'
@@ -39,9 +39,10 @@ import { usePreventLeave } from '../../../hooks/usePreventLeave'
 import { useBeforeUnloadWarning } from '../../../hooks/useBeforeUnloadWarning'
 import { useExamRunPersistence } from '../../../hooks/useExamRunPersistence'
 import { useReviewMarks } from '../../../hooks/useReviewMarks'
+import { usePausableClock } from '../../../hooks/usePausableClock'
 import { confirmAction } from '../../../utils/confirmAction'
 import { upcatDrillKind } from '../../../utils/sessionKind'
-import { runKeyFor, reorderByIds, remapIndexedById, remapIndexes, remapSingleIndex, isRunExpired } from '../../../utils/examRunPersistence'
+import { runKeyFor, reorderByIds, remapIndexedById, remapIndexes, remapSingleIndex, isRunExpired, thawRun, timeLeftLabel, clockUsedMs } from '../../../utils/examRunPersistence'
 import { practiceAllowanceNow, fullMockAllowedNow } from '../../../services/premiumGate'
 import { usePremium } from '../../../hooks/usePremium'
 import { trimToAllowance } from '../../../utils/premiumLimits'
@@ -118,6 +119,14 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   // an absolute timestamp so the clock stays accurate even if the interval drifts.
   const SECONDS_PER_QUESTION = 60
   const [endTime, setEndTime] = useState<number | null>(null)
+  // Leaving stops a drill's clock. The full mock's keeps running, like the real exam.
+  const isMock = upcatDrillKind(subtestParam, mode) === 'mock'
+  const noun = isMock ? 'exam' : 'drill'
+  /** The saved run with the clock it resumes on. */
+  const savedRunNow = () => {
+    const saved = savedRunRef.current
+    return saved && !isMock ? thawRun(saved, Date.now()) : saved
+  }
   const [remaining, setRemaining] = useState(0)
   const submitRef = useRef<() => void>(() => {})
   // Fix 3: "Review mistakes" (the results screen's primary action) opens every
@@ -131,6 +140,10 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   // same pattern: starts once the run starts, then accumulates elapsed ms per
   // index as idx changes.
   const timingRef = useRef<TimingState | null>(null)
+  const { paused, saveTick } = usePausableClock(running && !isMock, away => {
+    setEndTime(end => (end == null ? null : end + away))
+    if (timingRef.current) timingRef.current = skipTime(timingRef.current, away)
+  })
   useEffect(() => {
     if (runActive && timingRef.current === null) {
       timingRef.current = createTimingState(idx, Date.now())
@@ -258,7 +271,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
         const run = await loadRun(runKey)
         if (run && run.questionIds.length > 0) {
           savedRunRef.current = run
-          setResumeStale(isRunExpired(run, Date.now()))
+          setResumeStale(isRunExpired(savedRunNow() ?? run, Date.now()))
           send('READY')
           return
         }
@@ -279,7 +292,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
    *  already ran out never gets here through "Resume": the prompt offers
    *  Submit / Discard instead. */
   function restoreRun(): boolean {
-    const run = savedRunRef.current
+    const run = savedRunNow()
     if (!run) return false
     const ordered = reorderByIds<RawUpcatQuestion, 'questionId'>(
       parsedRef.current.filter(q => !isMissingRequiredFigure(q)),
@@ -312,7 +325,12 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     return true
   }
 
-  function resumeExam() { restoreRun() }
+  function resumeExam() {
+    // A mock's clock can run out while this prompt is open: offer Submit / Discard then.
+    const saved = savedRunNow()
+    if (saved && isRunExpired(saved, Date.now())) { setResumeStale(true); return }
+    restoreRun()
+  }
 
   /** "Submit what I answered" on a run whose time ran out: restore it, then submit it as it stands. */
   function submitStaleRun() {
@@ -325,7 +343,8 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     void buildFreshExam()
   }
 
-  // Fix 1: persist answers/position/timer on every change while in progress.
+  // Fix 1: persist answers/position/timer on every change while in progress, and
+  // again on leaving or pausing: a stopped clock counts from the last save.
   // Review finding #2: only while running — never once submit has started (see
   // exam/[slug].tsx's save effect comment for the full rationale).
   useEffect(() => {
@@ -346,14 +365,14 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
       sectionEndTime: null,
       startedAt,
     }).catch(err => console.warn('[practice/upcat/[subtest]] saveRun failed:', err))
-  }, [running, runKey, subtestParam, mode, questions, answers, marked, idx, endTime, startedAt, saveRun])
+  }, [running, runKey, subtestParam, mode, questions, answers, marked, idx, endTime, startedAt, saveRun, saveTick, leaving])
 
   // Fix 1: leave-confirmation while running. If the timer submitted while the dialog
   // was open, CONFIRM_LEAVE is refused and nothing guards leaving any more: just go.
   const confirmLeave = () => {
     confirmAction(
-      'Leave the exam?',
-      'Your progress is saved.',
+      isMock ? 'Leave the mock exam?' : 'Leave this drill?',
+      isMock ? 'Your answers are saved, but the clock keeps running.' : 'Your answers are saved, and the clock stops until you come back.',
       'Leave',
       () => { if (!send('CONFIRM_LEAVE')) goBackOr(homeHref) },
       { cancelLabel: 'Stay', destructive: true },
@@ -392,6 +411,8 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
 
   async function submitRun() {
     const result = scoreReached()
+    // A drill's study time is the time on its clock, not the hours it was left paused.
+    const activeMs = isMock ? undefined : clockUsedMs(questions.length * SECONDS_PER_QUESTION * 1000, endTime, Date.now())
 
     // Post-session delta: snapshot the on-device estimate before this
     // session's attempts are written. Best-effort — must never block
@@ -451,6 +472,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           score: b.correct,
           total: b.total,
           startTime: startedAt,
+          activeMs,
           subtest: st,
           kind: upcatDrillKind(subtestParam, mode),
           attemptKey: startedAt,
@@ -484,7 +506,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     void submitRef.current()
   }, [running, submitStale])
   useEffect(() => {
-    if (!running || endTime == null) return
+    if (!running || paused || endTime == null) return
     const tick = () => {
       if (runRef.current.status !== 'running') return
       const rem = Math.max(0, Math.round((endTime - Date.now()) / 1000))
@@ -497,14 +519,14 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     tick()
     const id = setInterval(tick, 1000)
     return () => clearInterval(id)
-  }, [running, endTime, runRef])
+  }, [running, paused, endTime, runRef])
 
   // ── Redesign M3: render ────────────────────────────────────────────────────
   // Same frame as app/practice/exam/[slug].tsx: pages (<Screen>) around the
   // run, a focus-mode runner (RunnerFrame) during it. One maroon action per phase.
 
   if (run.status === 'loading') {
-    return <SessionLoading label={isMistakes ? 'Loading your mistakes' : 'Loading exam'} fallbackHref={homeHref} />
+    return <SessionLoading label={isMistakes ? 'Loading your mistakes' : isMock ? 'Loading exam' : 'Loading drill'} fallbackHref={homeHref} />
   }
 
   if (run.status === 'error') {
@@ -537,13 +559,16 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   }
 
   if (run.status === 'prestart') {
+    const resumeRun = savedRunNow() ?? { endTime: null }
     return (
       <Screen header={<DetailTopBar bare fallbackHref={homeHref} />}>
         <PageTitle
           title={resumeStale ? 'Your last attempt ran out of time' : 'Resume where you left off?'}
           lead={resumeStale
             ? 'You can submit the answers you gave (questions you never reached are not counted), or discard that attempt and start fresh.'
-            : 'You have an in-progress attempt. Your answers and timer were saved.'}
+            : isMock
+              ? `Your answers are saved, but the clock kept running: ${timeLeftLabel(resumeRun, Date.now())}.`
+              : `Your answers are saved, and the clock stopped when you left: ${timeLeftLabel(resumeRun, Date.now())}.`}
         />
         <View style={{ gap: spacing.sm }}>
           {resumeStale ? (
@@ -660,7 +685,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           <View style={{ gap: spacing.sm }}>
             <Button label={reviewAnswersLabel(counts.wrong + counts.skipped)} onPress={review.reveal} fullWidth size="lg" />
             <Button
-              label={isMistakes ? 'Retry mistakes' : 'Retake exam'}
+              label={isMistakes ? 'Retry mistakes' : `Retake ${noun}`}
               variant="tinted"
               fullWidth
               onPress={() => router.replace(isMistakes ? '/practice/mistakes' : `/practice/upcat/${subtestParam}?mode=${mode}`)}
@@ -696,6 +721,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           answered={answeredIdxs.size}
           remaining={remaining}
           onLeave={leave}
+          leaveLabel={`Leave ${noun}`}
           onMark={() => { if (!submitting) toggleMark(idx) }}
           marked={marked.has(idx)}
         />
@@ -753,6 +779,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
         onJump={jump}
         onClose={() => send('CLOSE_REVIEW')}
         onSubmit={() => { void submit() }}
+        noun={noun}
       />
 
       <ReportQuestionModal

@@ -48,8 +48,9 @@ export function guestExamCaption(o: Pick<GuestExamOption, 'maxQuestions'>): stri
   return `Up to ${o.maxQuestions} ${o.maxQuestions === 1 ? 'question' : 'questions'} · one minute each`
 }
 
+/** `begin`: /try already explained the length and the clock, so the run starts at once. */
 export function guestDiagnosticHref(slug: string): string {
-  return `/practice/diagnostic?exam=${encodeURIComponent(slug)}`
+  return `/practice/diagnostic?exam=${encodeURIComponent(slug)}&begin=1`
 }
 
 const filled = (v: unknown): boolean => typeof v === 'string' && v.trim() !== ''

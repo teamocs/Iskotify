@@ -1,5 +1,6 @@
 import {
   runKeyFor, reorderByIds, safeParseJson, reconstructBuiltExamFromRun,
+  thawRun, timeLeftLabel, clockUsedMs, isRunExpired as expired,
   remapIndexedById, remapIndexes, remapSingleIndex,
 } from '../examRunPersistence'
 
@@ -171,5 +172,28 @@ describe('isRunExpired (B5)', () => {
   it('is false while time remains, or when the run has no end time', () => {
     expect(isRunExpired({ endTime: 5_000 }, 1_000)).toBe(false)
     expect(isRunExpired({ endTime: null }, 1_000)).toBe(false)
+  })
+})
+
+describe('thawRun', () => {
+  const now = 10_000_000
+  it('gives back the time that was left at the last save, however long ago that was', () => {
+    expect(thawRun({ endTime: 5_090_000, updatedAt: 5_000_000 }, now).endTime).toBe(now + 90_000)
+  })
+  it('a run that was already out of time stays expired; one without a clock is left alone', () => {
+    expect(expired(thawRun({ endTime: 5_000_000, updatedAt: 5_000_000 }, now), now)).toBe(true)
+    expect(thawRun({ endTime: null, updatedAt: 1 }, now).endTime).toBeNull()
+  })
+  it('says the time left in whole minutes, never zero', () => {
+    expect(timeLeftLabel({ endTime: now + 12 * 60_000 }, now)).toBe('12 minutes left')
+    expect(timeLeftLabel({ endTime: now + 5_000 }, now)).toBe('1 minute left')
+  })
+})
+
+describe('clockUsedMs', () => {
+  it('counts the clock, clamped to the run length, whatever the breaks were', () => {
+    expect(clockUsedMs(600_000, 1_000_000 + 480_000, 1_000_000)).toBe(120_000)
+    expect(clockUsedMs(600_000, 900_000, 1_000_000)).toBe(600_000)
+    expect(clockUsedMs(600_000, 1_000_000 + 700_000, 1_000_000)).toBe(0)
   })
 })

@@ -131,7 +131,7 @@ const Q3: RawUpcatQuestion = {
  *  way a student who taps through the confirmation would. */
 async function reviewAndConfirmSubmit(alertSpy: jest.SpyInstance) {
   fireEvent.press(screen.getByText('Review'))
-  fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+  fireEvent.press(await screen.findByRole('button', { name: /submit (exam|sprint)/i }))
   const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
   const buttons = call[2] as { text: string; onPress?: () => void }[]
   await act(async () => {
@@ -370,7 +370,7 @@ describe('BlueprintExam', () => {
       fireEvent.press(screen.getByText('Review'))
 
       expect(mockRecordAttempts).not.toHaveBeenCalled()
-      expect(await screen.findByRole('button', { name: /submit exam/i })).toBeTruthy()
+      expect(await screen.findByRole('button', { name: /submit (exam|sprint)/i })).toBeTruthy()
     })
 
     // M6: a fast double tap on the primary from the second-to-last question
@@ -393,7 +393,7 @@ describe('BlueprintExam', () => {
       const review = screen.getByRole('button', { name: 'Review' })
       fireEvent.press(review)
       fireEvent.press(review)
-      expect(await screen.findByRole('button', { name: /submit exam/i })).toBeTruthy()
+      expect(await screen.findByRole('button', { name: /submit (exam|sprint)/i })).toBeTruthy()
       await act(async () => {})
       expect(mockRecordAttempts).not.toHaveBeenCalled()
       expect(mockRecordSession).not.toHaveBeenCalled()
@@ -465,8 +465,8 @@ describe('BlueprintExam', () => {
 
       act(() => onAttemptLeave())
       expect(alertSpy).toHaveBeenCalledWith(
-        'Leave the exam?',
-        'Your progress is saved.',
+        'Leave the mock exam?',
+        'Your answers are saved, but the clock keeps running.',
         expect.any(Array),
       )
       const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
@@ -600,7 +600,7 @@ describe('BlueprintExam', () => {
       fireEvent.press(screen.getByText('2'))
 
       fireEvent.press(screen.getByText('Review'))
-      fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+      fireEvent.press(await screen.findByRole('button', { name: /submit (exam|sprint)/i }))
       const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
       const buttons = call[2] as { text: string; onPress?: () => void }[]
 
@@ -748,7 +748,7 @@ describe('BlueprintExam', () => {
       fireEvent.press(screen.getByText('Next'))
       await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
       fireEvent.press(screen.getByText('Review'))
-      fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+      fireEvent.press(await screen.findByRole('button', { name: /submit (exam|sprint)/i }))
       const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
       const confirm = buttons.find(b => b.text.toLowerCase() === 'submit')!.onPress!
       await act(async () => { confirm(); confirm() })

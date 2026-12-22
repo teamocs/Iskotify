@@ -56,7 +56,7 @@ import { useBeforeUnloadWarning } from '../../../hooks/useBeforeUnloadWarning'
 import { useExamRunPersistence } from '../../../hooks/useExamRunPersistence'
 import { useReviewMarks } from '../../../hooks/useReviewMarks'
 import { confirmAction } from '../../../utils/confirmAction'
-import { runKeyFor, reorderByIds, reconstructBuiltExamFromRun, remapIndexedById, remapIndexes, remapSingleIndex, isRunExpired } from '../../../utils/examRunPersistence'
+import { runKeyFor, reorderByIds, reconstructBuiltExamFromRun, remapIndexedById, remapIndexes, remapSingleIndex, isRunExpired, timeLeftLabel } from '../../../utils/examRunPersistence'
 import { fullMockAllowedNow } from '../../../services/premiumGate'
 import { usePremium } from '../../../hooks/usePremium'
 import { UpgradeCard, FULL_MOCK_CAP_BODY } from '../../../components/premium/UpgradeCard'
@@ -455,8 +455,8 @@ export default function BlueprintExam() {
   // guards leaving any more: just go.
   const confirmLeave = () => {
     confirmAction(
-      'Leave the exam?',
-      'Your progress is saved.',
+      examMode === 'sprint' ? 'Leave this Study Sprint?' : 'Leave the mock exam?',
+      'Your answers are saved, but the clock keeps running.',
       'Leave',
       () => { if (!send('CONFIRM_LEAVE')) goBackOr(EXAM_HOME) },
       { cancelLabel: 'Stay', destructive: true },
@@ -547,7 +547,11 @@ export default function BlueprintExam() {
     return true
   }
 
-  function resumeExam() { restoreRun() }
+  function resumeExam() {
+    // The clock can run out while this page is open: offer Submit / Discard then.
+    if (savedRunRef.current && isRunExpired(savedRunRef.current, Date.now())) { setResumeStale(true); return }
+    restoreRun()
+  }
 
   /** "Submit what I answered": verify free-mock cap (if full mock), restore the expired run, then submit it. */
   async function submitStaleRun() {
@@ -965,7 +969,12 @@ export default function BlueprintExam() {
               </>
             ) : null}
             {resumeAvailable && !resumeStale ? (
-              <Button label="Resume where you left off" onPress={resumeExam} fullWidth size="lg" />
+              <>
+                <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={1.6}>
+                  {`Your saved ${savedRunRef.current?.mode === 'sprint' ? 'Study Sprint' : 'mock'} kept its clock running: ${timeLeftLabel(savedRunRef.current ?? { endTime: null }, Date.now())}.`}
+                </Text>
+                <Button label="Resume where you left off" onPress={resumeExam} fullWidth size="lg" />
+              </>
             ) : null}
             {fullMockLocked ? (
               <UpgradeCard title="One free full mock per exam" body={FULL_MOCK_CAP_BODY} source="full_mock_cap" />
@@ -1178,6 +1187,7 @@ export default function BlueprintExam() {
           remaining={remaining}
           sectionRemaining={sectionBlocked ? sectionRemaining : null}
           onLeave={leave}
+          leaveLabel={examMode === 'sprint' ? 'Leave sprint' : 'Leave exam'}
           onMark={() => { if (!submitting) toggleMark(idx) }}
           marked={marked.has(idx)}
         />
@@ -1238,6 +1248,7 @@ export default function BlueprintExam() {
         onJump={jump}
         onClose={() => send('CLOSE_REVIEW')}
         onSubmit={() => { void submit() }}
+        noun={examMode === 'sprint' ? 'sprint' : 'exam'}
       />
 
       <SectionEndedSheet notice={running ? sectionEnded : null} onContinue={() => setSectionEnded(null)} />

@@ -125,7 +125,7 @@ jest.mock('../../../../hooks/useDb', () => {
  *  directly — drives that flow through to an actual submit() call. */
 async function reviewAndConfirmSubmit(alertSpy: jest.SpyInstance) {
   fireEvent.press(screen.getByText('Review'))
-  fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+  fireEvent.press(await screen.findByRole('button', { name: /submit (exam|drill)/i }))
   const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
   const buttons = call[2] as { text: string; onPress?: () => void }[]
   await act(async () => {
@@ -334,7 +334,7 @@ describe('UpcatExam', () => {
     fireEvent.press(screen.getByText('Review'))
 
     expect(mockRecordAttempts).not.toHaveBeenCalled()
-    expect(await screen.findByRole('button', { name: /submit exam/i })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /submit (exam|drill)/i })).toBeTruthy()
   })
 
   // ── Fix 3: neutral results ──────────────────────────────────────────────────
@@ -354,7 +354,7 @@ describe('UpcatExam', () => {
     expect(tree).not.toContain('keep practicing')
     // P4: one primary "Review N answers" and a tinted retake.
     expect(screen.getByText('Review 1 answer')).toBeTruthy()
-    expect(screen.getByText('Retake exam')).toBeTruthy()
+    expect(screen.getByText('Retake drill')).toBeTruthy()
   })
 
   // ── Fix 1: leave-confirmation + persistence ────────────────────────────────
@@ -371,7 +371,7 @@ describe('UpcatExam', () => {
     const onAttemptLeave = mockUsePreventLeave.mock.calls[mockUsePreventLeave.mock.calls.length - 1]![1] as () => void
     act(() => onAttemptLeave())
 
-    expect(alertSpy).toHaveBeenCalledWith('Leave the exam?', 'Your progress is saved.', expect.any(Array))
+    expect(alertSpy).toHaveBeenCalledWith('Leave this drill?', 'Your answers are saved, and the clock stops until you come back.', expect.any(Array))
     const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
     await act(async () => { buttons.find(b => b.text === 'Leave')!.onPress!() })
     await waitFor(() => expect(mockRouterBack).toHaveBeenCalled())
@@ -434,6 +434,28 @@ describe('UpcatExam', () => {
     await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
   })
 
+  // UX audit F13: leaving stops a drill's clock; a full mock's keeps running.
+  it.each([
+    ['a drill', { subtest: 'Mathematics' }, 'upcat:Mathematics:full', /the clock stopped when you left: 5 minutes left\.$/, 5 * 60_000],
+    ['the full mock', { subtest: 'all' }, 'upcat:all:full', /the clock kept running: 3 minutes left\.$/, 3 * 60_000],
+  ] as const)('F13: %s resumed two minutes later has the right time left', async (_name, params, runKey, copy, left) => {
+    mockSearchParams = { ...params }
+    mockQuestionRows = [
+      { questionId: 'Q1', subtest: 'Mathematics', questionText: '1+1?', options: JSON.stringify(['1', '2', '3', '4']), correctIndex: 1, explanation: '', setId: null, setPosition: null, topic: null },
+    ]
+    const savedAt = Date.now() - 2 * 60_000
+    mockLoadRun.mockResolvedValue({
+      runKey, kind: 'upcat', slug: params.subtest, mode: 'full', questionIds: ['Q1'], sectionNames: ['Mathematics'],
+      answers: {}, idx: 0, sectionIdx: 0, floorIdx: 0, endTime: savedAt + 5 * 60_000, sectionEndTime: null, startedAt: savedAt, updatedAt: savedAt,
+    })
+    render(<UpcatExam />)
+    expect(await screen.findByText(copy)).toBeTruthy()
+    fireEvent.press(screen.getByText('Resume where you left off'))
+    await waitFor(() => expect(mockSaveRun).toHaveBeenCalled())
+    const end = mockSaveRun.mock.calls.at(-1)![0].endTime
+    expect(Math.abs(end - Date.now() - left)).toBeLessThan(5_000)
+  })
+
   // Review finding #1 (HIGH): reorderByIds compacts away a vanished question —
   // answers/idx keyed by the ORIGINAL saved order must be remapped or they
   // land on the wrong question.
@@ -486,7 +508,7 @@ describe('UpcatExam', () => {
     fireEvent.press(screen.getByText('2'))
 
     fireEvent.press(screen.getByText('Review'))
-    fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+    fireEvent.press(await screen.findByRole('button', { name: /submit (exam|drill)/i }))
     const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
     const buttons = call[2] as { text: string; onPress?: () => void }[]
 
@@ -547,8 +569,8 @@ describe('UpcatExam', () => {
       mockSearchParams = { subtest: 'Mathematics' }
       mockQuestionRows = TWO
       render(<UpcatExam />)
-      expect(screen.getByLabelText('Loading exam')).toBeTruthy()
-      expect(screen.queryByText(/Loading exam…/)).toBeNull()
+      expect(screen.getByLabelText('Loading drill')).toBeTruthy()
+      expect(screen.queryByText(/Loading drill…/)).toBeNull()
       await waitFor(() => expect(screen.getByText('Question 1 of 2')).toBeTruthy())
     })
 
@@ -603,7 +625,7 @@ describe('UpcatExam', () => {
 
     it('has a 44pt, named Leave control', async () => {
       await start()
-      const leave = screen.getByRole('button', { name: 'Leave exam' })
+      const leave = screen.getByRole('button', { name: 'Leave drill' })
       expect(flat(leave).minWidth ?? flat(leave).width).toBeGreaterThanOrEqual(44)
     })
 
@@ -653,7 +675,7 @@ describe('UpcatExam', () => {
     it('shows results on a titled page with a neutral score', async () => {
       await start()
       fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
-      fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+      fireEvent.press(await screen.findByRole('button', { name: /submit (exam|drill)/i }))
       const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
       await act(async () => { buttons.find(b => b.text === 'Submit')!.onPress!() })
       expect(await screen.findByRole('header', { name: 'Practice complete.' })).toBeTruthy()
@@ -782,7 +804,7 @@ describe('UpcatExam', () => {
       await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
       fireEvent.press(screen.getByText('2'))
       fireEvent.press(screen.getByText('Review'))
-      fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+      fireEvent.press(await screen.findByRole('button', { name: /submit (exam|drill)/i }))
       const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
       const confirm = buttons.find(b => b.text.toLowerCase() === 'submit')!.onPress!
       await act(async () => { confirm(); confirm() })
@@ -891,7 +913,7 @@ describe('UpcatExam', () => {
       await waitFor(() => expect(screen.getByText('M1?')).toBeTruthy())
       fireEvent.press(screen.getByText('2'))
       fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
-      fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+      fireEvent.press(await screen.findByRole('button', { name: /submit (exam|drill)/i }))
       const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
       await act(async () => { buttons.find(b => b.text === 'Submit')!.onPress!() })
       expect((mockRecordAttempts.mock.calls[0]![0] as any[]).map(r => r.questionId)).toEqual(['M1'])
@@ -906,8 +928,8 @@ describe('UpcatExam', () => {
     ]
     render(<UpcatExam />)
     await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
-    fireEvent.press(screen.getByRole('button', { name: 'Leave exam' }))
-    expect(alertSpy).toHaveBeenCalledWith('Leave the exam?', 'Your progress is saved.', expect.any(Array))
+    fireEvent.press(screen.getByRole('button', { name: 'Leave drill' }))
+    expect(alertSpy).toHaveBeenCalledWith('Leave this drill?', 'Your answers are saved, and the clock stops until you come back.', expect.any(Array))
     expect(mockReplace).not.toHaveBeenCalled()
     const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
     await act(async () => { buttons.find(b => b.text === 'Leave')!.onPress!() })

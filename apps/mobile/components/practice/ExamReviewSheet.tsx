@@ -25,7 +25,9 @@ interface ExamReviewSheetProps {
   floorIdx?: number
   /** First index of a later, not-yet-open section (section-locked exams). */
   ceilIdx?: number
-  /** When set, 'Submit exam' is disabled and this reason is shown (e.g. nothing answered yet). */
+  /** What this run is called in the buttons and the confirmation (default 'exam'). */
+  noun?: 'exam' | 'sprint' | 'drill' | 'diagnostic' | 'quiz'
+  /** When set, submitting is disabled and this reason is shown (e.g. nothing answered yet). */
   submitBlockedMessage?: string
 }
 
@@ -46,7 +48,7 @@ interface ExamReviewSheetProps {
  */
 export function ExamReviewSheet({
   visible, total, currentIdx, answeredIdxs, markedIdxs, onJump, onClose, onSubmit,
-  sections, onJumpSection, floorIdx = 0, ceilIdx, submitBlockedMessage,
+  sections, onJumpSection, floorIdx = 0, ceilIdx, noun = 'exam', submitBlockedMessage,
 }: ExamReviewSheetProps) {
   const { theme: t } = useTheme()
 
@@ -60,7 +62,7 @@ export function ExamReviewSheet({
     const message = unansweredCount === 0
       ? 'All questions answered. Once submitted you can’t change your answers.'
       : `You have ${unansweredCount} unanswered question${unansweredCount === 1 ? '' : 's'}. Once submitted you can’t change your answers.`
-    confirmAction('Submit exam?', message, 'Submit', onSubmit, {
+    confirmAction(`Submit ${noun}?`, message, 'Submit', onSubmit, {
       cancelLabel: 'Keep reviewing',
       destructive: unansweredCount > 0,
     })
@@ -68,8 +70,8 @@ export function ExamReviewSheet({
 
   const footer = (
     <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-      <Button label="Back to exam" variant="secondary" onPress={onClose} />
-      <Button label="Submit exam" onPress={requestSubmit} disabled={!!submitBlockedMessage} style={{ flexGrow: 1 }} />
+      <Button label={`Back to ${noun}`} variant="secondary" onPress={onClose} />
+      <Button label={`Submit ${noun}`} onPress={requestSubmit} disabled={!!submitBlockedMessage} style={{ flexGrow: 1 }} />
     </View>
   )
 
