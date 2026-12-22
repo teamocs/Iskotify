@@ -52,6 +52,56 @@ describe('syncDriveFolder', () => {
     ])
   })
 
+  // One at a time, a file with ~150 figures outlives the 60 s function and
+  // every later run starts it again from the beginning.
+  it('uploads figures several at a time, within a limit, each to its own question', async () => {
+    const n = 30
+    const csv = [SCI_CSV.split('\n')[0], ...Array.from({ length: n }, (_, i) =>
+      `UPCAT-SCI-${100 + i},Physics,Circuits,Average,yes,diagrams/fig_${i}.png,Fig ${i},Q${i}?,a,b,c,d,C,s`)].join('\n')
+    const { db, rows } = fakeDb()
+    const drive = gateway(
+      [
+        entry({ id: 'f2', name: 'UPCAT-Science-600-Questions.csv' }),
+        ...Array.from({ length: n }, (_, i) =>
+          entry({ id: `img${i}`, name: `fig_${i}.png`, mimeType: 'image/png', path: 'Iskotify Questions/diagrams' })),
+      ],
+      { f2: csv },
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`img${i}`, pngBytes(100 + i, 50)])),
+    )
+    const media = mediaStore()
+    let active = 0
+    let peak = 0
+    vi.mocked(media.upload).mockImplementation(async key => {
+      peak = Math.max(peak, ++active)
+      await new Promise(r => setTimeout(r, 2))
+      active--
+      return `https://cdn.test/question-media/${key}`
+    })
+    await syncDriveFolder(db as any, drive, media, { rootId: 'root' })
+
+    expect(media.upload).toHaveBeenCalledTimes(n)
+    expect(peak).toBeGreaterThan(1)
+    expect(peak).toBeLessThanOrEqual(8)
+    expect(rows('upcat_questions').map(q => q.image_width)).toEqual(Array.from({ length: n }, (_, i) => 100 + i))
+  })
+
+  it('stops uploading and records the file as an error when one figure fails', async () => {
+    const { db, rows } = fakeDb()
+    const drive = gateway(
+      [
+        entry({ id: 'f2', name: 'UPCAT-Science-600-Questions.csv' }),
+        entry({ id: 'img1', name: 'circuit_3.png', mimeType: 'image/png', path: 'Iskotify Questions/diagrams' }),
+      ],
+      { f2: SCI_CSV },
+      { img1: pngBytes(640, 480) },
+    )
+    const media = mediaStore()
+    vi.mocked(media.upload).mockRejectedValue(new Error('figure upload failed: down'))
+    const res = await syncDriveFolder(db as any, drive, media, { rootId: 'root' })
+    expect(res.errors[0]).toMatchObject({ message: 'figure upload failed: down' })
+    expect(rows('upcat_questions')).toEqual([])
+  })
+
   it('skips files whose checksum matches the ledger without downloading them', async () => {
     const { db } = fakeDb({ kb_drive_files: [{ drive_file_id: 'f1', md5_checksum: 'md5-f1', status: 'imported' }] })
     const drive = gateway([entry({ id: 'f1', name: 'UPCAT-Math-500-Questions.csv' })], { f1: MATH_CSV })
