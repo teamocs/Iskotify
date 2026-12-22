@@ -34,6 +34,7 @@ import { ResultsScoreCard } from '../../../components/practice/ResultsScoreCard'
 import { ResultsBreakdown } from '../../../components/practice/ResultsBreakdown'
 import { ExamFocusHeader } from '../../../components/practice/ExamFocusHeader'
 import { QuestionNavPanel } from '../../../components/practice/QuestionNavPanel'
+import { useReviewReveal } from '../../../components/practice/useReviewReveal'
 import { RunnerFrame } from '../../../components/practice/runner/RunnerFrame'
 import { RunnerActions } from '../../../components/practice/runner/RunnerActions'
 import { submitQuestionReport } from '../../../services/questionReports'
@@ -283,7 +284,7 @@ export default function BlueprintExam() {
   // is UPCAT-specific); null for every other blueprint slug.
   const [scoreDelta, setScoreDelta] = useState<string | null>(null)
   // Fix 3: "Review mistakes" expands every review section at once.
-  const [reviewMistakesTapped, setReviewMistakesTapped] = useState(false)
+  const review = useReviewReveal()
   // Fix 1: resume-in-progress-run state.
   const [resumeAvailable, setResumeAvailable] = useState(false)
   // P3 Full Access: the free full mock for this exam is used up (never true with the paywall flag off).
@@ -1005,7 +1006,7 @@ export default function BlueprintExam() {
     const reviewSections = groupReviewBySection(questions, answers, correctIndexes)
 
     return (
-      <Screen>
+      <Screen scrollRef={review.scrollRef}>
         <View style={{ gap: spacing.xxl, paddingTop: spacing.lg }}>
           {/* Peak-end moment: warm, short, then the facts. Never a verdict. */}
           <View style={{ gap: spacing.xs }}>
@@ -1057,14 +1058,14 @@ export default function BlueprintExam() {
           ) : null}
 
           {/* Wave 3b: Review grouped by section, collapsed accordion, wrong-answers-first */}
-          <View>
+          <View onLayout={review.onReviewLayout}>
             <SectionHeader title="Review" subtitle="Mistakes first, with explanations" />
             <ReviewAccordion
-              key={reviewMistakesTapped ? 'expanded' : 'collapsed'}
+              key={review.revealed ? 'expanded' : 'collapsed'}
               reviewSections={reviewSections}
               questions={questions}
               answers={answers}
-              initiallyExpanded={reviewMistakesTapped}
+              initiallyExpanded={review.revealed}
             />
           </View>
 
@@ -1075,7 +1076,7 @@ export default function BlueprintExam() {
           {/* Fix 3 + P4: one primary "Review N answers", then a tinted drill of the
               skill to focus on next (a UPCAT subtest), else a tinted retake. */}
           <View style={{ gap: spacing.sm }}>
-            <Button label={reviewAnswersLabel(total - correct)} onPress={() => setReviewMistakesTapped(true)} fullWidth size="lg" />
+            <Button label={reviewAnswersLabel(total - correct)} onPress={review.reveal} fullWidth size="lg" />
             {drillSubtest ? (
               <Button label={`Drill ${drillSubtest}`} variant="tinted" fullWidth onPress={() => router.push(upcatSubtestHref(drillSubtest) as never)} />
             ) : null}

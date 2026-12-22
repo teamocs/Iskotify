@@ -17,11 +17,14 @@ import { RunnerFrame } from './runner/RunnerFrame'
 import { RunnerActions } from './runner/RunnerActions'
 import { RunnerReview } from './runner/RunnerReview'
 import { PracticeFocusHeader } from './runner/PracticeFocusHeader'
+import { useReviewReveal } from './useReviewReveal'
 import { Screen } from '../ui/Screen'
 import { PageTitle } from '../ui/PageTitle'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { useTheme } from '../../theme/ThemeContext'
+import { usePreventLeave } from '../../hooks/usePreventLeave'
+import { confirmAction } from '../../utils/confirmAction'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { FileQuestionOutlined } from '@lineiconshq/free-icons'
@@ -64,7 +67,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
   // Fix 2: last-question review sheet (never submits directly).
   const [reviewOpen, setReviewOpen] = useState(false)
   // Fix 3: "Review mistakes" (the results screen's primary action) opens the review.
-  const [reviewMistakesTapped, setReviewMistakesTapped] = useState(false)
+  const review = useReviewReveal()
 
   // Task D: per-question timing + attempt sessionKey. Unlike the routed exam
   // screens (which remount on retake via router.replace), FlashcardExam is a
@@ -83,6 +86,23 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
   // Disables the options and actions while submit() awaits, matching the
   // routed runners (see exam/[slug].tsx's submitting flag). Reset on retake.
   const [submitting, setSubmitting] = useState(false)
+
+  // Answers live only on this screen until Submit, so leaving asks first.
+  const [leaving, setLeaving] = useState(false)
+  const unsaved = phase === 'exam' && !leaving && !submitting && Object.keys(answers).length > 0
+  const confirmLeave = () => confirmAction(
+    'Leave this quiz?',
+    'Your answers so far will not be saved.',
+    'Leave',
+    () => setLeaving(true),
+    { cancelLabel: 'Stay', destructive: true },
+  )
+  usePreventLeave(unsaved, confirmLeave)
+  useEffect(() => {
+    if (leaving) onExit()
+    // onExit is a fresh arrow each render; leaving flips once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaving])
   useEffect(() => {
     timingRef.current = onIdxChange(timingRef.current, idx, Date.now())
   }, [idx])
@@ -214,7 +234,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
     const counts = resultCounts(questions.map(q => ({ correctIndex: q.answerIndex })), answers)
 
     return (
-      <Screen>
+      <Screen scrollRef={review.scrollRef}>
         <View style={{ gap: spacing.xxl, paddingTop: spacing.lg }}>
           {/* Peak-end moment: warm, short, then the facts. Never a verdict. */}
           <PageTitle title="Quiz complete." lead={`Here is how ${title} went.`} />
@@ -239,12 +259,13 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
               imageHeight: q.imageHeight,
             }))}
             answers={answers}
-            expandAll={reviewMistakesTapped}
+            expandAll={review.revealed}
+            onLayout={review.onReviewLayout}
           />
 
           {/* Fix 3 + P4: one primary "Review N answers", a tinted retake, the rest quiet. */}
           <View style={{ gap: spacing.sm }}>
-            <Button label={reviewAnswersLabel(counts.wrong + counts.skipped)} onPress={() => setReviewMistakesTapped(true)} fullWidth size="lg" />
+            <Button label={reviewAnswersLabel(counts.wrong + counts.skipped)} onPress={review.reveal} fullWidth size="lg" />
             <Button
               label="Retake exam"
               variant="tinted"
@@ -253,7 +274,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
                 setAnswers({})
                 setIdx(0)
                 setReported({})
-                setReviewMistakesTapped(false)
+                review.reset()
                 setPhase('exam')
                 // New attempt on the same mounted instance: fresh sessionKey +
                 // timing baseline so the retake's rows don't blend with the
@@ -295,7 +316,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
           position={idx + 1}
           total={questions.length}
           answered={answeredIdxs.size}
-          onLeave={onExit}
+          onLeave={unsaved ? confirmLeave : onExit}
           leaveLabel="Exit exam"
           onFlag={() => setReportIdx(idx)}
           flagged={!!reported[idx]}

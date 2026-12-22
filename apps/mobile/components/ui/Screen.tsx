@@ -1,3 +1,4 @@
+import { useImperativeHandle, type Ref } from 'react'
 import { Platform, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native'
 import Animated, { useAnimatedRef, useSharedValue } from 'react-native-reanimated'
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context'
@@ -8,6 +9,8 @@ import { useSafeInsets } from '../../hooks/useSafeInsets'
 import { useScrollToTopOnReselect, useTabBarScrollHandler } from '../navigation/TabBarScrollContext'
 import { LargeTitleBandHost } from '../navigation/LargeTitleHeader'
 import { usesSystemTabBar } from '../navigation/systemTabBar'
+
+export interface ScreenScroller { scrollTo: (y: number, animated: boolean) => void }
 
 interface Props {
   children: React.ReactNode
@@ -28,6 +31,8 @@ interface Props {
   edges?: Edge[]
   refreshControl?: ScrollViewProps['refreshControl']
   contentContainerStyle?: StyleProp<ViewStyle>
+  /** Scroll the body to an offset inside the content (a results page's Review). */
+  scrollRef?: Ref<ScreenScroller>
   testID?: string
 }
 
@@ -47,7 +52,7 @@ export function bottomClearance(insetBottom: number, hasBottomBar: boolean): num
  */
 export function Screen({
   children, header, headerScrolls = false, width = 'reading', scroll = true, tabBarInset = false, padded = true,
-  edges = ['top'], refreshControl, contentContainerStyle, testID,
+  edges = ['top'], refreshControl, contentContainerStyle, scrollRef: scrollerRef, testID,
 }: Props) {
   const { theme: t } = useTheme()
   const bp = useBreakpoint()
@@ -56,6 +61,9 @@ export function Screen({
   const onScroll = useTabBarScrollHandler({ localY: scrollY })
   const scrollRef = useAnimatedRef<Animated.ScrollView>()
   useScrollToTopOnReselect(scrollRef)
+  useImperativeHandle(scrollerRef, () => ({
+    scrollTo: (y, animated) => scrollRef.current?.scrollTo({ y, animated }),
+  }), [scrollRef])
 
   const gutter = padded ? pagePadding(bp) : 0
   // Desktop web swaps the bottom bar for the sidebar, so no clearance there.

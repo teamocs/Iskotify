@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { View, TextInput, ScrollView, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native'
+import { AppState, View, TextInput, ScrollView, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native'
 import { Stack, router, useLocalSearchParams } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
@@ -24,7 +24,7 @@ import { useSafeInsets } from '../../hooks/useSafeInsets'
 import { parseChecklistItems, type NoteColor, type NoteType, type ChecklistItem } from '../../hooks/useNotes'
 import { notes as notesTable } from '../../db/schema'
 import { remindersSupported } from '../../utils/remindersSupported'
-import { scheduleNoteReminder, cancelNoteReminder } from '../../services/notifications'
+import { requestNotificationPermissions, scheduleNoteReminder, cancelNoteReminder } from '../../services/notifications'
 import { confirmAction } from '../../utils/confirmAction'
 import { Screen } from '../../components/ui/Screen'
 import { Sheet } from '../../components/ui/Sheet'
@@ -194,6 +194,9 @@ export default function NoteEditorScreen() {
   const [loaded, setLoaded] = useState(false)
   const [missing, setMissing] = useState(false)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // The edit still waiting for the debounce; written at once when the screen closes.
+  const editingRef = useRef(false)
+  const unsavedRef = useRef<(() => Promise<void>) | null>(null)
   const reminderOpts = useMemo(() => getReminderOptions(), [])
 
   // Load note on mount
@@ -230,8 +233,12 @@ export default function NoteEditorScreen() {
 
   useEffect(() => {
     if (!loaded) return
+    // The first run is the note as it was read, not an edit.
+    if (!editingRef.current) { editingRef.current = true; return }
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    unsavedRef.current = () => save(title, content, checkItems, color)
     saveTimerRef.current = setTimeout(() => {
+      unsavedRef.current = null
       void save(title, content, checkItems, color)
     }, 500)
     return () => {
@@ -239,9 +246,20 @@ export default function NoteEditorScreen() {
     }
   }, [title, content, checkItems, color, loaded, save])
 
+  const flush = useCallback(() => {
+    const write = unsavedRef.current
+    unsavedRef.current = null
+    void write?.().catch(e => console.warn('[notes] save failed:', e))
+  }, [])
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => { if (state !== 'active') flush() })
+    return () => { sub.remove(); flush() }
+  }, [flush])
+
   const handleArchive = useCallback(async () => {
     if (!id) return
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    unsavedRef.current = null
     await save(title, content, checkItems, color)
     await db.update(notesTable).set({ isArchived: true, updatedAt: Date.now() }).where(eq(notesTable.id, id))
     schedulePushUserData(db)
@@ -256,6 +274,7 @@ export default function NoteEditorScreen() {
       async () => {
         if (!id) return
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+        unsavedRef.current = null
         await save(title, content, checkItems, color)
         await db.update(notesTable).set({ isTrashed: true, trashedAt: Date.now(), updatedAt: Date.now() }).where(eq(notesTable.id, id))
         schedulePushUserData(db)
@@ -306,6 +325,7 @@ export default function NoteEditorScreen() {
       .where(eq(notesTable.id, id))
     schedulePushUserData(db)
     if (ms != null) {
+      await requestNotificationPermissions()
       await scheduleNoteReminder(id, title, new Date(ms))
     } else {
       await cancelNoteReminder(id)

@@ -25,6 +25,7 @@ jest.mock('../../../hooks/useBreakpoint', () => {
 })
 
 jest.mock('../../../services/notifications', () => ({
+  requestNotificationPermissions: jest.fn(async () => true),
   scheduleNoteReminder: jest.fn(async () => {}),
   cancelNoteReminder: jest.fn(async () => {}),
 }))
@@ -169,5 +170,21 @@ describe('Note editor', () => {
     expect(screen.queryByText('\u2713')).toBeNull()
     expect(screen.getByText('1 checked')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Add item' })).toBeTruthy()
+  })
+})
+
+describe('Note editor autosave', () => {
+  it('writes the last edit when the screen closes before the debounce', async () => {
+    await renderLoaded()
+    fireEvent.changeText(screen.getByLabelText('Note text'), 'F = ma, always')
+    screen.unmount()
+    expect(mockSet).toHaveBeenCalledTimes(1)
+    expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ content: 'F = ma, always' }))
+  })
+
+  it('writes nothing when the note was only opened', async () => {
+    await renderLoaded()
+    screen.unmount()
+    expect(mockSet).not.toHaveBeenCalled()
   })
 })

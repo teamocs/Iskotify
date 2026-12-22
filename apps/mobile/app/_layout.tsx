@@ -26,7 +26,7 @@ import { webEntryTarget } from '../utils/webEntryTarget'
 import { runWebEntryGate } from '../components/auth/webEntryGate'
 import { WebGuestRouteGuard } from '../components/auth/WebGuestRouteGuard'
 import { supabase } from '../services/supabase'
-import { requestNotificationPermissions, scheduleNoteReminder } from '../services/notifications'
+import { scheduleNoteReminder } from '../services/notifications'
 import { identifyUser, resetAnalytics } from '../lib/analytics'
 import { applyAnalyticsConsent, identifyAfterConsent } from '../services/analyticsConsent'
 import { AnalyticsScreenTracker } from '../components/AnalyticsScreenTracker'
@@ -222,14 +222,17 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
 
     // ── Native: original local-DB-first routing ────────────────────────────
     // Proactively pull + apply any pending OTA update so users actually receive
-    // fixes on this launch, instead of only after a second manual relaunch. Bounded
-    // to ~5s so a slow network can't block startup; reloadAsync restarts the app.
+    // fixes on this launch, instead of only after a second manual relaunch. The check
+    // AND the download share one 5s limit: on slow data the app opens now, the
+    // download finishes behind it and expo-updates applies it on the next launch.
     if (Updates.isEnabled) {
       try {
-        const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000))
-        const check = await Promise.race([Updates.checkForUpdateAsync(), timeout])
-        if (check && check.isAvailable) {
-          await Updates.fetchUpdateAsync()
+        const timeout = new Promise<false>((resolve) => setTimeout(() => resolve(false), 5000))
+        const download = Updates.checkForUpdateAsync()
+          .then(async check => check.isAvailable && (await Updates.fetchUpdateAsync()).isNew)
+        // A failure after the timeout has nobody left to catch it.
+        download.catch(() => undefined)
+        if (await Promise.race([download, timeout])) {
           await Updates.reloadAsync()
           return  // app restarts with the new bundle; nothing below runs
         }
@@ -296,8 +299,8 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
         .catch(e => console.warn('[layout] bg sync:', e))
     })
 
-    // Request notification permission on startup (non-blocking)
-    requestNotificationPermissions().catch(e => console.warn('[layout] notif permission:', e))
+    // Notification permission is not requested here: the student is asked when it
+    // means something (the first exam in Focus, or a reminder they set themselves).
   }, [db, onReady])
 
   useEffect(() => {

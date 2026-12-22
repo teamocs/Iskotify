@@ -180,3 +180,31 @@ describe('EstimatorGradesScreen', () => {
     })
   })
 })
+
+describe('EstimatorGradesScreen failures', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    mockUpdateSettings.mockResolvedValue(undefined)
+  })
+
+  it('shows a retry instead of an empty form when the grades cannot be read', async () => {
+    mockGetSettings.mockRejectedValueOnce(new Error('disk')).mockResolvedValue({ sensitiveConsentAt: 1 })
+    render(<EstimatorGradesScreen />)
+    await act(async () => {})
+    expect(screen.queryByText('Save')).toBeNull()
+    fireEvent.press(screen.getByText('Try again'))
+    await act(async () => {})
+    expect(screen.getByText('Save')).toBeTruthy()
+  })
+
+  it('says so when saving fails', async () => {
+    mockGetSettings.mockResolvedValue({ sensitiveConsentAt: 1 })
+    mockUpdateSettings.mockRejectedValueOnce(new Error('disk'))
+    render(<EstimatorGradesScreen />)
+    await act(async () => {})
+    fireEvent.press(screen.getByText('Save'))
+    await act(async () => {})
+    expect(screen.getByText(/were not saved/)).toBeTruthy()
+  })
+})

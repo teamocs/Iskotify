@@ -653,7 +653,7 @@ export default function ProfileScreen() {
 
   const secondary = (
     <View style={{ gap: spacing.xl }}>
-      <InsetGroup header="Account" headerLevel={2} inset={false}>
+      {premium.enabled || signedIn ? <InsetGroup header="Account" headerLevel={2} inset={false}>
         {premium.enabled ? (
           <InsetRow
             title="Iskotify Full Access"
@@ -665,16 +665,19 @@ export default function ProfileScreen() {
             onPress={() => router.push('/upgrade?from=profile')}
           />
         ) : null}
-        <InsetRow
-          title="Sign Out"
-          subtitle="Sign out on this device"
-          icon={ExitOutlined}
-          iconTone="danger"
-          destructive
-          chevron={false}
-          onPress={handleSignOut}
-        />
-      </InsetGroup>
+        {/* Signing out wipes the device. A guest has no cloud copy, so they never see it. */}
+        {signedIn ? (
+          <InsetRow
+            title="Sign Out"
+            subtitle="Sign out on this device"
+            icon={ExitOutlined}
+            iconTone="danger"
+            destructive
+            chevron={false}
+            onPress={handleSignOut}
+          />
+        ) : null}
+      </InsetGroup> : null}
 
       <InsetGroup header="Help" headerLevel={2} inset={false}>
         <InsetRow title="Leave feedback" icon={Comment1Outlined} iconTone="neutral" onPress={() => router.push('/settings/leave-feedback')} />
@@ -684,7 +687,9 @@ export default function ProfileScreen() {
       </InsetGroup>
 
       {/* The name "Your data" is in the Privacy Policy, the Terms and iskotify.ph/delete-account. */}
-      <InsetGroup header="Your data" headerLevel={2} inset={false} footer="Sign out keeps your progress on this device. Reset and delete cannot be undone.">
+      <InsetGroup header="Your data" headerLevel={2} inset={false} footer={signedIn
+        ? 'Signing out clears this device. Your cloud backup stays. Reset and delete cannot be undone.'
+        : 'Your progress is saved on this device only. Reset cannot be undone.'}>
         <InsetRow
           title="Export Data"
           subtitle="Save your preferences as a JSON file"

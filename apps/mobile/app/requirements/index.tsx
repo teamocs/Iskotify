@@ -17,6 +17,7 @@ import { Card } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { Skeleton } from '../../components/ui/Skeleton'
+import { ErrorState } from '../../components/ui/ErrorState'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { DetailTopBar } from '../../components/explore/DetailTopBar'
 import { RequirementsChecklist } from '../../components/RequirementsChecklist'
@@ -96,6 +97,8 @@ export default function RequirementsScreen() {
 
   const [reqsBySlug, setReqsBySlug] = useState<Map<string, { requirements: string[] }>>(() => new Map())
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   // Stable list of focus slugs — drives the listings.requirements fetch.
   const focusSlugs = useMemo(() => focusListingsList.map(f => f.slug), [focusListingsList])
@@ -109,6 +112,7 @@ export default function RequirementsScreen() {
         if (!cancelled) { setReqsBySlug(new Map()); setLoading(false) }
         return
       }
+      setFailed(false)
       try {
         const rows = await db
           .select({ slug: listingsTable.slug, requirements: listingsTable.requirements })
@@ -119,6 +123,7 @@ export default function RequirementsScreen() {
         }
       } catch (e) {
         console.warn('[requirements] load failed:', e)
+        if (!cancelled) setFailed(true)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -126,7 +131,7 @@ export default function RequirementsScreen() {
     return () => { cancelled = true }
     // slugsKey captures the set of focus slugs; db is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, slugsKey])
+  }, [db, slugsKey, attempt])
 
   // Focus listings (title/type/order) joined with their parsed requirements.
   // School-level focus entries have no requirements checklist — excluded.
@@ -153,6 +158,8 @@ export default function RequirementsScreen() {
           <Skeleton height={160} radius={radius.card} />
           <Skeleton height={160} radius={radius.card} />
         </View>
+      ) : failed ? (
+        <ErrorState onRetry={() => { setLoading(true); setAttempt(n => n + 1) }} />
       ) : sections.length > 0 ? (
         <View
           testID="requirements-grid"
