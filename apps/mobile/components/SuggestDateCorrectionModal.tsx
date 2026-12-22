@@ -1,9 +1,10 @@
 import { useState, useCallback, useEffect } from 'react'
-import { View, Platform, Alert } from 'react-native'
+import { View, Platform } from 'react-native'
 import { router } from 'expo-router'
 import { useTheme } from '../theme/ThemeContext'
 import { spacing, weight } from '../theme/tokens'
 import { submitDateContribution, type ContribField } from '../services/dateContributions'
+import { notify } from '../utils/confirmAction'
 import { Sheet, SHEET_EXIT_MS } from './ui/Sheet'
 import { Button } from './ui/Button'
 import { FilterChip } from './ui/Chip'
@@ -80,7 +81,7 @@ function SuggestDateCorrectionForm({ listingSlug, onClose }: { listingSlug: stri
 
     if (res.ok) {
       onClose()
-      afterSheetCloses(() => Alert.alert(
+      afterSheetCloses(() => notify(
         'Thanks',
         "Your suggested date was sent for review. We'll double-check it against the official source.",
       ))

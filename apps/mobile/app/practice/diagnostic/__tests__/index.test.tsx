@@ -1,6 +1,7 @@
 import React from 'react'
 import { lightTheme } from '../../../../theme/tokens'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native'
+import { pressSubmit, reviewAndSubmit } from '../../../../test-utils/submitRun'
 import { Alert } from 'react-native'
 import DiagnosticExam from '../index'
 
@@ -95,15 +96,7 @@ jest.mock('../../../../hooks/useDb', () => {
 
 /** Fix 2: the last question opens a review sheet instead of submitting
  *  directly — drives that flow through to an actual submit() call. */
-async function reviewAndConfirmSubmit(alertSpy: jest.SpyInstance) {
-  fireEvent.press(screen.getByText('Review'))
-  fireEvent.press(await screen.findByRole('button', { name: /submit diagnostic/i }))
-  const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
-  const buttons = call[2] as { text: string; onPress?: () => void }[]
-  await act(async () => {
-    buttons.find(b => b.text.toLowerCase() === 'submit')!.onPress!()
-  })
-}
+const reviewAndConfirmSubmit = () => reviewAndSubmit(/submit diagnostic/i)
 
 describe('DiagnosticExam', () => {
   let alertSpy: jest.SpyInstance
@@ -152,7 +145,7 @@ describe('DiagnosticExam', () => {
     await waitFor(() => expect(screen.getByText('If 2x + 5 = 13, what is the value of x?')).toBeTruthy())
     // Skip to the last bundled question, answer nothing else, and submit.
     for (let i = 0; i < 20 && !screen.queryByText('Review'); i++) fireEvent.press(screen.queryByText('Skip') ?? screen.getByText('Next'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
     await waitFor(() => expect(mockRecordSession).toHaveBeenCalledTimes(1))
     expect(mockRecordAttempts).not.toHaveBeenCalled()
   })
@@ -185,7 +178,7 @@ describe('DiagnosticExam', () => {
     await waitFor(() => expect(screen.getByText('Sci Q1')).toBeTruthy())
 
     fireEvent.press(screen.getByText('a'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     await waitFor(() => expect(mockRecordSession).toHaveBeenCalledTimes(1))
     expect(mockRecordSession).toHaveBeenCalledWith(expect.objectContaining({
@@ -205,7 +198,7 @@ describe('DiagnosticExam', () => {
     await waitFor(() => expect(screen.getByText('Sci Q1')).toBeTruthy())
 
     fireEvent.press(screen.getByText('a'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     await waitFor(() => expect(mockRecordAttempts).toHaveBeenCalledTimes(1))
     const rows = mockRecordAttempts.mock.calls[0]![0] as any[]
@@ -235,7 +228,7 @@ describe('DiagnosticExam', () => {
     await waitFor(() => expect(screen.getByText('Sci Q1')).toBeTruthy())
 
     fireEvent.press(screen.getByText('a'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     // Reached results despite the telemetry insert rejecting — not stranded
     // behind the double-submit guard.
@@ -267,7 +260,7 @@ describe('DiagnosticExam', () => {
     render(<DiagnosticExam />)
     await waitFor(() => expect(screen.getByText('Sci Q1')).toBeTruthy())
     fireEvent.press(screen.getByText('a'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
     await waitFor(() => expect(screen.getByText('Diagnostic results')).toBeTruthy())
 
     fireEvent.press(screen.getByText('Back to Home'))
@@ -282,7 +275,7 @@ describe('DiagnosticExam', () => {
     render(<DiagnosticExam />)
     await waitFor(() => expect(screen.getByText('Sci Q1')).toBeTruthy())
     fireEvent.press(screen.getByText('a')) // wrong answer (correctIndex is 1)
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
     await waitFor(() => expect(screen.getByText('Diagnostic results')).toBeTruthy())
 
     fireEvent.press(screen.getByText('Practice weakest subject (Science)'))
@@ -297,7 +290,7 @@ describe('DiagnosticExam', () => {
     render(<DiagnosticExam />)
     await waitFor(() => expect(screen.getByText('RC Q1')).toBeTruthy())
     fireEvent.press(screen.getByText('a'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
     await waitFor(() => expect(screen.getByText('Diagnostic results')).toBeTruthy())
     fireEvent.press(screen.getByText('Practice weakest subject (Reading Comprehension)'))
     expect(mockPush).toHaveBeenCalledWith('/practice/upcat/Reading%20Comprehension?mode=quick')
@@ -377,7 +370,7 @@ describe('DiagnosticExam', () => {
     render(<DiagnosticExam />)
     await waitFor(() => expect(screen.getByText('Sci Q1')).toBeTruthy())
     fireEvent.press(screen.getByText('a'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     expect(mockClearRun).toHaveBeenCalledWith('diagnostic:Science')
   })
@@ -450,13 +443,7 @@ describe('DiagnosticExam', () => {
     fireEvent.press(screen.getByText('a'))
 
     fireEvent.press(screen.getByText('Review'))
-    fireEvent.press(await screen.findByRole('button', { name: /submit diagnostic/i }))
-    const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
-    const buttons = call[2] as { text: string; onPress?: () => void }[]
-
-    await act(async () => {
-      buttons.find(b => b.text.toLowerCase() === 'submit')!.onPress!()
-    })
+    await pressSubmit(/submit diagnostic/i)
     const saveCallsAtSubmitStart = mockSaveRun.mock.calls.length
     expect(mockClearRun).toHaveBeenCalledWith('diagnostic:Science')
 
@@ -498,7 +485,7 @@ describe('DiagnosticExam', () => {
     render(<DiagnosticExam />)
     await waitFor(() => expect(screen.getByText('Sci Q1')).toBeTruthy())
     fireEvent.press(screen.getByText(pick))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
     await waitFor(() => expect(screen.getByText('Diagnostic results')).toBeTruthy())
     const node = screen.getAllByText(pct)[0]! // the overall figure renders first
     const flat = Object.assign({}, ...[node.props.style].flat(Infinity).filter(Boolean))
@@ -549,7 +536,7 @@ describe('DiagnosticExam', () => {
       expect(end - Date.now()).toBeLessThanOrEqual(90_000)
 
       // The hour away is not study time: 2 minutes on the clock, 90 seconds still left.
-      await reviewAndConfirmSubmit(alertSpy)
+      await reviewAndConfirmSubmit()
       await waitFor(() => expect(mockRecordSession).toHaveBeenCalled())
       const { activeMs } = (mockRecordSession.mock.calls as unknown as [{ activeMs: number }][])[0]![0]
       expect(activeMs).toBeGreaterThanOrEqual(30_000)
@@ -721,7 +708,7 @@ describe('DiagnosticExam', () => {
         expect(mockClearRun).not.toHaveBeenCalled()
         expect(screen.getByText('Sci Q1')).toBeTruthy()
 
-        await reviewAndConfirmSubmit(alertSpy)
+        await reviewAndConfirmSubmit()
         await waitFor(() => expect(screen.getByText('Diagnostic results')).toBeTruthy())
         expect(mockClearRun).toHaveBeenCalledWith('diagnostic:Science')
       } finally {
@@ -741,7 +728,7 @@ describe('DiagnosticExam', () => {
       act(() => onAttemptLeave())
       const leaveButtons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
 
-      await reviewAndConfirmSubmit(alertSpy)
+      await reviewAndConfirmSubmit()
       await waitFor(() => expect(screen.getByText('Diagnostic results')).toBeTruthy())
       await act(async () => { leaveButtons.find(b => b.text === 'Leave')!.onPress!() })
       expect(mockBack).toHaveBeenCalled()
@@ -828,7 +815,7 @@ describe('DiagnosticExam', () => {
       await waitFor(() => expect(screen.getByText('Resume where you left off')).toBeTruthy())
       fireEvent.press(screen.getByText('Resume where you left off'))
       await waitFor(() => expect(screen.getByText('Review')).toBeTruthy())
-      await reviewAndConfirmSubmit(alertSpy)
+      await reviewAndConfirmSubmit()
       await waitFor(() => expect(mockRecordAttempts).toHaveBeenCalled())
       expect(mockRecordAttempts.mock.calls[0]![0][0].sessionKey).toBe(777000)
     })
@@ -867,7 +854,7 @@ describe('DiagnosticExam', () => {
     }
     async function skipToLastAndSubmit() {
       for (let i = 0; i < 40 && !screen.queryByText('Review'); i++) fireEvent.press(screen.queryByText('Skip') ?? screen.getByText('Next'))
-      await reviewAndConfirmSubmit(alertSpy)
+      await reviewAndConfirmSubmit()
     }
 
     it('?exam=<slug> samples that exam: 5 per runnable section, headed by the section name, empty sections skipped', async () => {
@@ -1003,7 +990,7 @@ describe('DiagnosticExam', () => {
       expect(screen.getByText('Question 1 of 1')).toBeTruthy()
       expect(screen.queryAllByRole('radio', { checked: true })).toHaveLength(0)
       fireEvent.press(screen.getByText('a'))
-      await reviewAndConfirmSubmit(alertSpy) // would be swallowed by a stale submittedRef
+      await reviewAndConfirmSubmit() // would be swallowed by a stale submittedRef
       await waitFor(() => expect(mockRecordSession).toHaveBeenCalledWith(expect.objectContaining({ listingSlug: 'upcat', subtest: 'Science' })))
     })
 
@@ -1065,7 +1052,7 @@ describe('DiagnosticExam', () => {
       render(<DiagnosticExam />)
       await waitFor(() => expect(screen.getByText('Sci Q1')).toBeTruthy())
       fireEvent.press(screen.getByText('a'))
-      await reviewAndConfirmSubmit(alertSpy)
+      await reviewAndConfirmSubmit()
       await waitFor(() => expect(mockRecordSession).toHaveBeenCalledWith(expect.objectContaining({ listingSlug: 'upcat', subtest: 'Science', kind: 'diagnostic' })))
       expect(await screen.findByText('Diagnostic results')).toBeTruthy()
     })
@@ -1177,7 +1164,7 @@ describe('DiagnosticExam', () => {
       render(<DiagnosticExam />)
       await waitFor(() => expect(screen.getByText('Sci Q1')).toBeTruthy(), { timeout: 10_000 })
       fireEvent.press(screen.getByText('a'))
-      await reviewAndConfirmSubmit(alertSpy)
+      await reviewAndConfirmSubmit()
       await waitFor(() => expect(screen.getByText('Diagnostic results')).toBeTruthy(), { timeout: 10_000 })
 
       // The run is still recorded locally: it joins the account the guest creates.
@@ -1203,7 +1190,7 @@ describe('DiagnosticExam', () => {
         render(<DiagnosticExam />)
         await waitFor(() => expect(screen.getByText('Sci Q1')).toBeTruthy(), { timeout: 10_000 })
         fireEvent.press(screen.getByText('a'))
-        await reviewAndConfirmSubmit(alertSpy)
+        await reviewAndConfirmSubmit()
         await waitFor(() => expect(screen.getByText('Diagnostic results')).toBeTruthy(), { timeout: 10_000 })
         expect(screen.queryByText(/Full Access|Upgrade|₱/)).toBeNull()
       } finally {
@@ -1236,7 +1223,7 @@ describe('DiagnosticExam', () => {
       render(<DiagnosticExam />)
       await waitFor(() => expect(screen.getByText('Sci Q1')).toBeTruthy(), { timeout: 10_000 })
       fireEvent.press(screen.getByText('a'))
-      await reviewAndConfirmSubmit(alertSpy)
+      await reviewAndConfirmSubmit()
       await waitFor(() => expect(screen.getByText('Diagnostic results')).toBeTruthy(), { timeout: 10_000 })
       expect(screen.queryByText(SIGNUP)).toBeNull()
       expect(screen.getByText('Back to Home')).toBeTruthy()

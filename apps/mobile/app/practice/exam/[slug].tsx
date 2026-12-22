@@ -55,7 +55,7 @@ import { usePreventLeave } from '../../../hooks/usePreventLeave'
 import { useBeforeUnloadWarning } from '../../../hooks/useBeforeUnloadWarning'
 import { useExamRunPersistence } from '../../../hooks/useExamRunPersistence'
 import { useReviewMarks } from '../../../hooks/useReviewMarks'
-import { confirmAction } from '../../../utils/confirmAction'
+import { confirmAction, dismissDialog } from '../../../utils/confirmAction'
 import { runKeyFor, reorderByIds, reconstructBuiltExamFromRun, remapIndexedById, remapIndexes, remapSingleIndex, isRunExpired, timeLeftLabel } from '../../../utils/examRunPersistence'
 import { fullMockAllowedNow } from '../../../services/premiumGate'
 import { usePremium } from '../../../hooks/usePremium'
@@ -805,6 +805,7 @@ export default function BlueprintExam() {
         // Say so (never a silent jump), in place of whatever sheet was open.
         send('CLOSE_REVIEW')
         setReportIdx(null)
+        dismissDialog()
         setSectionEnded(prev => ({
           ended: [...(prev?.ended ?? []), ...ended],
           next: { name: nb.name, questions: nb.end - nb.start, minutes: Math.max(1, Math.round((state.sectionEndTime - now) / 60_000)) },

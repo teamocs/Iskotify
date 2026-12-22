@@ -1,5 +1,6 @@
 import React from 'react'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native'
+import { pressSubmit, reviewAndSubmit } from '../../../../test-utils/submitRun'
 import { Alert } from 'react-native'
 import UpcatExam from '../[subtest]'
 
@@ -127,15 +128,7 @@ jest.mock('../../../../hooks/useDb', () => {
 
 /** Fix 2: the last question opens a review sheet instead of submitting
  *  directly — drives that flow through to an actual submit() call. */
-async function reviewAndConfirmSubmit(alertSpy: jest.SpyInstance) {
-  fireEvent.press(screen.getByText('Review'))
-  fireEvent.press(await screen.findByRole('button', { name: /submit (exam|drill)/i }))
-  const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
-  const buttons = call[2] as { text: string; onPress?: () => void }[]
-  await act(async () => {
-    buttons.find(b => b.text.toLowerCase() === 'submit')!.onPress!()
-  })
-}
+const reviewAndConfirmSubmit = () => reviewAndSubmit(/submit (exam|drill)/i)
 
 describe('UpcatExam', () => {
   let alertSpy: jest.SpyInstance
@@ -216,7 +209,7 @@ describe('UpcatExam', () => {
     await waitFor(() => expect(screen.getByText('2+2?')).toBeTruthy())
     fireEvent.press(screen.getByText('4')) // correct (index 3)
 
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     expect(mockRecordAttempts).toHaveBeenCalledTimes(1)
     const rows = mockRecordAttempts.mock.calls[0]![0] as any[]
@@ -245,7 +238,7 @@ describe('UpcatExam', () => {
     render(<UpcatExam />)
     await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
     fireEvent.press(screen.getByText('2'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
     expect(mockRecordSession).toHaveBeenCalledWith(expect.objectContaining({ subtest: 'Mathematics', kind: 'mock' }))
   })
 
@@ -259,7 +252,7 @@ describe('UpcatExam', () => {
     await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
 
     fireEvent.press(screen.getByText('1')) // wrong (correct is index 1)
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     const rows = mockRecordAttempts.mock.calls[0]![0] as any[]
     expect(rows[0]).toMatchObject({ selectedIndex: 0, correctIndex: 1, correct: false, topic: null })
@@ -278,7 +271,7 @@ describe('UpcatExam', () => {
     await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
     fireEvent.press(screen.getByText('2'))
 
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     // Reached results despite the telemetry insert rejecting — not stranded
     // behind the double-submit guard.
@@ -301,7 +294,7 @@ describe('UpcatExam', () => {
     render(<UpcatExam />)
     await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
     fireEvent.press(screen.getByText('2'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     expect(await screen.findByText('Estimated Admission Score 2.35 → 2.31, lower is better')).toBeTruthy()
   })
@@ -319,7 +312,7 @@ describe('UpcatExam', () => {
     render(<UpcatExam />)
     await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
     fireEvent.press(screen.getByText('2'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     expect(screen.queryByText(/Estimated Admission Score/)).toBeNull()
   })
@@ -352,7 +345,7 @@ describe('UpcatExam', () => {
     render(<UpcatExam />)
     await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
     fireEvent.press(screen.getByText('1')) // wrong
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     const tree = JSON.stringify(screen.toJSON()).toLowerCase()
     expect(tree).not.toContain('great work')
@@ -413,7 +406,7 @@ describe('UpcatExam', () => {
     render(<UpcatExam />)
     await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
     fireEvent.press(screen.getByText('2'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     expect(mockClearRun).toHaveBeenCalledWith('upcat:Mathematics:full')
   })
@@ -513,13 +506,7 @@ describe('UpcatExam', () => {
     fireEvent.press(screen.getByText('2'))
 
     fireEvent.press(screen.getByText('Review'))
-    fireEvent.press(await screen.findByRole('button', { name: /submit (exam|drill)/i }))
-    const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
-    const buttons = call[2] as { text: string; onPress?: () => void }[]
-
-    await act(async () => {
-      buttons.find(b => b.text.toLowerCase() === 'submit')!.onPress!()
-    })
+    await pressSubmit(/submit (exam|drill)/i)
     const saveCallsAtSubmitStart = mockSaveRun.mock.calls.length
     expect(mockClearRun).toHaveBeenCalledWith('upcat:Mathematics:full')
 
@@ -793,7 +780,7 @@ describe('UpcatExam', () => {
         expect(mockClearRun).not.toHaveBeenCalled()
         expect(screen.getByText('1+1?')).toBeTruthy()
 
-        await reviewAndConfirmSubmit(alertSpy)
+        await reviewAndConfirmSubmit()
         await waitFor(() => expect(screen.getByText('Practice complete.')).toBeTruthy())
         expect(mockClearRun).toHaveBeenCalledWith('upcat:Mathematics:full')
       } finally {
@@ -809,10 +796,7 @@ describe('UpcatExam', () => {
       await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
       fireEvent.press(screen.getByText('2'))
       fireEvent.press(screen.getByText('Review'))
-      fireEvent.press(await screen.findByRole('button', { name: /submit (exam|drill)/i }))
-      const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
-      const confirm = buttons.find(b => b.text.toLowerCase() === 'submit')!.onPress!
-      await act(async () => { confirm(); confirm() })
+      await pressSubmit(/submit (exam|drill)/i, 2)
       await waitFor(() => expect(screen.getByText('Practice complete.')).toBeTruthy())
       expect(mockRecordAttempts).toHaveBeenCalledTimes(1)
     })

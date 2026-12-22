@@ -34,8 +34,9 @@ interface ExamReviewSheetProps {
 /**
  * Fix 2 (exam safety) — replaces the last-question "Review" button that used
  * to call submit() directly. Lists every question's answered/unanswered/
- * marked state, lets the student jump to any of them, and gates the actual
- * submit behind an explicit confirmation that names the unanswered count.
+ * marked state and lets the student jump to any of them. Submit goes straight
+ * through when everything is answered; with questions left it asks once and
+ * names the count, because this sheet is also how students move around.
  * Shared by every timed runner (mock exam, UPCAT subtest, diagnostic,
  * flashcard quiz) so "never submits directly" holds everywhere at once.
  *
@@ -54,18 +55,19 @@ export function ExamReviewSheet({
 
   const unansweredCount = total - answeredIdxs.size
   const markedCount = markedIdxs?.size ?? 0
-  const summary = (unansweredCount === 0 ? 'All questions answered.' : `${unansweredCount} unanswered.`)
+  const summary = (unansweredCount === 0 ? 'All questions answered. You can’t change them once you submit.' : `${unansweredCount} unanswered.`)
     + (markedCount > 0 ? ` ${markedCount} marked for review.` : '')
 
   function requestSubmit() {
     if (submitBlockedMessage) return
-    const message = unansweredCount === 0
-      ? 'All questions answered. Once submitted you can’t change your answers.'
-      : `You have ${unansweredCount} unanswered question${unansweredCount === 1 ? '' : 's'}. Once submitted you can’t change your answers.`
-    confirmAction(`Submit ${noun}?`, message, 'Submit', onSubmit, {
-      cancelLabel: 'Keep reviewing',
-      destructive: unansweredCount > 0,
-    })
+    if (unansweredCount === 0) { onSubmit(); return }
+    confirmAction(
+      `Submit ${noun}?`,
+      `You have ${unansweredCount} unanswered question${unansweredCount === 1 ? '' : 's'}. Once submitted you can’t change your answers.`,
+      'Submit',
+      onSubmit,
+      { cancelLabel: 'Keep reviewing', destructive: true },
+    )
   }
 
   const footer = (

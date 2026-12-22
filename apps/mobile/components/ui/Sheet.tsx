@@ -42,6 +42,8 @@ interface Props {
   /** Sticky footer (e.g. the sheet's one primary Button). */
   footer?: React.ReactNode
   closeLabel?: string
+  /** Web: id of the text a screen reader reads after the title. */
+  describedBy?: string
 }
 
 /**
@@ -67,7 +69,7 @@ interface Props {
  *   the panel and backdrop only crossfade (160ms) both ways. While closing it
  *   ignores touches and close requests, so onClose fires once.
  */
-export function Sheet({ visible, title, onClose, children, footer, closeLabel = 'Close' }: Props) {
+export function Sheet({ visible, title, onClose, children, footer, closeLabel = 'Close', describedBy }: Props) {
   const { theme: t } = useTheme()
   const bp = useBreakpoint()
   const { reduceMotion } = usePlatformCapabilities()
@@ -136,6 +138,7 @@ export function Sheet({ visible, title, onClose, children, footer, closeLabel = 
       onRequestClose={requestClose}
       statusBarTranslucent
       aria-labelledby={titleId}
+      {...(describedBy ? ({ 'aria-describedby': describedBy } as object) : null)}
     >
       <KeyboardShell>
       <View

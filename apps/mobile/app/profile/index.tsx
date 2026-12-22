@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { View, Alert, RefreshControl, Platform } from 'react-native'
+import { View, RefreshControl, Platform } from 'react-native'
 import { router, useFocusEffect } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
@@ -39,6 +39,7 @@ import { useFocusListings, type FocusListing } from '../../hooks/useFocusListing
 import { useNotifications } from '../../hooks/useNotifications'
 import { useHomeStats } from '../../hooks/useHomeStats'
 import { exportUserData, importUserData } from '../../services/export'
+import { confirmAction, notify } from '../../utils/confirmAction'
 import { resetStudyData } from '../../services/resetStudyData'
 import { scholarshipProfileIncomplete, studentProfileFromSettings, type IncomeBracket } from '../../utils/scholarshipMatch'
 import { supabase } from '../../services/supabase'
@@ -205,7 +206,7 @@ function FocusListItem({
         ]}
       >
         <PressableScale
-          onPress={() => Alert.alert('Reorder', 'Long-press an exam to drag it, or use the up and down buttons.')}
+          onPress={() => notify('Reorder', 'Long-press an exam to drag it, or use the up and down buttons.')}
           accessibilityRole="button"
           accessibilityLabel={`Reorder ${item.title}`}
           accessibilityHint="Long-press to drag, or use the up and down buttons"
@@ -370,23 +371,22 @@ export default function ProfileScreen() {
     try {
       const result = await exportUserData(db)
       if (result.status === 'saved') {
-        Alert.alert('Export complete', `Saved as ${result.filename}`)
+        notify('Export complete', `Saved as ${result.filename}`)
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not export data. Please try again.'
-      Alert.alert('Export failed', msg)
+      notify('Export failed', msg)
     }
   }
 
   async function handleImport() {
     try {
       await importUserData(db)
-      Alert.alert('Import successful', 'Your data has been restored.', [
-        { text: 'OK', onPress: () => void loadProfile() },
-      ])
+      void loadProfile()
+      notify('Import successful', 'Your data has been restored.')
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Could not import data.'
-      Alert.alert('Import failed', msg)
+      notify('Import failed', msg)
     }
   }
 
@@ -396,23 +396,8 @@ export default function ProfileScreen() {
   // Sign-IN entry (for users who skipped auth at startup) reuses the existing auth flow.
   const signInRoute = postSignOutRoute
 
-  // react-native-web's Alert.alert is a NO-OP, so destructive actions use
-  // window.confirm() on web and the two-button Alert on native. The action
-  // runs only after a TRUE confirm on both platforms.
-  function confirmDestructive(title: string, message: string, confirmLabel: string, onConfirm: () => void) {
-    if (Platform.OS === 'web') {
-      const ok = typeof window !== 'undefined' ? window.confirm(`${title}\n\n${message}`) : false
-      if (ok) onConfirm()
-      return
-    }
-    Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: confirmLabel, style: 'destructive', onPress: onConfirm },
-    ])
-  }
-
   function handleSignOut() {
-    confirmDestructive(
+    confirmAction(
       'Sign Out?',
       'Your cloud backup is safe. Signing out clears your personal data from this device so the next person on it can’t see it.',
       'Sign Out',
@@ -445,6 +430,7 @@ export default function ProfileScreen() {
         }
         leaveSignedOut(postSignOutRoute)
       },
+      { destructive: true },
     )
   }
 
@@ -458,7 +444,7 @@ export default function ProfileScreen() {
     : 'This permanently deletes all your study data on this device: progress, practice sessions, answer history, flashcard reviews, study plan, focus list and settings. It also signs you out. Your notes are kept; you can delete them from Notes. Want a copy? Use Export Data first. Your cloud backup (if you signed in) is unaffected.'
 
   function handleResetAppData() {
-    confirmDestructive(
+    confirmAction(
       resetTitle,
       resetMessage,
       Platform.OS === 'web' ? 'Clear & start over' : 'Reset Everything',
@@ -483,6 +469,7 @@ export default function ProfileScreen() {
         }
         leaveSignedOut(postSignOutRoute)
       },
+      { destructive: true },
     )
   }
 

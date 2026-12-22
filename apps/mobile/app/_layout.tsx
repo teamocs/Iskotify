@@ -31,6 +31,7 @@ import { identifyUser, resetAnalytics } from '../lib/analytics'
 import { applyAnalyticsConsent, identifyAfterConsent } from '../services/analyticsConsent'
 import { AnalyticsScreenTracker } from '../components/AnalyticsScreenTracker'
 import { ConsentGate } from '../components/consent/ConsentGate'
+import { WebDialogHost } from '../components/ui/WebDialogHost'
 import { initPremium } from '../services/premiumState'
 
 // KeyboardProvider is native-only (react-native-keyboard-controller).
@@ -329,6 +330,7 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
       <ConsentGate enabled={ready}>
         {Platform.OS === 'web' ? <RouteFade>{stack}</RouteFade> : stack}
       </ConsentGate>
+      {Platform.OS === 'web' ? <WebDialogHost /> : null}
     </>
   )
 }

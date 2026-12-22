@@ -1,5 +1,6 @@
 import React from 'react'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native'
+import { pressSubmit } from '../../../../test-utils/submitRun'
 import { Alert } from 'react-native'
 import BlueprintExam from '../[slug]'
 import type { ExamBlueprint } from '../../../../services/examBlueprints'
@@ -217,9 +218,7 @@ describe('BlueprintExam focus mode (redesign M2)', () => {
       await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
       fireEvent.press(screen.getByText('2'))
       fireEvent.press(screen.getByText('Review'))
-      fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
-      const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
-      await act(async () => { buttons.find(b => b.text === 'Submit')!.onPress!() })
+      await pressSubmit(/submit exam/i)
 
       expect(await screen.findByRole('header', { name: 'Mock complete.' })).toBeTruthy()
       expect(screen.getByRole('progressbar', { name: 'Math score' })).toBeTruthy()
@@ -233,9 +232,7 @@ describe('BlueprintExam focus mode (redesign M2)', () => {
       await startExam()
       fireEvent.press(screen.getByText('4'))
       fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
-      fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
-      const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
-      await act(async () => { buttons.find(b => b.text === 'Submit')!.onPress!() })
+      await pressSubmit(/submit exam/i)
       await screen.findByRole('header', { name: 'Mock complete.' })
 
       const header = () => screen.UNSAFE_getAllByProps({ accessibilityLabel: 'Math, 1 to review' })
@@ -252,9 +249,7 @@ describe('BlueprintExam focus mode (redesign M2)', () => {
   // ── iOS redesign P4: the question screen and results in the iOS language ──
   describe('iOS redesign P4', () => {
     async function submitFromSheet() {
-      fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
-      const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
-      await act(async () => { buttons.find(b => b.text === 'Submit')!.onPress!() })
+      await pressSubmit(/submit exam/i)
       await screen.findByRole('header', { name: 'Mock complete.' })
     }
 

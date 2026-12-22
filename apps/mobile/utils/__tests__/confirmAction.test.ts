@@ -1,5 +1,5 @@
 import { Alert, Platform } from 'react-native'
-import { confirmAction } from '../confirmAction'
+import { confirmAction, notify, setWebDialogHost } from '../confirmAction'
 
 describe('confirmAction (native)', () => {
   let alertSpy: jest.SpyInstance
@@ -50,7 +50,39 @@ describe('confirmAction (web)', () => {
   beforeAll(() => { originalOS = Platform.OS; Platform.OS = 'web' })
   afterAll(() => { Platform.OS = originalOS })
 
-  it('uses window.confirm instead of Alert.alert (react-native-web Alert is a no-op)', () => {
+  it('asks through the in-app dialog when its host is mounted, never the browser box', () => {
+    const confirmFn = jest.fn()
+    ;(global as any).window = { confirm: confirmFn }
+    const show = jest.fn()
+    const unregister = setWebDialogHost(show)
+    const onConfirm = jest.fn()
+    confirmAction('Leave the exam?', 'Your progress is saved.', 'Leave', onConfirm, { cancelLabel: 'Stay', destructive: true })
+    expect(show).toHaveBeenCalledWith({
+      title: 'Leave the exam?', message: 'Your progress is saved.', confirmLabel: 'Leave',
+      cancelLabel: 'Stay', destructive: true, onConfirm,
+    })
+    expect(onConfirm).not.toHaveBeenCalled()
+    notify('Export complete', 'Saved.')
+    expect(show).toHaveBeenLastCalledWith({ title: 'Export complete', message: 'Saved.', confirmLabel: 'OK' })
+
+    unregister()
+    confirmAction('Leave the exam?', 'msg', 'Leave', onConfirm)
+    expect(show).toHaveBeenCalledTimes(2)
+    expect(confirmFn).toHaveBeenCalledTimes(1)
+    delete (global as any).window
+  })
+
+  it('an old host unregistering late does not remove the new one', () => {
+    const unregisterOld = setWebDialogHost(jest.fn())
+    const next = jest.fn()
+    const unregisterNew = setWebDialogHost(next)
+    unregisterOld()
+    notify('Thanks', 'Sent.')
+    expect(next).toHaveBeenCalledTimes(1)
+    unregisterNew()
+  })
+
+  it('without the host, uses window.confirm (react-native-web Alert is a no-op)', () => {
     // The jest-expo (react-native) test environment has no browser `window`
     // by default — stub the one method confirmAction needs, same as
     // real react-native-web would provide it.
