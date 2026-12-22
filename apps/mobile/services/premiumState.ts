@@ -110,6 +110,8 @@ async function doRefresh(db: DrizzleClient, gen: number): Promise<boolean> {
   // The cache counts only for the account it was written for, and only until its end date.
   // A clock behind the last known time was set back: that known time counts instead.
   const own = cache.userId === userId
+  // Never checked for this account, and no answer to be had: still unknown, not "free".
+  if (!user?.live && !own) return snapshot.isPremium
   const deviceNow = Math.max(Date.now(), own ? cache.checkedAt : 0)
   const cached = own && cache.premium && (cache.expiresAt === null || cache.expiresAt > deviceNow)
   // Show cached access straight away; the network answer follows. No cached access is

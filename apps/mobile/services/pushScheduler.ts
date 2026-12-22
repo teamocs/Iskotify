@@ -51,7 +51,27 @@ function markDirty(db: DrizzleClient): void {
     .catch(err => console.warn('[sync] could not record unsynced edit marker:', err))
 }
 
+let hold: Promise<void> | null = null
+
+/**
+ * Keeps scheduled pushes back while a pull reads the backup and writes it here: one
+ * landing in between would upload a copy without what the pull is about to bring.
+ * Gives way after `maxMs`, so a request that never answers cannot stop backups.
+ */
+export function holdPushes(maxMs = 30_000): () => void {
+  let open = () => {}
+  const mine = new Promise<void>(resolve => { open = resolve })
+  const timer = setTimeout(open, maxMs)
+  hold = mine
+  return () => {
+    clearTimeout(timer)
+    open()
+    if (hold === mine) hold = null
+  }
+}
+
 async function runOnce(): Promise<boolean> {
+  if (hold) await hold
   if (!pusher || !pendingDb) return true
   try {
     return await pusher(pendingDb)
@@ -126,6 +146,7 @@ export function _resetPushSchedulerForTests(): void {
   timer = null
   pendingDb = null
   inFlight = null
+  hold = null
   dirty = false
   markChain = Promise.resolve()
 }

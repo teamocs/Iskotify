@@ -181,7 +181,9 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
             await reconcileAccountOwner(db, user.id, user.email)
             stopWaiting()
             stopWaiting = whenBackOnline(() => {
-              void pullUserData(db).then(() => syncOnLaunch(db))
+              void pullUserData(db)
+                .then(() => identifyAfterConsent(db, user.id)) // the backup may switch analytics off
+                .then(() => syncOnLaunch(db))
                 .catch(e => console.warn('[layout] sync after reconnecting:', e))
             })
           } else {

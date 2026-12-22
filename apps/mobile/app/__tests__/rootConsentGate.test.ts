@@ -27,9 +27,11 @@ describe('web sign-in identity', () => {
     const src = read('app/_layout.tsx')
     const body = src.slice(src.indexOf('const resolveTarget'), src.indexOf('return runWebEntryGate'))
     const pull = body.indexOf('await pullUserData(db)')
-    const identify = body.indexOf('identifyAfterConsent(db')
     expect(pull).toBeGreaterThan(-1)
-    expect(identify).toBeGreaterThan(pull)
+    expect(body.lastIndexOf('identifyAfterConsent(db')).toBeGreaterThan(pull)
+    // The one other call follows its own pull, the one made after reconnecting.
+    expect(body).toMatch(/void pullUserData\(db\)\s*\.then\(\(\) => identifyAfterConsent\(db, user\.id\)\)/)
+    expect(body.match(/identifyAfterConsent\(db/g)).toHaveLength(2)
     expect(body).not.toMatch(/identifyUser\(/)
   })
 })

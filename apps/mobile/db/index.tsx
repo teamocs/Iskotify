@@ -23,6 +23,19 @@ function NativeDrizzleProvider({ children }: { children: React.ReactNode }) {
 // The loading splash is shown until the db is ready (mirrors native behaviour
 // where SQLiteProvider shows nothing until the DB file is open).
 
+/** True the first time in this tab; `null` forgets it. False when the browser cannot remember. */
+function reloadedFor(reason: string | null): boolean {
+  try {
+    const key = 'iskotify:reloaded-for'
+    if (reason === null) { sessionStorage.removeItem(key); return false }
+    if (sessionStorage.getItem(key)) return false
+    sessionStorage.setItem(key, reason)
+    return true
+  } catch {
+    return false
+  }
+}
+
 function WebDrizzleProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<DrizzleClient | null>(null)
 
@@ -37,8 +50,12 @@ function WebDrizzleProvider({ children }: { children: React.ReactNode }) {
         // so services/hooks can call scheduleWebPersist()/flushWebPersist()/suspendWebPersist().
         registerWebPersist(handle.schedulePersist, handle.flush, handle.suspendPersist)
         setDb(handle.db as unknown as DrizzleClient)
+        reloadedFor(null)
       } catch (err) {
         console.error('[DrizzleProvider] web db init failed:', err)
+        // Most likely a deploy landed between this page and its scripts: the new page
+        // has the new ones. Once per tab, so a lasting fault cannot loop.
+        if (!cancelled && navigator.onLine !== false && reloadedFor('db')) window.location.reload()
       }
     })()
     return () => { cancelled = true }

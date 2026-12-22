@@ -1881,7 +1881,8 @@ describe('pushUserData includes notes', () => {
         .mockReturnValueOnce({ from: jest.fn(() => makeFrom()) })   // userRequirements
         .mockReturnValueOnce({ from: jest.fn(() => makeFrom()) })   // questionAttempts
         .mockReturnValueOnce({ from: jest.fn(() => makeFrom()) })   // flashcardSrs
-        .mockReturnValueOnce({ from: jest.fn(() => makeFrom()) }),  // studyPlanItems
+        .mockReturnValueOnce({ from: jest.fn(() => makeFrom()) })   // studyPlanItems
+        .mockReturnValueOnce({ from: jest.fn(() => makeFrom([{ owner: 'user-1' }])) }),  // still this account's device
       // The pushDirtyAt bookkeeping around the upload.
       update: jest.fn(() => ({ set: () => ({ where: async () => undefined }) })),
     }

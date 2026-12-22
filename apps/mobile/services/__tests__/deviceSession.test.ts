@@ -1,12 +1,13 @@
 import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
-import { getDeviceUser, whenBackOnline } from '../deviceSession'
+import { getDeviceUser, signOutDevice, whenBackOnline } from '../deviceSession'
 
 const mockGetSession = jest.fn()
 const mockGetItem = jest.fn()
+const mockSignOut = jest.fn()
 jest.mock('../supabase', () => ({
   AUTH_STORAGE_KEY: 'sb-test-auth-token',
   authStorage: { getItem: (key: string) => mockGetItem(key) },
-  supabase: { auth: { getSession: () => mockGetSession() } },
+  supabase: { auth: { getSession: () => mockGetSession(), signOut: (o?: unknown) => mockSignOut(o) } },
 }))
 
 const SAVED = JSON.stringify({ access_token: 'old', refresh_token: 'r', expires_at: 1, user: { id: 'u1', email: 'a@b.c' } })
@@ -87,6 +88,34 @@ describe('getDeviceUser', () => {
       mockGetItem.mockReturnValue(raw)
       expect(await getDeviceUser()).toBeNull()
     })
+})
+
+describe('signOutDevice', () => {
+  beforeEach(() => { mockSignOut.mockReset().mockResolvedValue({ error: null }) })
+
+  it('online: one normal sign-out', async () => {
+    await signOutDevice()
+    expect(mockSignOut.mock.calls).toEqual([[undefined]])
+  })
+
+  it('the server cannot be told: the session is still removed from this device', async () => {
+    mockSignOut.mockResolvedValueOnce({ error: new AuthRetryableFetchError('Failed to fetch', 0) })
+    await signOutDevice()
+    expect(mockSignOut).toHaveBeenLastCalledWith({ scope: 'local' })
+  })
+
+  it('no answer: does not keep the student waiting', async () => {
+    jest.useFakeTimers()
+    try {
+      mockSignOut.mockReturnValueOnce(new Promise(() => undefined))
+      const done = signOutDevice()
+      await jest.advanceTimersByTimeAsync(5000)
+      await done
+      expect(mockSignOut).toHaveBeenLastCalledWith({ scope: 'local' })
+    } finally {
+      jest.useRealTimers()
+    }
+  })
 })
 
 describe('whenBackOnline', () => {

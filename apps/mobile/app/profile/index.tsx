@@ -64,6 +64,7 @@ import { WebRefreshButton } from '../../components/ui/WebRefreshButton'
 import { decorative, focusRing, heading } from '../../components/ui/a11y'
 import { layout, motion, radius, spacing } from '../../theme/tokens'
 import { useSyncStatus } from '../../hooks/useSyncStatus'
+import { signOutDevice } from '../../services/deviceSession'
 import { syncOnLaunch, pushBeforeSignOut, clearLocalAccountData } from '../../services/sync'
 import { usePremium } from '../../hooks/usePremium'
 import { formatAccessDate } from '../../utils/premiumLimits'
@@ -417,7 +418,7 @@ export default function ProfileScreen() {
       console.warn('[profile] local sign-out wipe failed:', err)
     }
     try {
-      await supabase.auth.signOut()
+      await signOutDevice()
     } catch (err) {
       console.warn('[profile] signOut failed:', err)
     }
@@ -473,7 +474,7 @@ export default function ProfileScreen() {
         }
         try {
           await resetStudyData(db)
-          await supabase.auth.signOut()
+          await signOutDevice()
         } catch (err) {
           console.warn('[profile] reset failed:', err)
         }

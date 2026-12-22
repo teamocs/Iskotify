@@ -57,6 +57,18 @@ export async function getDeviceUser(): Promise<DeviceUser | null> {
 }
 
 /**
+ * Signs this device out, internet or not. A normal sign-out keeps the session
+ * here when the server cannot be told, which on a shared phone leaves the
+ * account open for the next person.
+ */
+export async function signOutDevice(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), WAIT_MS) })
+  const done = await Promise.race([supabase.auth.signOut(), late]).finally(() => clearTimeout(timer))
+  if (!done || done.error) await supabase.auth.signOut({ scope: 'local' })
+}
+
+/**
  * The app opened without reaching the server: run `task` once it can. It keeps
  * asking, because supabase-js holds a failed renewal for a minute and the browser
  * may never say it was offline. Web only. Returns a cancel.
@@ -70,8 +82,12 @@ export function whenBackOnline(task: () => void, everyMs = 20_000): () => void {
     clearTimeout(timer)
     window.removeEventListener('online', start)
   }
+  let asking = false
   const ask = async () => {
+    if (asking) return
+    asking = true
     const user = await getDeviceUser().catch(() => null)
+    asking = false
     if (stopped) return
     if (!user) return stop() // signed out meanwhile
     if (user.live) {

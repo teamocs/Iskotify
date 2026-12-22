@@ -269,6 +269,13 @@ describe('no internet, and the login token has run out', () => {
     expect(mockRow).not.toHaveBeenCalled()
     expect(await readPremiumCache(db)).toMatchObject({ premium: true, userId: 'u1' })
   })
+
+  it('never checked on this device: unknown, not free', async () => {
+    const db = makeDb()
+    ;(supabase.auth.getSession as jest.Mock).mockImplementationOnce(unreachable)
+    await initPremium(db)
+    expect(getPremiumSnapshot()).toMatchObject({ isPremium: false, loading: true })
+  })
 })
 
 describe('session unknown (getSession throws)', () => {
