@@ -9,7 +9,7 @@ import { useRecordProgress } from '../../hooks/useRecordProgress'
 import { useRecordSrs } from '../../hooks/useRecordSrs'
 import { QuestionCard } from './QuestionCard'
 import { OptionList } from './OptionList'
-import { AnswerFeedback } from './AnswerFeedback'
+import { answersAsYouGo } from './runner/answersAsYouGo'
 import { selection, success } from '../../lib/haptics'
 import { ExamReviewSheet } from './ExamReviewSheet'
 import { ResultsScoreCard } from './ResultsScoreCard'
@@ -321,6 +321,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
     timingRef.current = stopTiming(timingRef.current, Date.now())
     setChecked(prev => new Set(prev).add(idx))
   }
+  const asYouGo = answersAsYouGo({ instant, revealed, selectedIndex: sel, correctIndex: q.answerIndex, why: q, onCheck: check })
   // Every answer is already known, so with nothing left out there is nothing to review.
   const finish = () => { if (instant && answeredIdxs.size === questions.length) void submit(); else setReviewOpen(true) }
 
@@ -355,22 +356,12 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
           options={q.options}
           selectedIndex={sel}
           disabled={submitting}
-          reveal={revealed ? { correctIndex: q.answerIndex } : undefined}
+          reveal={asYouGo.reveal}
           onSelect={oi => { if (!submitting) setAnswers(a => ({ ...a, [idx]: oi })) }}
         />
       }
-      feedback={instant ? (
-        <AnswerFeedback
-          checked={revealed}
-          correctIndex={q.answerIndex}
-          selectedIndex={sel}
-          explanation={q.explanation}
-          optionExplanations={q.optionExplanations}
-          strategyTip={q.strategyTip}
-          aiAssisted={q.aiAssisted}
-        />
-      ) : undefined}
-      moreLabel={revealed ? 'See why' : undefined}
+      feedback={asYouGo.feedback}
+      moreLabel={asYouGo.moreLabel}
       actions={
         // Fix 2: the last question never submits directly — it opens a review
         // sheet with an explicit, confirmed "Submit quiz".
@@ -384,8 +375,8 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
           onSkip={() => setIdx(i => Math.min(i + 1, questions.length - 1))}
           onNext={() => setIdx(i => Math.min(i + 1, questions.length - 1))}
           onReview={finish}
-          onCheck={instant && sel !== undefined && !revealed ? check : undefined}
-          lastLabel={instant ? 'Finish' : undefined}
+          onCheck={asYouGo.onCheck}
+          lastLabel={asYouGo.lastLabel}
           labels={{
             back: 'Previous question',
             skip: 'Skip this question',

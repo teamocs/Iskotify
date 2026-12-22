@@ -14,7 +14,7 @@ import { createTimingState, onIdxChange, finalizeTiming, skipTime, stopTiming, t
 import { buildAttemptRows } from '../../../utils/attemptRows'
 import { QuestionCard } from '../../../components/practice/QuestionCard'
 import { OptionList } from '../../../components/practice/OptionList'
-import { AnswerFeedback } from '../../../components/practice/AnswerFeedback'
+import { answersAsYouGo } from '../../../components/practice/runner/answersAsYouGo'
 import { loadAnswerStyle } from '../../../hooks/useAnswerStyle'
 import { selection, success } from '../../../lib/haptics'
 import { ReportQuestionModal } from '../../../components/practice/ReportQuestionModal'
@@ -766,6 +766,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     if (timingRef.current) timingRef.current = stopTiming(timingRef.current, Date.now())
     setChecked(prev => new Set(prev).add(idx))
   }
+  const asYouGo = answersAsYouGo({ instant, revealed, selectedIndex: sel, correctIndex: q.correctIndex, why: q, onCheck: check })
   // Every answer is already known, so with nothing left out there is nothing to review.
   const finish = () => { if (instant && answeredIdxs.size === questions.length) void submit(); else send('OPEN_REVIEW') }
 
@@ -804,21 +805,12 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           options={q.options}
           selectedIndex={sel}
           disabled={submitting}
-          reveal={revealed ? { correctIndex: q.correctIndex } : undefined}
+          reveal={asYouGo.reveal}
           onSelect={oi => { if (!submitting) setAnswers(a => ({ ...a, [idx]: oi })) }}
         />
       }
-      feedback={instant ? (
-        <AnswerFeedback
-          checked={revealed}
-          correctIndex={q.correctIndex}
-          selectedIndex={sel}
-          explanation={q.explanation}
-          optionExplanations={q.optionExplanations}
-          strategyTip={q.strategyTip}
-        />
-      ) : undefined}
-      moreLabel={revealed ? 'See why' : undefined}
+      feedback={asYouGo.feedback}
+      moreLabel={asYouGo.moreLabel}
       actions={
         // Fix 2: the last question never submits directly — it opens the review sheet.
         <RunnerActions
@@ -831,8 +823,8 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           onSkip={() => setIdx(i => Math.min(i + 1, questions.length - 1))}
           onNext={() => setIdx(i => Math.min(i + 1, questions.length - 1))}
           onReview={finish}
-          onCheck={instant && sel !== undefined && !revealed ? check : undefined}
-          lastLabel={instant ? 'Finish' : undefined}
+          onCheck={asYouGo.onCheck}
+          lastLabel={asYouGo.lastLabel}
         />
       }
       navPanel={
