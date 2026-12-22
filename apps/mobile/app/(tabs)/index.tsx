@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { View, RefreshControl, Platform } from 'react-native'
-// logo.svg has no viewBox attribute (2048×2048 canvas) — pass viewBox explicitly at the call site so it scales.
 import Logo from '../../assets/images/logo.svg'
 import { Screen } from '../../components/ui/Screen'
 import { TwoColumn } from '../../components/ui/TwoColumn'
@@ -254,7 +253,7 @@ export default function TodayScreen() {
       <View style={{ alignItems: 'center', gap: spacing.sm, paddingTop: spacing.xxxl, paddingBottom: spacing.lg }}>
         {isDesktopWeb ? null : (
           <View {...decorative} style={{ opacity: 0.9 }}>
-            <Logo width={28} height={28} viewBox="0 0 2048 2048" />
+            <Logo width={28} height={28} viewBox="0 0 512 512" />
           </View>
         )}
         <Text role="footnote" color={t.textSecondary} style={{ textAlign: 'center' }}>

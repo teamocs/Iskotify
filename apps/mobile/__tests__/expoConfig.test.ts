@@ -104,3 +104,17 @@ describe('Native build properties', () => {
     expect(props.ios.deploymentTarget).toBe('15.1')
   })
 })
+
+// Android paints every opaque pixel of a notification icon, so the full app
+// icon shows as a solid square in the status bar.
+describe('Android icons', () => {
+  const file = (rel: string) => fs.readFileSync(path.join(__dirname, '..', rel))
+  const alphaPng = (buf: Buffer) => buf[25] === 6 || buf[25] === 4 // PNG colour type with alpha
+
+  it('has a silhouette notification icon and a themed icon, both with transparency', () => {
+    const notifications = app.plugins.find((p: unknown) => Array.isArray(p) && p[0] === 'expo-notifications')[1]
+    expect(notifications.icon).not.toContain('/icon.png')
+    expect(alphaPng(file(notifications.icon))).toBe(true)
+    expect(alphaPng(file(app.android.adaptiveIcon.monochromeImage))).toBe(true)
+  })
+})

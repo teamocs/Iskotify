@@ -37,7 +37,7 @@ Never: scares her, says she's "behind", shows verdicts or fake percentiles, hype
 - Tone table by moment: see `modules/50_voice-tone.md`.
 
 ## 7. Identity
-- **Logo: the current app logo stays** (pixel-art carabao with graduation cap on #831626). A redraw was explored and rejected by the owner (2026-10-12) — do not propose a new mark unless asked.
+- **Logo: Sagisag**, Kuya Baw with a bell for a face, under a mortarboard (owner's choice, 2026-12-23; replaces the pixel carabao). Masters in `assets/brand/`, reasoning in `docs/brand/logo-explorations/sagisag/REPORT.md`; `node apps/mobile/scripts/generate-icons.js` redraws every app and site file. No trademark search has been done.
 - Palette: Refined Maroon tokens unchanged (DESIGN.md). Light-only.
 - Type: system font (SF Pro / Roboto) per the 2026-10 iOS-language redesign.
 - UI language: iOS-inspired (see design canvas https://claude.ai/artifact/KgbdzhzMm4fSchSeyUMB28 and `docs/design/ios-redesign-plan-2026-10.md`).
