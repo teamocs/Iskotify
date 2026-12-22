@@ -28,7 +28,8 @@
       "package": "app.iskotify.mobile",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#831626"
+        "monochromeImage": "./assets/images/monochrome-icon.png",
+        "backgroundColor": "#800000"
       },
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -45,7 +46,7 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./public/favicon.png"
     },
     "plugins": [
       "expo-router",
@@ -54,8 +55,8 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/icon.png",
-          "color": "#831626",
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#800000",
           "androidMode": "default",
           "androidCollapsedTitle": "Iskotify"
         }
