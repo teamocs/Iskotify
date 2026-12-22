@@ -152,9 +152,10 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   })
   useEffect(() => {
     if (runActive && timingRef.current === null) {
-      timingRef.current = createTimingState(idx, Date.now())
+      // A resumed run's checked questions are done: reading them again adds no answering time.
+      timingRef.current = { ...createTimingState(idx, Date.now()), stopped: [...(checked ?? [])] }
     }
-  }, [runActive, idx])
+  }, [runActive, idx, checked])
   useEffect(() => {
     if (timingRef.current) {
       timingRef.current = onIdxChange(timingRef.current, idx, Date.now())
@@ -346,10 +347,38 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     if (restoreRun()) setSubmitStale(true)
   }
 
-  function startOver() {
-    if (savedRunRef.current) void clearRun(savedRunRef.current.runKey)
-    savedRunRef.current = null
-    void buildFreshExam()
+  const startingOverRef = useRef(false)
+  async function startOver() {
+    if (startingOverRef.current) return
+    startingOverRef.current = true
+    try {
+      const saved = savedRunNow()
+      // Checked answers were already explained, so they count as practice done
+      // (and toward the free daily limit) even though the rest is thrown away.
+      if (saved?.checked?.length) {
+        const byId = new Map(parsedRef.current.map(q => [q.questionId, q]))
+        const done = saved.checked.flatMap(i => {
+          const q = byId.get(saved.questionIds[i] ?? '')
+          const pick = saved.answers[i]
+          return q && pick !== undefined ? [{ q: { ...q, passageText: null } as ExamQuestion, pick }] : []
+        })
+        await recordRun({
+          questions: done.map(d => d.q),
+          answers: Object.fromEntries(done.map((d, i) => [i, d.pick])),
+          reached: new Set(),
+          elapsedByIdx: {}, // not kept with a saved run; 0 means not measured
+          startedAt: saved.startedAt,
+          activeMs: clockUsedMs(NO_CLOCK_LIMIT_MS, saved.endTime, Date.now()),
+          result: scoreExam(done.map(d => ({ subtest: d.q.subtest, correct: d.pick === d.q.correctIndex }))),
+        })
+      } else if (saved) {
+        void clearRun(saved.runKey)
+      }
+      savedRunRef.current = null
+      await buildFreshExam()
+    } finally {
+      startingOverRef.current = false
+    }
   }
 
   // Fix 1: persist answers/position/timer on every change while in progress, and
@@ -421,37 +450,26 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
       ? [{ subtest: q.subtest, correct: answers[i] === q.correctIndex }] : []))
   }
 
-  async function submitRun() {
-    const result = scoreReached()
-    // A drill's study time is the time on its clock, not the hours it was left paused.
-    const activeMs = isMock ? undefined : clockUsedMs(instant ? NO_CLOCK_LIMIT_MS : questions.length * SECONDS_PER_QUESTION * 1000, endTime, Date.now())
-
-    // Post-session delta: snapshot the on-device estimate before this
-    // session's attempts are written. Best-effort — must never block
-    // reaching results, same convention as the telemetry insert below.
-    let beforeEstimate: AdmissionEstimateSnapshot | null = null
-    try {
-      beforeEstimate = await loadAdmissionEstimateSnapshot(db)
-    } catch (err) {
-      console.warn('[practice/upcat/[subtest]] pre-session estimate snapshot failed:', err)
-    }
-
+  /** Ends one run: forgets the saved copy, then writes its attempts and session rows. */
+  async function recordRun(r: {
+    questions: ExamQuestion[]; answers: Record<number, number>; reached: ReadonlySet<number>
+    elapsedByIdx: Record<number, number>; startedAt: number; activeMs?: number; result: ReturnType<typeof scoreExam>
+  }) {
     // Task D: per-question attempt rows, written before recordSession so
     // they're committed before recordSession's fire-and-forget backup push.
-    const elapsedByIdx = timingRef.current ? finalizeTiming(timingRef.current, Date.now()) : {}
     const rows = buildAttemptRows({
-      sessionKey: startedAt,
+      sessionKey: r.startedAt,
       sourceTable: 'upcat_questions',
       listingSlug: 'upcat',
-      questions: questions.map(q => ({
+      questions: r.questions.map(q => ({
         questionId: q.questionId,
         correctIndex: q.correctIndex,
         subtest: q.subtest,
         topic: q.topic ?? null,
       })),
-      answers,
-      elapsedByIdx,
-      reached: visitedRef.current,
+      answers: r.answers,
+      elapsedByIdx: r.elapsedByIdx,
+      reached: r.reached,
     })
 
     // Fix 1: run finished — stop offering "Resume" for a completed attempt. Only
@@ -474,8 +492,8 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     }
 
     await Promise.allSettled(
-      Object.keys(result.bySubtest).map(st => {
-        const b = result.bySubtest[st]!
+      Object.keys(r.result.bySubtest).map(st => {
+        const b = r.result.bySubtest[st]!
         return recordSession({
           listingSlug: 'upcat',
           // Mistakes mode is labelled by its topic; a subtest run has none.
@@ -483,14 +501,35 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           deckId: '',
           score: b.correct,
           total: b.total,
-          startTime: startedAt,
-          activeMs,
+          startTime: r.startedAt,
+          activeMs: r.activeMs,
           subtest: st,
           kind: upcatDrillKind(subtestParam, mode),
-          attemptKey: startedAt,
+          attemptKey: r.startedAt,
         }).catch(err => console.warn('[practice/upcat/[subtest]] recordSession failed:', err))
       }),
     )
+  }
+
+  async function submitRun() {
+    const result = scoreReached()
+    // A drill's study time is the time on its clock, not the hours it was left paused.
+    const activeMs = isMock ? undefined : clockUsedMs(instant ? NO_CLOCK_LIMIT_MS : questions.length * SECONDS_PER_QUESTION * 1000, endTime, Date.now())
+
+    // Post-session delta: snapshot the on-device estimate before this
+    // session's attempts are written. Best-effort — must never block
+    // reaching results, same convention as the telemetry insert below.
+    let beforeEstimate: AdmissionEstimateSnapshot | null = null
+    try {
+      beforeEstimate = await loadAdmissionEstimateSnapshot(db)
+    } catch (err) {
+      console.warn('[practice/upcat/[subtest]] pre-session estimate snapshot failed:', err)
+    }
+
+    await recordRun({
+      questions, answers, reached: visitedRef.current, startedAt, activeMs, result,
+      elapsedByIdx: timingRef.current ? finalizeTiming(timingRef.current, Date.now()) : {},
+    })
 
     // Post-session delta: snapshot again now that this session's attempts are
     // recorded, and show the change only if the student was already ready
@@ -588,12 +627,12 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           {resumeStale ? (
             <>
               <Button label="Submit what I answered" onPress={submitStaleRun} fullWidth size="lg" />
-              <Button label="Discard" variant="secondary" fullWidth onPress={startOver} />
+              <Button label="Discard" variant="secondary" fullWidth onPress={() => { void startOver() }} />
             </>
           ) : (
             <>
               <Button label="Resume where you left off" onPress={resumeExam} fullWidth size="lg" />
-              <Button label="Start over" variant="secondary" fullWidth onPress={startOver} />
+              <Button label="Start over" variant="secondary" fullWidth onPress={() => { void startOver() }} />
             </>
           )}
         </View>

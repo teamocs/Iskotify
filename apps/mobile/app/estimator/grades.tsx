@@ -316,6 +316,7 @@ export default function EstimatorGradesScreen() {
           accessibilityLabel="I am a member of an Indigenous People"
           trackColor={{ false: t.inputBorder, true: t.accent }}
           thumbColor={t.surfaceRaised}
+          {...({ activeThumbColor: t.surfaceRaised } as object)}
         />
       </Card>
       ) : null}

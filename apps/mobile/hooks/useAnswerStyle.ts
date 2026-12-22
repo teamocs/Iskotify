@@ -6,6 +6,9 @@ export type AnswerStyle = 'as-you-go' | 'at-end'
 
 const KEY = 'practice:answerStyle'
 
+/** Screens that show the choice: the Practice tab stays mounted while Settings changes it. */
+const listeners = new Set<(next: AnswerStyle) => void>()
+
 /** The student's choice on this device; as you go until they pick. Never throws. */
 export async function loadAnswerStyle(): Promise<AnswerStyle> {
   try {
@@ -21,10 +24,11 @@ export function useAnswerStyle(): [AnswerStyle, (next: AnswerStyle) => void] {
   useEffect(() => {
     let alive = true
     void loadAnswerStyle().then(s => { if (alive) setStyle(s) })
-    return () => { alive = false }
+    listeners.add(setStyle)
+    return () => { alive = false; listeners.delete(setStyle) }
   }, [])
   const choose = useCallback((next: AnswerStyle) => {
-    setStyle(next)
+    listeners.forEach(tell => tell(next))
     AsyncStorage.setItem(KEY, next).catch(e => console.warn('[answerStyle] save failed:', e))
   }, [])
   return [style, choose]

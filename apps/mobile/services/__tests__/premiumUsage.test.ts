@@ -156,6 +156,17 @@ describe('saved runs hold part of the free limits', () => {
     expect(await countPracticeHeld(db, '', NOW)).toBe(0)
   })
 
+  it('a drill showing answers as you go holds like an exam-style one: a minute a question, then its answers, never the next day', async () => {
+    const { db } = makeDb()
+    const noClock = { checked: [0], endTime: NOW + 86_000_000 }
+    await save(db, 'upcat:Math:quick', noClock) // left 1 minute ago, 4 questions
+    expect(await countPracticeHeld(db, '', NOW)).toBe(4)
+    await save(db, 'upcat:Math:quick', noClock, NOW - 5 * 60_000)
+    expect(await countPracticeHeld(db, '', NOW)).toBe(1)
+    await save(db, 'upcat:Math:quick', noClock, MANILA_MIDNIGHT - 3_600_000)
+    expect(await countPracticeHeld(db, '', NOW)).toBe(0)
+  })
+
   it('full mocks, exams and the diagnostic hold no practice questions', async () => {
     const { db } = makeDb()
     for (const k of ['upcat:all:full', 'exam:upcat', 'diagnostic:upcat']) await save(db, k)

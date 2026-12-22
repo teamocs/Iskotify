@@ -1011,6 +1011,39 @@ describe('UpcatExam', () => {
       expect(screen.queryByRole('timer')).toBeNull()
     })
 
+    it('Start over records the answers already checked, then deals a new drill', async () => {
+      const now = Date.now()
+      mockLoadRun.mockResolvedValue({
+        runKey: 'upcat:Mathematics:full', questionIds: ['Q1', 'Q2'], answers: { 0: 1, 1: 0 }, checked: [0], idx: 1,
+        endTime: now + 86_300_000, startedAt: 777, updatedAt: now,
+      })
+      render(<UpcatExam />)
+      const again = await screen.findByText('Start over')
+      await act(async () => { fireEvent.press(again) })
+      expect(await screen.findByText('Question 1?')).toBeTruthy()
+      const rows = mockRecordAttempts.mock.calls[0]![0] as any[]
+      expect(rows).toHaveLength(1) // the unchecked pick was never explained
+      expect(rows[0]).toMatchObject({ sessionKey: 777, questionId: 'Q1', selectedIndex: 1, correct: true, elapsedMs: 0 })
+      expect(mockRecordSession).toHaveBeenCalledWith(expect.objectContaining({ score: 1, total: 1, kind: 'drill', attemptKey: 777 }))
+      expect(mockClearRun).toHaveBeenCalledWith('upcat:Mathematics:full')
+      expect(screen.queryByText('Correct.')).toBeNull()
+    })
+
+    it('reading a checked question again after a resume is not answering time', async () => {
+      const now = Date.now()
+      mockLoadRun.mockResolvedValue({
+        runKey: 'upcat:Mathematics:full', questionIds: ['Q1', 'Q2'], answers: { 0: 1, 1: 2 }, checked: [0, 1], idx: 1,
+        endTime: now + 86_300_000, startedAt: 777, updatedAt: now,
+      })
+      render(<UpcatExam />)
+      fireEvent.press(await screen.findByText('Resume where you left off'))
+      await screen.findByText('Question 2?')
+      const later = jest.spyOn(Date, 'now').mockReturnValue(now + 120_000)
+      await act(async () => { fireEvent.press(screen.getByText('Finish')) })
+      later.mockRestore()
+      expect((mockRecordAttempts.mock.calls[0]![0] as any[]).map(r => r.elapsedMs)).toEqual([0, 0])
+    })
+
     it('a run saved in exam style resumes on its clock whatever the choice is now', async () => {
       const now = Date.now()
       mockLoadRun.mockResolvedValue({

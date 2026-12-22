@@ -15,6 +15,14 @@ describe('useAnswerStyle', () => {
     await waitFor(() => expect(later.result.current[0]).toBe('at-end'))
   })
 
+  it('a screen that is already open follows a change made on another', async () => {
+    const practiceTab = renderHook(() => useAnswerStyle())
+    const settings = renderHook(() => useAnswerStyle())
+    await act(async () => {})
+    act(() => settings.result.current[1]('at-end'))
+    expect(practiceTab.result.current[0]).toBe('at-end')
+  })
+
   it('falls back to as you go when storage cannot be read', async () => {
     ;(AsyncStorage.getItem as jest.Mock).mockRejectedValueOnce(new Error('blocked'))
     expect(await loadAnswerStyle()).toBe('as-you-go')

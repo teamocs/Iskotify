@@ -1,7 +1,7 @@
 import { and, count, countDistinct, eq, exists, gte, isNotNull, lt } from 'drizzle-orm'
 import type { DrizzleClient } from '../db/client'
 import { examRuns, practiceSessions, questionAttempts } from '../db/schema'
-import { isRunExpired, safeParseJson } from '../utils/examRunPersistence'
+import { safeParseJson } from '../utils/examRunPersistence'
 import { manilaDayBounds } from '../utils/premiumLimits'
 import { upcatDrillKind } from '../utils/sessionKind'
 
@@ -39,6 +39,16 @@ export async function countFullMocks(db: DrizzleClient, listingSlug: string): Pr
 }
 
 /**
+ * Has this run's time passed? A drill that shows answers as you go has no real
+ * clock (its end time is a day off), so it counts as over once it has been left
+ * for as long as the same drill lasts in exam style: a minute a question.
+ */
+function practiceRunOver(r: typeof examRuns.$inferSelect, now: number): boolean {
+  if (r.checked == null) return r.endTime == null || r.endTime <= now
+  return r.updatedAt + safeParseJson<string[]>(r.questionIds, []).length * 60_000 <= now
+}
+
+/**
  * Saved runs that can still turn into a sitting: time left, or last touched today
  * (Manila). An older abandoned run never eats a later day's allowance. `exceptKey`
  * is the run about to be replaced or resumed.
@@ -46,7 +56,7 @@ export async function countFullMocks(db: DrizzleClient, listingSlug: string): Pr
 async function openRuns(db: DrizzleClient, exceptKey: string, now: number) {
   const { start } = manilaDayBounds(now)
   const rows = await db.select().from(examRuns)
-  return rows.filter(r => r.runKey !== exceptKey && (r.updatedAt >= start || (r.endTime != null && r.endTime > now)))
+  return rows.filter(r => r.runKey !== exceptKey && (r.updatedAt >= start || !practiceRunOver(r, now)))
 }
 
 /**
@@ -58,7 +68,7 @@ export async function countPracticeHeld(db: DrizzleClient, exceptKey: string, no
   let held = 0
   for (const r of await openRuns(db, exceptKey, now)) {
     if (r.kind !== 'upcat' || upcatDrillKind(r.slug, r.mode) !== 'drill') continue
-    held += isRunExpired(r, now)
+    held += r.endTime != null && practiceRunOver(r, now)
       ? Object.keys(safeParseJson<Record<number, number>>(r.answers, {})).length
       : safeParseJson<string[]>(r.questionIds, []).length
   }
