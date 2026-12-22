@@ -36,7 +36,8 @@ describe('ResultsBreakdown ("By skill", iOS redesign P4)', () => {
 
   it('gives the weakest skill the calm hint "Focus here next", and only that one', () => {
     render(<ResultsBreakdown rows={rows} />)
-    expect(screen.getByText('0 of 2 correct · Focus here next')).toBeTruthy()
+    expect(screen.getByText('Focus here next')).toBeTruthy()
+    expect(screen.getByLabelText('Science, 0 of 2 correct, 0%, Focus here next')).toBeTruthy()
     expect(screen.getAllByText(/Focus here next/)).toHaveLength(1)
   })
 

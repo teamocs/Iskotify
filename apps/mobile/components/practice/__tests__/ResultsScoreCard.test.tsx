@@ -6,9 +6,9 @@ import { ResultsScoreCard } from '../ResultsScoreCard'
 // no verdict words, no band, no percentile, just the raw score in a neutral
 // ring, "N of M", an optional factual headline and the Correct/Wrong/Skipped strip.
 describe('ResultsScoreCard', () => {
-  it('shows the percent (tabular, largeTitle) and "N of M"', () => {
+  it('shows the percent (tabular, largeTitle) and "N of M"', async () => {
     render(<ResultsScoreCard pct={85} correct={17} total={20} />)
-    const pct = screen.getByText('85%')
+    const pct = await screen.findByText('85%')
     const flat = Object.assign({}, ...[pct.props.style].flat(Infinity).filter(Boolean))
     expect(flat.fontSize).toBe(34)
     expect(flat.fontVariant).toEqual(['tabular-nums'])
@@ -20,6 +20,28 @@ describe('ResultsScoreCard', () => {
     const ring = screen.getByLabelText('Score: 72%, 18 of 25 correct')
     expect(ring.props.accessibilityRole ?? ring.props.role).toMatch(/image|img/)
     expect(ring.props.role).toBe('img')
+  })
+
+  it('counts up once, with the real score spoken from the start', async () => {
+    const { rerender } = render(<ResultsScoreCard pct={72} correct={18} total={25} />)
+    expect(screen.getByText('0%')).toBeTruthy()
+    expect(screen.getByLabelText('Score: 72%, 18 of 25 correct')).toBeTruthy()
+    await screen.findByText('72%')
+    rerender(<ResultsScoreCard pct={72} correct={18} total={25} headline="Up 9 points since last week" />)
+    expect(screen.getByText('72%')).toBeTruthy()
+  })
+
+  it('shows the score at once under Reduce Motion', () => {
+    const caps = require('../../../hooks/usePlatformCapabilities')
+    const spy = jest.spyOn(caps, 'usePlatformCapabilities').mockReturnValue({ ...caps.usePlatformCapabilities(), reduceMotion: true })
+    try {
+      const { rerender } = render(<ResultsScoreCard pct={72} correct={18} total={25} />)
+      expect(screen.getByText('72%')).toBeTruthy()
+      // Turned off while the results are open: the score stays put.
+      spy.mockReturnValue({ ...caps.usePlatformCapabilities(), reduceMotion: false })
+      rerender(<ResultsScoreCard pct={72} correct={18} total={25} />)
+      expect(screen.getByText('72%')).toBeTruthy()
+    } finally { spy.mockRestore() }
   })
 
   it('shows no band or verdict line at all', () => {

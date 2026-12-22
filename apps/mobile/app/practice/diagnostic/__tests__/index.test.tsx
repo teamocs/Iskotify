@@ -487,6 +487,7 @@ describe('DiagnosticExam', () => {
     fireEvent.press(screen.getByText(pick))
     await reviewAndConfirmSubmit()
     await waitFor(() => expect(screen.getByText('Diagnostic results')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByText(pct)).toHaveLength(2)) // the score has counted up; the skill row shows it too
     const node = screen.getAllByText(pct)[0]! // the overall figure renders first
     const flat = Object.assign({}, ...[node.props.style].flat(Infinity).filter(Boolean))
     expect(flat.color).toBe(lightTheme.textPrimary) // neutral ink — never success/danger

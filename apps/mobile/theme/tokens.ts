@@ -199,6 +199,7 @@ export const motion = {
     bar:       260,  // the tab capsule's minimize / expand and search morph (ease-out)
     page:      200,  // a paged flow's crossfade (onboarding, tour)
   },
+  stagger: 60,       // between rows that fill one after another (results)
   pageTravel: 8,     // at most this far does a page slide as it fades in
   pressScale: 0.97,
   /**
