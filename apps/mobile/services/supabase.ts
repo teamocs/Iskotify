@@ -69,7 +69,10 @@ const nativeStorage = {
   },
 }
 
-const storage = Platform.OS === 'web' ? webStorage : nativeStorage
+export const authStorage = Platform.OS === 'web' ? webStorage : nativeStorage
+
+/** Where the session is kept: supabase-js's own default name, stated so services/deviceSession.ts can read it. */
+export const AUTH_STORAGE_KEY = `sb-${url.replace(/^https?:\/\//, '').split(/[.:/]/)[0]}-auth-token`
 
 export const supabase = createClient(url, anonKey, {
   auth: {
@@ -81,6 +84,7 @@ export const supabase = createClient(url, anonKey, {
     // query-param codes and hash-based flows (password reset).
     // Native keeps false — deep-link routing in _layout handles it instead.
     detectSessionInUrl: Platform.OS === 'web',
-    storage,
+    storage: authStorage,
+    storageKey: AUTH_STORAGE_KEY,
   },
 })

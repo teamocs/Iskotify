@@ -25,6 +25,7 @@ import { userSettings } from '../db/schema'
 import { scheduleWebPersist } from '../db/webPersist'
 import { resetAnalytics } from '../lib/analytics'
 import { isDeviceHeldByAccount } from '../utils/guestPreview'
+import { isOffline } from '../utils/isOffline'
 import { hasFreshGuestPreviewMarker, markGuestPreview } from './guestPreviewMarker'
 import { resetStudyData } from './resetStudyData'
 import { syncOnLaunch } from './sync'
@@ -34,7 +35,7 @@ export type GuestDeviceState = 'guest' | 'held'
 
 export interface GuestPreviewStart {
   state: GuestDeviceState
-  /** Settles (never rejects) once the exams are on the device, or the sync has failed. */
+  /** Settles (never rejects) once the exams are on the device, the sync has failed, or there is no connection. */
   catalog: Promise<void>
 }
 
@@ -63,6 +64,8 @@ async function start(db: DrizzleClient): Promise<GuestPreviewStart> {
   // The exams are all a guest can open; careers and schools keep loading behind
   // them, so a new account's first sync only has to pull what changed.
   const catalog = new Promise<void>(resolve => {
+    // Nothing to wait for: the sync would only retry for several seconds. What is on the device is used.
+    if (isOffline()) resolve()
     void syncOnLaunch(db, { guest: true, onExamsReady: resolve })
       .catch(e => console.warn('[guestPreview] catalog sync failed (non-fatal):', e))
       .finally(resolve)

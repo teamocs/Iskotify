@@ -64,6 +64,7 @@ import { WebRefreshButton } from '../../components/ui/WebRefreshButton'
 import { decorative, focusRing, heading } from '../../components/ui/a11y'
 import { layout, motion, radius, spacing } from '../../theme/tokens'
 import { useSyncStatus } from '../../hooks/useSyncStatus'
+import { signOutDevice } from '../../services/deviceSession'
 import { syncOnLaunch, pushBeforeSignOut, clearLocalAccountData } from '../../services/sync'
 import { usePremium } from '../../hooks/usePremium'
 import { formatAccessDate } from '../../utils/premiumLimits'
@@ -396,39 +397,49 @@ export default function ProfileScreen() {
   // Sign-IN entry (for users who skipped auth at startup) reuses the existing auth flow.
   const signInRoute = postSignOutRoute
 
+  async function signOutNow() {
+    // Forget the account id and stop analytics until the next person's own consent applies.
+    resetAnalytics()
+    // RevenueCat forgets the account and this device starts free (never throws).
+    await signOutPremium(db)
+    // The next person on this device never sees what was searched.
+    await clearRecentSearches()
+    if (Platform.OS === 'web') {
+      try {
+        await clearWebData()
+      } catch (err) {
+        console.warn('[profile] web sign-out wipe failed:', err)
+      }
+      return
+    }
+    try {
+      await clearLocalAccountData(db)
+    } catch (err) {
+      console.warn('[profile] local sign-out wipe failed:', err)
+    }
+    try {
+      await signOutDevice()
+    } catch (err) {
+      console.warn('[profile] signOut failed:', err)
+    }
+    leaveSignedOut(postSignOutRoute)
+  }
+
   function handleSignOut() {
     confirmAction(
       'Sign Out?',
       'Your cloud backup is safe. Signing out clears your personal data from this device so the next person on it can’t see it.',
       'Sign Out',
       async () => {
-        // Unsynced edits can't be pushed once signed out; try now (best effort).
-        try { await pushBeforeSignOut(db) } catch (err) { console.warn('[profile] push before sign-out failed:', err) }
-        // Forget the account id and stop analytics until the next person's own consent applies.
-        resetAnalytics()
-        // RevenueCat forgets the account and this device starts free (never throws).
-        await signOutPremium(db)
-        // The next person on this device never sees what was searched.
-        await clearRecentSearches()
-        if (Platform.OS === 'web') {
-          try {
-            await clearWebData()
-          } catch (err) {
-            console.warn('[profile] web sign-out wipe failed:', err)
-          }
-          return
-        }
-        try {
-          await clearLocalAccountData(db)
-        } catch (err) {
-          console.warn('[profile] local sign-out wipe failed:', err)
-        }
-        try {
-          await supabase.auth.signOut()
-        } catch (err) {
-          console.warn('[profile] signOut failed:', err)
-        }
-        leaveSignedOut(postSignOutRoute)
+        // Unsynced edits can't be pushed once signed out; try now.
+        if (await pushBeforeSignOut(db)) return signOutNow()
+        confirmAction(
+          'Some work isn’t backed up yet',
+          'Your latest changes are only on this device, and signing out removes them. Connect to the internet and try again to keep them.',
+          'Sign Out Anyway',
+          () => void signOutNow(),
+          { destructive: true, cancelLabel: 'Stay Signed In' },
+        )
       },
       { destructive: true },
     )
@@ -463,7 +474,7 @@ export default function ProfileScreen() {
         }
         try {
           await resetStudyData(db)
-          await supabase.auth.signOut()
+          await signOutDevice()
         } catch (err) {
           console.warn('[profile] reset failed:', err)
         }

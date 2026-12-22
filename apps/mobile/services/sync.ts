@@ -6,9 +6,10 @@ import { markSyncStart, markSyncDone, markSyncError, clearSyncError, BACKUP_FAIL
 import { forgetPremiumState } from './premiumState'
 export { BACKUP_FAILED_MESSAGE } from './syncStatus'
 import { isSchoolFocusSlug } from '../utils/focusSlug'
+import { isOffline } from '../utils/isOffline'
 import {
   registerPusher, schedulePushUserData, flushPendingPush, cancelPendingPush,
-  PUSH_DEBOUNCE_MS, _resetPushSchedulerForTests,
+  PUSH_DEBOUNCE_MS, localEditCount, holdPushes, _resetPushSchedulerForTests,
 } from './pushScheduler'
 import { pruneOldAttempts } from './pruneAttempts'
 import { STUDY_TABLES } from './resetStudyData'
@@ -243,6 +244,10 @@ export async function pushUserData(db: DrizzleClient): Promise<boolean> {
       markSyncError(BACKUP_FAILED_MESSAGE)
       return false
     }
+    // Signed out while that was on its way: this device now belongs to nobody, or to
+    // the next person, and nothing of this account may be written to it any more.
+    const now = await db.select({ owner: userSettings.ownerUserId }).from(userSettings).where(eq(userSettings.id, 1)).limit(1)
+    if ((now[0]?.owner ?? '') !== user.id) return false
     if (remote) {
       const consent = resolveConsent(settingsRow, remote, (settingsRow.lastPullOkAt ?? 0) === 0)
       const before: Record<string, unknown> = settingsRow
@@ -304,15 +309,30 @@ export async function pushUserData(db: DrizzleClient): Promise<boolean> {
 /**
  * Best-effort backup of unsynced edits right before the session is dropped
  * (sign out): after it the device cannot push, and the next sign-in may pull.
- * Never throws and never blocks sign-out for long.
+ * Never throws and never blocks sign-out for long. False when some edits are
+ * still only on this device.
  */
-export async function pushBeforeSignOut(db: DrizzleClient): Promise<void> {
-  try {
-    await flushPendingPush()
+export async function pushBeforeSignOut(db: DrizzleClient, waitMs = 10_000): Promise<boolean> {
+  const unsaved = async () => {
     const rows = await db.select({ d: userSettings.pushDirtyAt }).from(userSettings).where(eq(userSettings.id, 1)).limit(1)
-    if ((rows[0]?.d ?? 0) > 0) await pushUserData(db)
+    return (rows[0]?.d ?? 0) > 0
+  }
+  const push = async () => {
+    await flushPendingPush()
+    if (await unsaved()) await pushUserData(db)
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    if (!isOffline()) {
+      const late = new Promise<void>(resolve => { timer = setTimeout(resolve, waitMs) })
+      await Promise.race([push(), late])
+    }
+    return !(await unsaved())
   } catch (e) {
     console.warn('[sync] push before sign-out failed (non-fatal):', e)
+    return false
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -610,6 +630,15 @@ export function pullUserData(db: DrizzleClient): Promise<void> {
 }
 
 async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
+  let release = () => {}
+  try {
+    await pullAndApply(db, () => { release = holdPushes() })
+  } finally {
+    release()
+  }
+}
+
+async function pullAndApply(db: DrizzleClient, startHold: () => void): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return
 
@@ -627,6 +656,7 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
 
   // Protect unsynced local edits (this process' queue AND the durable marker).
   let curatedSafe = true
+  const editsBefore = localEditCount()
   if (merging) {
     cancelPendingPush()
   } else {
@@ -638,6 +668,7 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
     }
   }
 
+  startHold()
   const { data, error } = await supabase
     .from('user_app_data')
     .select('*')
@@ -651,6 +682,11 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
     await markPullOk(db)
     return
   }
+  // An edit made while the backup was on its way (a pull after reconnecting runs under
+  // an open screen) is newer than that backup, and the backup may hold another device's
+  // changes: keep both, as on a first sign-in. Settings are one row: this device's stay.
+  const editedMeanwhile = !merging && localEditCount() !== editsBefore
+  const union = merging || (editedMeanwhile && curatedSafe)
 
   // 1) CRITICAL — restore settings + focus listings independently and resiliently.
   //    These two gate returning-user detection (skip onboarding), so a bad row in
@@ -660,7 +696,7 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
   //    column" failure. Remote replaces local, but an empty remote value never
   //    blanks a value the user already has on this device.
   const remoteSettings = data.settings as Partial<typeof userSettings.$inferInsert> | null
-  if (remoteSettings && curatedSafe) {
+  if (remoteSettings && curatedSafe && !editedMeanwhile) {
     try {
       const localRows = await db.select().from(userSettings).where(eq(userSettings.id, 1)).limit(1)
       const local = localRows[0]
@@ -744,7 +780,7 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
         if (!remoteBySlug.has(slug)) remoteBySlug.set(slug, { listingSlug: slug, priority: Number(r.priority) || 0, addedAt: Number(r.addedAt) || 0 })
       }
       let ordered = orderFocus([...remoteBySlug.values()])
-      if (merging) {
+      if (union) {
         const localOnly = orderFocus(tx.select().from(focusListings).all().filter(l => !remoteBySlug.has(l.listingSlug)))
         ordered = [...ordered, ...localOnly]
       }
@@ -833,13 +869,13 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
   if (curatedSafe) {
     const remoteDecks = asRows<typeof savedDecks.$inferInsert>(data.saved_decks)
     await applyCurated(db, 'saved_decks', remoteDecks, (tx) => {
-      if (!merging) tx.delete(savedDecks).run()
+      if (!union) tx.delete(savedDecks).run()
       for (const row of remoteDecks) tx.insert(savedDecks).values(row).onConflictDoNothing().run()
     })
 
     const remoteReqs = asRows<typeof userRequirements.$inferInsert>(data.user_requirements)
     await applyCurated(db, 'user_requirements', remoteReqs, (tx) => {
-      if (!merging) tx.delete(userRequirements).run()
+      if (!union) tx.delete(userRequirements).run()
       for (const row of remoteReqs) {
         tx.insert(userRequirements)
           .values({ listingSlug: row.listingSlug, requirementIndex: row.requirementIndex, acquiredAt: row.acquiredAt })
@@ -851,7 +887,7 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
     const planKey = (r: { planDate: string; kind: string; refId?: string | null }) => naturalKey(r.planDate, r.kind, r.refId ?? '')
     const remotePlan = asRows<typeof studyPlanItems.$inferInsert>(data.study_plan_items)
     await applyCurated(db, 'study_plan_items', remotePlan, (tx) => {
-      if (!merging) {
+      if (!union) {
         tx.delete(studyPlanItems).run()
         for (const row of remotePlan) tx.insert(studyPlanItems).values(withoutId(row)).run()
         return
@@ -870,7 +906,7 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
     const remoteLabels = asRows<typeof noteLabels.$inferInsert>(data.note_labels)
     const remoteAssigns = asRows<typeof noteLabelAssignments.$inferInsert>(data.note_label_assignments)
     let touched = false
-    if (!merging) {
+    if (!union) {
       const notesReplaced = await applyCurated(db, 'notes', remoteNotes, (tx) => {
         tx.delete(notesTable).run()
         for (const row of remoteNotes) tx.insert(notesTable).values(row).run()
@@ -928,9 +964,9 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
   invalidate('')
   scheduleWebPersist()
 
-  // First sign-in with an existing backup: the merged union is the new truth, so
+  // First sign-in with an existing backup, or an edit during the pull: the merged union is the new truth, so
   // back it up now (the backup row still holds only the pre-merge copy).
-  if (merging) {
+  if (union) {
     try { await pushUserData(db) } catch (e) { console.warn('[sync] post-merge push failed (non-fatal):', e) }
   }
 }

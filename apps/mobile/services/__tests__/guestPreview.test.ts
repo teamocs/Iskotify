@@ -112,6 +112,20 @@ describe('startGuestPreview', () => {
     finish()
   })
 
+  it('no connection: the page does not wait for the sync, which still tries', async () => {
+    const real = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: false } })
+    try {
+      const { db } = makeDb(undefined)
+      mockSyncOnLaunch.mockImplementationOnce(() => new Promise(() => undefined))
+      await expect((await startGuestPreview(db)).catalog).resolves.toBeUndefined()
+      expect(mockSyncOnLaunch).toHaveBeenCalledTimes(1)
+    } finally {
+      if (real) Object.defineProperty(globalThis, 'navigator', real)
+      else delete (globalThis as { navigator?: unknown }).navigator
+    }
+  })
+
   it('a failed catalog sync still settles (the page falls back to what is local)', async () => {
     mockSyncOnLaunch.mockRejectedValueOnce(new Error('offline'))
     jest.spyOn(console, 'warn').mockImplementation(() => {})

@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npx expo export -p web && cp dist/+not-found.html dist/404.html",
+  "buildCommand": "npx expo export -p web && node scripts/finish-web-export.js && cp dist/+not-found.html dist/404.html",
   "outputDirectory": "dist",
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile --filter @iskotify/mobile...",
   "framework": null,

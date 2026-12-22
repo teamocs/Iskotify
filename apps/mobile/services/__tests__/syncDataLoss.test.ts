@@ -13,7 +13,7 @@ import * as schema from '../../db/schema'
 import { CREATE_SQL, MIGRATIONS } from '../../db/client'
 import type { DrizzleClient } from '../../db/client'
 import {
-  pullUserData, pushUserData, schedulePushUserData, reconcileAccountOwner, PUSH_DEBOUNCE_MS, _resetPushSchedulerForTests,
+  clearLocalAccountData, pullUserData, pushBeforeSignOut, pushUserData, schedulePushUserData, reconcileAccountOwner, PUSH_DEBOUNCE_MS, _resetPushSchedulerForTests,
 } from '../sync'
 import { _clearForTests } from '../queryCache'
 import { getSyncStatus, resetSyncStatus } from '../syncStatus'
@@ -167,6 +167,75 @@ describe('1. durable unsynced marker', () => {
     expect(raw.prepare(`SELECT completed_at AS c FROM practice_sessions`).all()).toEqual([{ c: 4242 }])
     expect(Number(setting(raw, 'push_dirty_at'))).toBeGreaterThan(0)
     warn.mockRestore()
+  })
+
+  it.each([['is still waiting to be pushed', false], ['has already been pushed', true]])(
+    'an edit made while the backup is being fetched is kept, when it %s', async (_name, pushed) => {
+      const { raw, db } = makeDb()
+      // Another device has added a note since this one last pulled.
+      mockState.remote = { settings: {}, notes: [note('n1', 'old'), note('phone', 'from the phone')] }
+      raw.exec("INSERT INTO user_settings (id, owner_user_id, last_pull_ok_at) VALUES (1, 'u1', 5)")
+      const insert = raw.prepare("INSERT INTO notes (id, title, content, type, created_at, updated_at) VALUES ('n1', ?, 'y', 'text', 1, 1)")
+      insert.run('old')
+      mockState.selectDelayMs = 40
+      const pull = pullUserData(db)
+      await new Promise(r => setTimeout(r, 15))
+      raw.exec("UPDATE notes SET title = 'edited', updated_at = 2 WHERE id = 'n1'")
+      schedulePushUserData(db)
+      // The copy on its way was read before this push landed.
+      await new Promise(r => setTimeout(r, 0))
+      if (pushed) raw.exec('UPDATE user_settings SET push_dirty_at = 0')
+      await pull
+      mockState.selectDelayMs = 0
+      const both = [{ id: 'n1', title: 'edited' }, { id: 'phone', title: 'from the phone' }]
+      expect(raw.prepare('SELECT id, title FROM notes ORDER BY id').all()).toEqual(both)
+      expect(mockState.remote.notes).toEqual(both.map(n => expect.objectContaining(n)))
+    })
+
+  it('a push that comes due during a pull waits for it, so it cannot erase another device from the backup', async () => {
+    jest.useFakeTimers()
+    try {
+      const { raw, db } = makeDb()
+      own(raw)
+      mockState.remote = { settings: {}, notes: [note('phone', 'from the phone')] }
+      mockState.selectDelayMs = PUSH_DEBOUNCE_MS * 3
+      const pull = pullUserData(db)
+      await jest.advanceTimersByTimeAsync(10)
+      raw.exec("INSERT INTO notes (id, title, content, created_at, updated_at) VALUES ('web', 'typed here', 'x', 1, 2)")
+      schedulePushUserData(db)
+      await jest.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS * 2)
+      expect(mockState.log).not.toContain('upsert')
+      mockState.selectDelayMs = 0
+      await jest.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS * 4)
+      await pull
+      expect((mockState.remote.notes as { id: string }[]).map(n => n.id).sort()).toEqual(['phone', 'web'])
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('a push still running when the device is wiped at sign-out writes nothing to it', async () => {
+    const { raw, db } = makeDb()
+    own(raw)
+    mockState.remote = { settings: { consentVersion: 'v1', consentedAt: 9, analyticsOptIn: true, analyticsChoiceAt: 9 } }
+    mockState.selectDelayMs = 30
+    const push = pushUserData(db)
+    await new Promise(r => setTimeout(r, 10))
+    await clearLocalAccountData(db)
+    expect(await push).toBe(false)
+    expect(setting(raw, 'consented_at')).toBe(0)
+    expect(setting(raw, 'push_dirty_at')).toBe(0)
+    expect(mockState.log).not.toContain('upsert')
+  })
+
+  it('sign-out is told whether everything reached the backup', async () => {
+    const { raw, db } = makeDb()
+    raw.exec("INSERT INTO user_settings (id, owner_user_id, last_pull_ok_at, push_dirty_at) VALUES (1, 'u1', 5, 9)")
+    mockState.upsertError = { message: 'offline' }
+    expect(await pushBeforeSignOut(db)).toBe(false)
+    mockState.upsertError = null
+    expect(await pushBeforeSignOut(db)).toBe(true)
+    expect(setting(raw, 'push_dirty_at')).toBe(0)
   })
 
   it('a failed scheduled push stays dirty and the next schedule retries it', async () => {
