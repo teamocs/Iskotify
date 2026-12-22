@@ -18,7 +18,7 @@ const section = (title: string) => JSON.stringify(PRIVACY_SECTIONS.find(s => s.t
 
 describe('privacy policy content (shared by the app and the website)', () => {
   it('carries the current "last updated" date and the contact address', () => {
-    expect(PRIVACY_LAST_UPDATED).toBe('October 27, 2026')
+    expect(PRIVACY_LAST_UPDATED).toBe('December 23, 2026')
     expect(PRIVACY_CONTACT_EMAIL).toBe('teamocsph@gmail.com')
     expect(text).toContain('teamocsph@gmail.com')
   })
@@ -184,6 +184,7 @@ describe('P1d: lawful basis, processors, retention, DPO, rights, breaches', () =
 
   it('collects purchases and says why, without claiming nothing is kept after deletion', () => {
     expect(section('What we collect')).toMatch(/Purchases\./)
+    expect(section('What we collect')).toMatch(/when it ends, and a record of each purchase \(the plan,/)
     expect(section('Our legal basis')).toMatch(/Purchases[^"]*:","text":"[^"]*Section 12\(c\)/)
     expect(text).not.toMatch(/today, nothing/)
   })
