@@ -39,22 +39,22 @@ function attempts(db: DrizzleClient, sessionKey: number, answeredAt: number, pic
 describe('premium cache (user_settings.premium_cached / premium_checked_at)', () => {
   it('reads false before anything was stored', async () => {
     const { db } = makeDb()
-    expect(await readPremiumCache(db)).toEqual({ premium: false, checkedAt: 0, userId: '' })
+    expect(await readPremiumCache(db)).toEqual({ premium: false, expiresAt: null, checkedAt: 0, userId: '' })
   })
 
   it('stores and reads back the last known state', async () => {
     const { db, raw } = makeDb()
-    await writePremiumCache(db, true, 'u1', 1234)
-    expect(await readPremiumCache(db)).toEqual({ premium: true, checkedAt: 1234, userId: 'u1' })
-    const r = raw.prepare('SELECT premium_cached, premium_checked_at, premium_user_id FROM user_settings WHERE id = 1').get()
-    expect(r).toEqual({ premium_cached: 1, premium_checked_at: 1234, premium_user_id: 'u1' })
+    await writePremiumCache(db, true, 'u1', 1234, 5678)
+    expect(await readPremiumCache(db)).toEqual({ premium: true, expiresAt: 5678, checkedAt: 1234, userId: 'u1' })
+    const r = raw.prepare('SELECT premium_cached, premium_checked_at, premium_user_id, premium_expires_at FROM user_settings WHERE id = 1').get()
+    expect(r).toEqual({ premium_cached: 1, premium_checked_at: 1234, premium_user_id: 'u1', premium_expires_at: 5678 })
   })
 
   it('clears to free on sign-out', async () => {
     const { db } = makeDb()
-    await writePremiumCache(db, true, 'u1', 1234)
+    await writePremiumCache(db, true, 'u1', 1234, 5678)
     await clearPremiumCache(db)
-    expect(await readPremiumCache(db)).toEqual({ premium: false, checkedAt: 0, userId: '' })
+    expect(await readPremiumCache(db)).toEqual({ premium: false, expiresAt: null, checkedAt: 0, userId: '' })
   })
 
   it('never touches the rest of the settings row', async () => {

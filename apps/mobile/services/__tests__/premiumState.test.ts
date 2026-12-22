@@ -33,7 +33,7 @@ const mockStore = {
   storeLogIn: jest.fn(async (_id: string) => true),
   storeLogOut: jest.fn(async () => undefined),
   storeHasPremium: jest.fn(async (): Promise<boolean | null> => null),
-  purchaseFullAccess: jest.fn(async (_id: string) => ({ status: 'success' })),
+  purchaseFullAccess: jest.fn(async (_id: string, _plan: string) => ({ status: 'success' })),
   restoreFullAccess: jest.fn(async (_id: string) => ({ status: 'success' })),
 }
 jest.mock('../premium', () => ({
@@ -41,12 +41,20 @@ jest.mock('../premium', () => ({
   storeLogIn: (id: string) => mockStore.storeLogIn(id),
   storeLogOut: () => mockStore.storeLogOut(),
   storeHasPremium: () => mockStore.storeHasPremium(),
-  purchaseFullAccess: (id: string) => mockStore.purchaseFullAccess(id),
+  purchaseFullAccess: (id: string, plan: string) => mockStore.purchaseFullAccess(id, plan),
   restoreFullAccess: (id: string) => mockStore.restoreFullAccess(id),
 }))
 
-const mockRow = jest.fn(async (_id: string): Promise<boolean | null> => null)
-jest.mock('../entitlements', () => ({ fetchEntitlementPremium: (id: string) => mockRow(id) }))
+// What the server says: true / false = access with no end date / none, null = could not be read,
+// or a row with its end date and the server's time.
+type Row = { premium: boolean; expiresAt: number | null; now: number }
+const mockRow = jest.fn(async (_id: string): Promise<boolean | Row | null> => null)
+jest.mock('../entitlements', () => ({
+  fetchEntitlement: async (id: string) => {
+    const r = await mockRow(id)
+    return typeof r === 'boolean' ? { premium: r, expiresAt: null, now: Date.now() } : r
+  },
+}))
 
 jest.mock('react-native', () => ({
   Platform: { OS: 'android' },
@@ -76,7 +84,7 @@ it('with the flag off, reports unlimited access and never touches the store', as
   _resetPremiumForTests()
   const db = makeDb()
   await initPremium(db)
-  expect(getPremiumSnapshot()).toEqual({ enabled: false, isPremium: false, unlimited: true, loading: false })
+  expect(getPremiumSnapshot()).toEqual({ enabled: false, isPremium: false, unlimited: true, loading: false, expiresAt: null })
   expect(mockStore.configureStore).not.toHaveBeenCalled()
   expect(mockRow).not.toHaveBeenCalled()
 })
@@ -220,15 +228,15 @@ it('refreshPremium before init is a harmless no-op', async () => {
 describe('buy / restore', () => {
   it('buys and restores as the signed-in Supabase user only', async () => {
     mockAuth.userId = 'supabase-uid-9'
-    expect(await buyFullAccess()).toEqual({ status: 'success' })
-    expect(mockStore.purchaseFullAccess).toHaveBeenCalledWith('supabase-uid-9')
+    expect(await buyFullAccess('4m')).toEqual({ status: 'success' })
+    expect(mockStore.purchaseFullAccess).toHaveBeenCalledWith('supabase-uid-9', '4m')
     expect(await restoreFullAccessForUser()).toEqual({ status: 'success' })
     expect(mockStore.restoreFullAccess).toHaveBeenCalledWith('supabase-uid-9')
   })
 
   it('asks for sign-in first', async () => {
     mockAuth.userId = null
-    expect(await buyFullAccess()).toEqual({ status: 'signed_out' })
+    expect(await buyFullAccess('4m')).toEqual({ status: 'signed_out' })
     expect(await restoreFullAccessForUser()).toEqual({ status: 'signed_out' })
     expect(mockStore.purchaseFullAccess).not.toHaveBeenCalled()
   })
@@ -311,7 +319,7 @@ describe('account switch (the cache belongs to one account)', () => {
   it("drops a refresh still in flight for the previous account (its answer never lands)", async () => {
     const db = makeDb()
     await initPremium(db)
-    let resolveOld!: (v: boolean | null) => void
+    let resolveOld!: (v: boolean | Row | null) => void
     mockRow.mockImplementationOnce(() => new Promise(r => { resolveOld = r }))
     const old = refreshPremium()
     await new Promise(r => setTimeout(r, 0))
@@ -330,7 +338,7 @@ describe('account switch (the cache belongs to one account)', () => {
   it('after sign-out, a refresh still in flight cannot bring access back', async () => {
     const db = makeDb()
     await initPremium(db)
-    let resolveOld!: (v: boolean | null) => void
+    let resolveOld!: (v: boolean | Row | null) => void
     mockRow.mockImplementationOnce(() => new Promise(r => { resolveOld = r }))
     const old = refreshPremium()
     await new Promise(r => setTimeout(r, 0))
@@ -362,5 +370,115 @@ describe('whenPremiumReady', () => {
     expect(getPremiumSnapshot().loading).toBe(true)
     await whenPremiumReady(10)
     expect(getPremiumSnapshot().loading).toBe(true)
+  })
+})
+
+describe('access with an end date', () => {
+  const DAY = 86_400_000
+  const T0 = Date.parse('2027-01-10T04:00:00Z')
+  const until = (expiresAt: number, now = Date.now()): Row => ({ premium: expiresAt > now, expiresAt, now })
+  const at = (ms: number) => jest.setSystemTime(ms)
+
+  beforeEach(() => { jest.useFakeTimers({ now: T0 }) })
+  afterEach(() => { _resetPremiumForTests(); jest.useRealTimers() })
+
+  it('shows the end date and remembers it on this device', async () => {
+    const db = makeDb()
+    mockRow.mockResolvedValue(until(T0 + DAY))
+    await initPremium(db)
+    expect(getPremiumSnapshot()).toMatchObject({ isPremium: true, unlimited: true, expiresAt: T0 + DAY })
+    expect(await readPremiumCache(db)).toEqual({ premium: true, userId: 'u1', expiresAt: T0 + DAY, checkedAt: T0 })
+  })
+
+  it('offline: keeps access until the end date, then stops', async () => {
+    const db = makeDb()
+    await writePremiumCache(db, true, 'u1', T0 - DAY, T0 + DAY)
+    await initPremium(db)
+    expect(getPremiumSnapshot()).toMatchObject({ isPremium: true, expiresAt: T0 + DAY })
+    at(T0 + DAY)
+    await refreshPremium()
+    expect(getPremiumSnapshot()).toMatchObject({ isPremium: false, unlimited: false, expiresAt: T0 + DAY })
+  })
+
+  it('offline: a first launch after the end date never shows access', async () => {
+    const db = makeDb()
+    await writePremiumCache(db, true, 'u1', T0 - 2 * DAY, T0 - DAY)
+    const seen: boolean[] = []
+    const unsub = subscribePremium(() => seen.push(getPremiumSnapshot().isPremium))
+    await initPremium(db)
+    unsub()
+    expect(seen).not.toContain(true)
+    expect(getPremiumSnapshot()).toMatchObject({ isPremium: false, loading: false, expiresAt: T0 - DAY })
+  })
+
+  it('offline: setting the clock back after the end date does not bring access back', async () => {
+    const db = makeDb()
+    await writePremiumCache(db, true, 'u1', T0, T0 + DAY)
+    at(T0 + 2 * DAY)
+    await initPremium(db)
+    expect(getPremiumSnapshot().isPremium).toBe(false)
+    at(T0)
+    await refreshPremium()
+    expect(getPremiumSnapshot().isPremium).toBe(false)
+  })
+
+  it('offline: a clock set to before the last server answer counts as that moment', async () => {
+    const db = makeDb()
+    await writePremiumCache(db, true, 'u1', T0 + DAY, T0 + DAY) // checked at the very end, by the server's clock
+    await initPremium(db)
+    expect(getPremiumSnapshot().isPremium).toBe(false)
+  })
+
+  it('back online, the server answer replaces a wrong device clock', async () => {
+    const db = makeDb()
+    await writePremiumCache(db, true, 'u1', T0, T0 + DAY)
+    at(T0 + 400 * DAY) // the device clock jumped ahead while offline
+    await initPremium(db)
+    expect(getPremiumSnapshot().isPremium).toBe(false)
+    mockRow.mockResolvedValue(until(T0 + DAY, T0))
+    await refreshPremium()
+    expect(getPremiumSnapshot().isPremium).toBe(true)
+    expect((await readPremiumCache(db)).checkedAt).toBe(T0)
+  })
+
+  it('stops at the end date while the app stays open', async () => {
+    const db = makeDb()
+    mockRow.mockResolvedValueOnce(until(T0 + 40 * DAY)) // longer than one timer can hold
+    await initPremium(db)
+    await jest.advanceTimersByTimeAsync(39 * DAY)
+    expect(getPremiumSnapshot().isPremium).toBe(true)
+    await jest.advanceTimersByTimeAsync(DAY + 2_000)
+    expect(getPremiumSnapshot().isPremium).toBe(false)
+  })
+
+  it('stops at the end date even when the session cannot be read', async () => {
+    const db = makeDb()
+    mockRow.mockResolvedValueOnce(until(T0 + DAY))
+    await initPremium(db)
+    at(T0 + DAY)
+    ;(supabase.auth.getSession as jest.Mock).mockRejectedValueOnce(new Error('storage unavailable'))
+    await refreshPremium()
+    expect(getPremiumSnapshot().isPremium).toBe(false)
+  })
+
+  it('adding time: waits for a later end date, not just for access', async () => {
+    const db = makeDb()
+    mockRow.mockResolvedValue(until(T0 + DAY))
+    await initPremium(db)
+    expect(await pollPremium({ attempts: 2, intervalMs: 0, beyond: T0 + DAY })).toBe(false)
+    mockRow.mockResolvedValueOnce(until(T0 + DAY)).mockResolvedValue(until(T0 + 120 * DAY))
+    expect(await confirmPurchase({ attempts: 3, intervalMs: 0, beyond: T0 + DAY })).toBe('confirmed')
+    expect(getPremiumSnapshot().expiresAt).toBe(T0 + 120 * DAY)
+    mockRow.mockResolvedValue(true) // no end date is later than any date
+    expect(await pollPremium({ attempts: 1, intervalMs: 0, beyond: T0 + 120 * DAY })).toBe(true)
+  })
+
+  it('sign-out forgets the end date', async () => {
+    const db = makeDb()
+    mockRow.mockResolvedValue(until(T0 + DAY))
+    await initPremium(db)
+    await signOutPremium(db)
+    expect(getPremiumSnapshot().expiresAt).toBeNull()
+    expect((await readPremiumCache(db)).expiresAt).toBeNull()
   })
 })

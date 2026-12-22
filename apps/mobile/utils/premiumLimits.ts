@@ -1,6 +1,6 @@
 // Iskotify Full Access (P3): the free limits and the pure rules around them.
-// One-time ₱500, no ads, no subscription. Every number the paywall uses lives
-// here so the free tier can be tuned in one place.
+// Sold in plans of a few months (prices: @iskotify/utils/plans), no ads. Every
+// limit the paywall uses lives here so the free tier can be tuned in one place.
 //
 // Free: diagnostic, explore/scholarships, notes, estimator, flashcards, Study
 // Sprint, every explanation (main and per-option), FREE_FULL_MOCKS_PER_EXAM
@@ -34,6 +34,11 @@ export function manilaDayBounds(now: number): { start: number; end: number } {
   return { start, end: start + DAY_MS }
 }
 
+/** The day access ends as shown to the student: "April 23, 2027", in Philippine time. */
+export function formatAccessDate(ms: number): string {
+  return new Date(ms).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' })
+}
+
 /** Free practice questions still available today (Infinity with Full Access). */
 export function practiceAllowance(answeredToday: number, unlimited = false): number {
   if (unlimited) return Infinity
@@ -58,7 +63,8 @@ export function canStartFullMock(completedFullMocksForListing: number, unlimited
  * customer info is never trusted for this: a RevenueCat app_user_id is set by
  * the client, so it could show someone else's purchase. Both the Play webhook
  * and the PayMongo webhook write the row. When the row could not be read
- * (offline) the last known state stands, so a paying student keeps access.
+ * (offline) the last known state stands until its end date (`cached` is already
+ * false after it), so a paying student keeps access.
  * Signed out is never premium: a purchase belongs to an account.
  */
 export function resolvePremium(input: { signedIn: boolean; row: boolean | null; cached: boolean }): boolean {

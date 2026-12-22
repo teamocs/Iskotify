@@ -5,7 +5,7 @@
 // webhooks write. RevenueCat is used to make and restore a purchase, never to
 // decide access: its app_user_id is client-asserted. The last known row value
 // is cached on this device (services/premiumCache.ts) so an offline student
-// keeps access (utils/premiumLimits.ts resolvePremium).
+// keeps access until its end date (utils/premiumLimits.ts resolvePremium).
 // Refreshed on launch, when the app comes back to the foreground, after a
 // purchase or restore, and (web) while /upgrade?status=success waits for the
 // payment webhook. Behind EXPO_PUBLIC_PAYWALL_ENABLED: with the flag off this
@@ -13,8 +13,9 @@
 import { AppState } from 'react-native'
 import type { DrizzleClient } from '../db/client'
 import { isPaywallEnabled, resolvePremium } from '../utils/premiumLimits'
+import type { PlanId } from '@iskotify/utils/plans'
 import { supabase } from './supabase'
-import { fetchEntitlementPremium } from './entitlements'
+import { fetchEntitlement } from './entitlements'
 import { readPremiumCache, writePremiumCache, clearPremiumCache } from './premiumCache'
 import { configureStore, storeLogIn, storeLogOut, purchaseFullAccess, restoreFullAccess, type PurchaseOutcome } from './premium'
 
@@ -27,11 +28,13 @@ export interface PremiumSnapshot {
   unlimited: boolean
   /** The first answer (cache or server) is not in yet. */
   loading: boolean
+  /** Epoch ms access ends, or ended when isPremium is false; null = no end date. */
+  expiresAt: number | null
 }
 
 function initialSnapshot(): PremiumSnapshot {
   const enabled = isPaywallEnabled()
-  return { enabled, isPremium: false, unlimited: !enabled, loading: enabled }
+  return { enabled, isPremium: false, unlimited: !enabled, loading: enabled, expiresAt: null }
 }
 
 let snapshot: PremiumSnapshot = initialSnapshot()
@@ -44,9 +47,23 @@ let generation = 0
 function set(next: Partial<PremiumSnapshot>): void {
   const merged = { ...snapshot, ...next }
   merged.unlimited = !merged.enabled || merged.isPremium
-  if (merged.enabled === snapshot.enabled && merged.isPremium === snapshot.isPremium && merged.loading === snapshot.loading) return
+  if (merged.enabled === snapshot.enabled && merged.isPremium === snapshot.isPremium && merged.loading === snapshot.loading
+    && merged.expiresAt === snapshot.expiresAt) return
   snapshot = merged
   for (const l of listeners) l()
+}
+
+let expiryTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Check again at the end date, so access also stops while the app stays open. `now` is the trusted time. */
+function watchExpiry(now: number): void {
+  if (expiryTimer) clearTimeout(expiryTimer)
+  expiryTimer = null
+  if (!snapshot.isPremium || snapshot.expiresAt === null) return
+  // A timer holds at most 2^31-1 ms (24.8 days); an early check just sets the next one.
+  const delay = Math.min(Math.max(snapshot.expiresAt - now, 1000), 2 ** 31 - 1)
+  expiryTimer = setTimeout(() => void refreshPremium(), delay)
+  ;(expiryTimer as { unref?: () => void }).unref?.()
 }
 
 export function getPremiumSnapshot(): PremiumSnapshot {
@@ -72,37 +89,47 @@ async function doRefresh(db: DrizzleClient, gen: number): Promise<boolean> {
   // An account switch or sign-out (generation bump) while this check runs makes
   // its answer stale: it is dropped, never shown or cached for the next person.
   const stale = () => gen !== generation
-  const cache = await readPremiumCache(db).catch(() => ({ premium: false, checkedAt: 0, userId: '' }))
+  const cache = await readPremiumCache(db).catch(() => ({ premium: false, expiresAt: null, checkedAt: 0, userId: '' }))
   const userId = await currentUserId()
   if (stale()) return snapshot.isPremium
   if (userId === undefined) {
     // Session unknown: the cache can't be matched to an account, so it grants nothing, but a
     // transient failure must not show a payer as free either. Stay as is (a first load stays
     // `loading`, which the gates fail open on); the next foreground/auth refresh settles it.
+    // Only an end date that has passed still counts.
+    if (snapshot.expiresAt !== null && snapshot.expiresAt <= Date.now()) set({ isPremium: false })
     return snapshot.isPremium
   }
   if (userId === null) {
     if (cache.premium) await clearPremiumCache(db).catch(e => console.warn('[premium] cache clear failed:', e))
-    set({ isPremium: false, loading: false })
+    set({ isPremium: false, loading: false, expiresAt: null })
+    watchExpiry(0)
     return false
   }
-  // The cache counts only for the account it was written for.
-  const cached = cache.premium && cache.userId === userId
+  // The cache counts only for the account it was written for, and only until its end date.
+  // A clock behind the last known time was set back: that known time counts instead.
+  const own = cache.userId === userId
+  const deviceNow = Math.max(Date.now(), own ? cache.checkedAt : 0)
+  const cached = own && cache.premium && (cache.expiresAt === null || cache.expiresAt > deviceNow)
   // Show cached access straight away; the network answer follows. No cached access is
   // not an answer yet (a payer on a new browser has none): stay loading for the row.
-  if (snapshot.loading && cached) set({ isPremium: true, loading: false })
+  if (snapshot.loading && cached) set({ isPremium: true, loading: false, expiresAt: cache.expiresAt })
   // RevenueCat follows the signed-in Supabase account (purchases are attributed to it).
   // Not awaited before the row: a slow store must not delay the answer.
   const login = storeLogIn(userId).catch(e => console.warn('[premium] store login failed:', e))
-  const row = await fetchEntitlementPremium(userId)
+  const row = await fetchEntitlement(userId)
   if (stale()) return snapshot.isPremium
-  const premium = resolvePremium({ signedIn: true, row, cached })
+  const premium = resolvePremium({ signedIn: true, row: row && row.premium, cached })
+  const expiresAt = row ? row.expiresAt : own ? cache.expiresAt : null
   if (row !== null) {
     // Stamped with its account: even if a switch lands mid-write, no one else trusts it.
-    await writePremiumCache(db, premium, userId).catch(e => console.warn('[premium] cache write failed:', e))
+    await writePremiumCache(db, premium, userId, row.now, expiresAt).catch(e => console.warn('[premium] cache write failed:', e))
+  } else if (own && cache.expiresAt !== null && deviceNow > cache.checkedAt) {
+    await writePremiumCache(db, cache.premium, userId, deviceNow, cache.expiresAt).catch(e => console.warn('[premium] cache write failed:', e))
   }
   if (stale()) return snapshot.isPremium
-  set({ isPremium: premium, loading: false })
+  set({ isPremium: premium, loading: false, expiresAt })
+  watchExpiry(row ? row.now : deviceNow)
   await login
   return premium
 }
@@ -148,6 +175,8 @@ export interface PollOptions {
   intervalMs?: number
   /** Aborted when the waiting screen closes: the polling stops at the next step. */
   signal?: AbortSignal
+  /** Adding time to running access: only an end date later than this one (or none) counts. */
+  beyond?: number | null
 }
 
 export async function pollPremium(opts: PollOptions = {}): Promise<boolean> {
@@ -158,7 +187,8 @@ export async function pollPremium(opts: PollOptions = {}): Promise<boolean> {
     if (stopped()) return false
     if (i > 0 && intervalMs > 0) await new Promise(r => setTimeout(r, intervalMs))
     if (stopped()) return false
-    if (await refreshPremium()) return true
+    const end = (await refreshPremium()) ? snapshot.expiresAt : undefined
+    if (end === null || (end !== undefined && end > (opts.beyond ?? 0))) return true
   }
   return false
 }
@@ -170,7 +200,7 @@ export async function pollPremium(opts: PollOptions = {}): Promise<boolean> {
  * says it may take a minute and offers a refresh). Never grants access itself.
  */
 export async function confirmPurchase(opts: PollOptions = {}): Promise<'confirmed' | 'pending'> {
-  const ok = await pollPremium({ attempts: opts.attempts ?? 12, intervalMs: opts.intervalMs ?? 2500, signal: opts.signal })
+  const ok = await pollPremium({ ...opts, attempts: opts.attempts ?? 12 })
   return ok ? 'confirmed' : 'pending'
 }
 
@@ -183,7 +213,8 @@ export async function signOutPremium(db?: DrizzleClient | null): Promise<void> {
   try { await storeLogOut() } catch (e) { console.warn('[premium] store logout failed:', e) }
   const target = db ?? boundDb
   if (target) await clearPremiumCache(target).catch(e => console.warn('[premium] cache clear failed:', e))
-  if (snapshot.enabled) set({ isPremium: false, loading: false })
+  if (snapshot.enabled) set({ isPremium: false, loading: false, expiresAt: null })
+  watchExpiry(0)
 }
 
 /**
@@ -196,15 +227,16 @@ export async function signOutPremium(db?: DrizzleClient | null): Promise<void> {
 export function forgetPremiumState(): void {
   if (!snapshot.enabled) return
   bumpGeneration()
-  set({ isPremium: false })
+  set({ isPremium: false, expiresAt: null })
+  watchExpiry(0)
   void refreshPremium()
 }
 
-/** Buy Full Access as the signed-in student (the id comes from the Supabase session only). */
-export async function buyFullAccess(): Promise<PurchaseOutcome> {
+/** Buy one plan of Full Access as the signed-in student (the id comes from the Supabase session only). */
+export async function buyFullAccess(plan: PlanId): Promise<PurchaseOutcome> {
   const userId = await currentUserId()
   if (!userId) return { status: 'signed_out' }
-  return purchaseFullAccess(userId)
+  return purchaseFullAccess(userId, plan)
 }
 
 /** Restore a store purchase for the signed-in student (Supabase session id only). */
@@ -245,6 +277,8 @@ export async function initPremium(db: DrizzleClient): Promise<() => void> {
 }
 
 export function _resetPremiumForTests(): void {
+  if (expiryTimer) clearTimeout(expiryTimer)
+  expiryTimer = null
   snapshot = initialSnapshot()
   listeners.clear()
   boundDb = null

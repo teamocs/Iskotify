@@ -7,7 +7,7 @@ import * as path from 'path'
 import UpgradeScreen from '../upgrade'
 import { countPrimaryActions } from '../../test-utils/primaryActions'
 
-let mockParams: { status?: string; from?: string } = {}
+let mockParams: { status?: string; from?: string; until?: string } = {}
 const mockPush = jest.fn()
 const mockReplace = jest.fn()
 jest.mock('expo-router', () => ({
@@ -23,14 +23,23 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }))
 
-const mockPremium = { enabled: true, isPremium: false, unlimited: false, loading: false, refresh: jest.fn(async () => false) }
+const mockPremium = { enabled: true, isPremium: false, unlimited: false, loading: false, expiresAt: null as number | null, refresh: jest.fn(async () => false) }
 jest.mock('../../hooks/usePremium', () => ({ usePremium: () => mockPremium }))
 
-const mockStore: { channel: 'play' | 'web'; price: string | null; available: boolean } = { channel: 'play', price: '₱500.00', available: true }
+type Prices = Record<string, { price: string; perMonth: string | null }>
+// Not the web prices, so a web price on Android would show up.
+const PLAY_PRICES: Prices = {
+  '4m': { price: '₱459.00', perMonth: '₱114.75' }, '8m': { price: '₱709.00', perMonth: '₱88.63' }, '12m': { price: '₱1,009.00', perMonth: '₱84.08' },
+}
+const WEB_PRICES: Prices = {
+  '4m': { price: '₱450', perMonth: '₱112.50' }, '8m': { price: '₱699', perMonth: '₱87.38' }, '12m': { price: '₱998', perMonth: '₱83.17' },
+}
+const mockStore: { channel: 'play' | 'web'; prices: Prices; available: boolean } = { channel: 'play', prices: PLAY_PRICES, available: true }
 jest.mock('../../services/premium', () => ({
   get PURCHASE_CHANNEL() { return mockStore.channel },
   storeAvailable: () => mockStore.available,
-  getFullAccessPrice: jest.fn(async () => mockStore.price),
+  get INITIAL_PRICES() { return mockStore.channel === 'web' ? mockStore.prices : {} },
+  getPlanPrices: jest.fn(async () => mockStore.prices),
 }))
 
 const mockBuy = jest.fn()
@@ -38,7 +47,7 @@ const mockRestore = jest.fn()
 const mockConfirm = jest.fn()
 const mockPoll = jest.fn()
 jest.mock('../../services/premiumState', () => ({
-  buyFullAccess: () => mockBuy(),
+  buyFullAccess: (...a: unknown[]) => mockBuy(...a),
   restoreFullAccessForUser: () => mockRestore(),
   confirmPurchase: (...a: unknown[]) => mockConfirm(...a),
   pollPremium: (...a: unknown[]) => mockPoll(...a),
@@ -56,8 +65,8 @@ beforeEach(() => {
   mockParams = {}
   mockPush.mockReset()
   mockReplace.mockReset()
-  Object.assign(mockPremium, { enabled: true, isPremium: false, unlimited: false, loading: false })
-  Object.assign(mockStore, { channel: 'play', price: '₱500.00', available: true })
+  Object.assign(mockPremium, { enabled: true, isPremium: false, unlimited: false, loading: false, expiresAt: null })
+  Object.assign(mockStore, { channel: 'play', prices: PLAY_PRICES, available: true })
   mockSession.signedIn = true
   mockBuy.mockReset().mockResolvedValue({ status: 'success' })
   mockRestore.mockReset().mockResolvedValue({ status: 'nothing_to_restore' })
@@ -76,18 +85,17 @@ it('flag off: there is no upgrade screen', () => {
 })
 
 describe('Android (Google Play)', () => {
-  it('shows what is included, the Play price, one-time wording, the guardian line and the Terms', async () => {
+  it('shows what is included, the Play prices, that it does not renew, the guardian line and the Terms', async () => {
     mockParams = { from: 'practice_cap' }
     render(<UpgradeScreen />)
     expect(screen.getByRole('header', { name: 'Iskotify Full Access' })).toBeTruthy()
-    expect(await screen.findByText(/₱500\.00/)).toBeTruthy()
+    expect(await screen.findByText('₱1,009.00 for 12 months')).toBeTruthy()
     expect(screen.getByText(/Unlimited practice questions/)).toBeTruthy()
     expect(screen.getByText(/Unlimited full mock exams/)).toBeTruthy()
     // Per-option explanations are free for everyone, never sold as Full Access.
     expect(allText()).not.toMatch(/wrong choice is wrong|every answer choice/i)
     expect(screen.getByText(/every explanation/i)).toBeTruthy()
-    expect(screen.getByText(/one-time payment/i)).toBeTruthy()
-    expect(screen.getByText(/not a subscription/i)).toBeTruthy()
+    expect(screen.getByText(/doesn't renew by itself/i)).toBeTruthy()
     expect(screen.getByText('Under 18? Ask your parent or guardian before you buy.')).toBeTruthy()
     expect(screen.getByRole('link', { name: /terms/i })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Buy through Google Play' })).toBeTruthy()
@@ -97,8 +105,9 @@ describe('Android (Google Play)', () => {
 
   it('never mentions a web purchase or the website price', async () => {
     render(<UpgradeScreen />)
-    await screen.findByText(/₱500\.00/)
-    expect(allText()).not.toMatch(/web|website|GCash|Maya|PayMongo|iskotify\.ph/i)
+    expect(allText()).not.toMatch(/₱/) // before Google Play answers: no price at all
+    await screen.findByText('₱1,009.00 for 12 months')
+    expect(allText()).not.toMatch(/web|website|GCash|Maya|PayMongo|iskotify\.ph|₱450|₱699|₱998/i)
   })
 
   it('buys, waits for the server to confirm, then shows Full Access', async () => {
@@ -224,7 +233,7 @@ describe('leaving the screen', () => {
   })
 
   it('stops polling for a web payment when the screen closes', async () => {
-    Object.assign(mockStore, { channel: 'web', price: '₱500' })
+    Object.assign(mockStore, { channel: 'web', prices: WEB_PRICES })
     mockParams = { status: 'success' }
     let signal: AbortSignal | undefined
     mockPoll.mockImplementation((opts?: { signal?: AbortSignal }) => { signal = opts?.signal; return new Promise(() => {}) })
@@ -238,7 +247,7 @@ describe('leaving the screen', () => {
 describe('no store on this device (iOS, or a build without the store key)', () => {
   it('offers no purchase and says so neutrally, never pointing to the web', async () => {
     mockStore.available = false
-    mockStore.price = null
+    mockStore.prices = {}
     render(<UpgradeScreen />)
     expect(await screen.findByText('Not available on this device yet.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Buy through Google Play' })).toBeNull()
@@ -248,12 +257,12 @@ describe('no store on this device (iOS, or a build without the store key)', () =
 })
 
 describe('web (PayMongo)', () => {
-  beforeEach(() => { Object.assign(mockStore, { channel: 'web', price: '₱500' }) })
+  beforeEach(() => { Object.assign(mockStore, { channel: 'web', prices: WEB_PRICES }) })
 
-  it('offers GCash, Maya or card at ₱500, no restore', async () => {
+  it('offers GCash, Maya or card, no restore', async () => {
     render(<UpgradeScreen />)
     expect(await screen.findByRole('button', { name: 'Pay with GCash, Maya or card' })).toBeTruthy()
-    expect(screen.getByText(/₱500/)).toBeTruthy()
+    expect(screen.getByText('₱998 for 12 months')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Restore purchases' })).toBeNull()
   })
 
@@ -273,13 +282,13 @@ describe('web (PayMongo)', () => {
   })
 })
 
-// Store compliance: the price, the one-time (nothing to cancel) wording, the
+// Store compliance: the price, the length, that nothing renews, the
 // Terms and Restore stay on screen, and every state has one primary action.
 describe('store-compliance copy and one primary action (iOS-language P4)', () => {
-  it('Android: price, one-time and nothing-to-cancel line, Terms and Restore are visible', async () => {
+  it('Android: price, length, no-renewal line, Terms and Restore are visible', async () => {
     render(<UpgradeScreen />)
-    expect(await screen.findByText('₱500.00, one-time payment')).toBeTruthy()
-    expect(screen.getByText('Not a subscription. You pay once and Full Access stays on your account.')).toBeTruthy()
+    expect(await screen.findByText('₱1,009.00 for 12 months')).toBeTruthy()
+    expect(screen.getByText("You pay once for these months. It doesn't renew by itself.")).toBeTruthy()
     expect(screen.getByText('By buying you agree to the')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Terms of Service' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Restore purchases' })).toBeTruthy()
@@ -292,12 +301,12 @@ describe('store-compliance copy and one primary action (iOS-language P4)', () =>
     expect(mockPush).toHaveBeenCalledWith('/terms')
   })
 
-  it('web: the price, one-time wording and Terms are visible with one primary', async () => {
-    Object.assign(mockStore, { channel: 'web', price: '₱500' })
+  it('web: the price, no-renewal wording and Terms are visible with one primary', async () => {
+    Object.assign(mockStore, { channel: 'web', prices: WEB_PRICES })
     render(<UpgradeScreen />)
     await screen.findByRole('button', { name: 'Pay with GCash, Maya or card' })
-    expect(screen.getByText('₱500, one-time payment')).toBeTruthy()
-    expect(screen.getByText(/not a subscription/i)).toBeTruthy()
+    expect(screen.getByText('₱998 for 12 months')).toBeTruthy()
+    expect(screen.getByText(/doesn't renew by itself/i)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Terms of Service' })).toBeTruthy()
     expect(countPrimaryActions(screen.UNSAFE_root)).toBe(1)
   })
@@ -339,6 +348,117 @@ describe('store-compliance copy and one primary action (iOS-language P4)', () =>
     render(<UpgradeScreen />)
     await screen.findByText('Not available on this device yet.')
     expect(countPrimaryActions(screen.UNSAFE_root)).toBe(0)
+  })
+})
+
+describe('choosing a plan', () => {
+  const radio = (name: RegExp) => screen.getByRole('radio', { name })
+  const checked = () => screen.getAllByRole('radio').map(r => r.props['aria-checked'] ?? r.props.accessibilityState?.checked)
+
+  it('offers three plans as one radio group, each with its price and price per month, 12 months selected', async () => {
+    Object.assign(mockStore, { channel: 'web', prices: WEB_PRICES })
+    render(<UpgradeScreen />)
+    await screen.findByRole('button', { name: 'Pay with GCash, Maya or card' })
+    expect(screen.getByLabelText('Choose a plan').props.accessibilityRole).toBe('radiogroup')
+    expect(radio(/^4 months, ₱450, ₱112\.50 a month$/)).toBeTruthy()
+    expect(radio(/^8 months, ₱699, ₱87\.38 a month$/)).toBeTruthy()
+    expect(radio(/^12 months, ₱998, ₱83\.17 a month$/)).toBeTruthy()
+    expect(checked()).toEqual([false, false, true])
+  })
+
+  it('buys the plan that is selected, and shows its price before paying', async () => {
+    render(<UpgradeScreen />)
+    await screen.findByText('₱1,009.00 for 12 months')
+    fireEvent.press(radio(/^4 months/))
+    expect(checked()).toEqual([true, false, false])
+    expect(screen.getByText('₱459.00 for 4 months')).toBeTruthy()
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Buy through Google Play' })) })
+    expect(mockBuy).toHaveBeenCalledWith('4m')
+    expect(mockCapture).toHaveBeenCalledWith('purchase_started', expect.objectContaining({ plan: '4m' }))
+  })
+
+  it('without an answer from Google Play, says where the price will show', async () => {
+    mockStore.prices = {}
+    render(<UpgradeScreen />)
+    await screen.findByRole('button', { name: 'Buy through Google Play' })
+    expect(radio(/^12 months$/)).toBeTruthy()
+    expect(screen.getByText('12 months. Google Play shows the price.')).toBeTruthy()
+  })
+
+  it('cannot be changed while a payment is starting', async () => {
+    mockBuy.mockImplementation(() => new Promise(() => {}))
+    render(<UpgradeScreen />)
+    const btn = await screen.findByRole('button', { name: 'Buy through Google Play' })
+    await act(async () => { fireEvent.press(btn) })
+    fireEvent.press(radio(/^4 months/))
+    expect(checked()).toEqual([false, false, true])
+  })
+
+  it('uses no pressure: no discount, countdown, "best value" or "behind" wording', async () => {
+    render(<UpgradeScreen />)
+    await screen.findByText('₱1,009.00 for 12 months')
+    expect(allText()).not.toMatch(/save|discount|% off|best value|most popular|hurry|limited time|only today|left behind|falling behind/i)
+  })
+})
+
+describe('access with an end date', () => {
+  const END = Date.parse('2027-04-23T04:00:00Z')
+
+  it('running: says until when, keeps practising first, and offers more time second', async () => {
+    Object.assign(mockPremium, { isPremium: true, unlimited: true, expiresAt: END })
+    render(<UpgradeScreen />)
+    expect(await screen.findByText('You have Full Access until April 23, 2027')).toBeTruthy()
+    expect(screen.getByRole('header', { name: 'Add more time' })).toBeTruthy()
+    expect(screen.getByText('The months are added after April 23, 2027.')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Buy through Google Play' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Restore purchases' })).toBeNull()
+    expect(countPrimaryActions(screen.UNSAFE_root)).toBe(1)
+  })
+
+  it('adding time waits for the new end date, not the access that was already there', async () => {
+    Object.assign(mockPremium, { isPremium: true, unlimited: true, expiresAt: END })
+    render(<UpgradeScreen />)
+    const btn = await screen.findByRole('button', { name: 'Buy through Google Play' })
+    await act(async () => { fireEvent.press(btn) })
+    expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({ beyond: END }))
+  })
+
+  it('back from a web payment that added time: waits for a date after the old one', async () => {
+    Object.assign(mockStore, { channel: 'web', prices: WEB_PRICES })
+    Object.assign(mockPremium, { isPremium: true, unlimited: true, expiresAt: END })
+    mockParams = { status: 'success', until: String(END) }
+    mockPoll.mockResolvedValue(false)
+    render(<UpgradeScreen />)
+    expect(await screen.findByText(/payment confirmation yet/)).toBeTruthy()
+    expect(mockPoll).toHaveBeenCalledWith(expect.objectContaining({ beyond: END }))
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Check again' })) })
+    expect(mockPoll).toHaveBeenLastCalledWith(expect.objectContaining({ beyond: END }))
+    expect(countPrimaryActions(screen.UNSAFE_root)).toBe(1)
+  })
+
+  it('a meaningless "until" in the address is ignored', async () => {
+    Object.assign(mockStore, { channel: 'web', prices: WEB_PRICES })
+    mockParams = { status: 'success', until: 'soon' }
+    render(<UpgradeScreen />)
+    await screen.findByText('You have Full Access')
+    expect(mockPoll).toHaveBeenCalledWith(expect.objectContaining({ beyond: null }))
+  })
+
+  it('ended: says when, and offers the plans again', async () => {
+    Object.assign(mockPremium, { expiresAt: END })
+    render(<UpgradeScreen />)
+    expect(await screen.findByText(/Your Full Access ended on April 23, 2027\./)).toBeTruthy()
+    expect(screen.queryByText(/You have Full Access/)).toBeNull()
+    expect(await screen.findByRole('button', { name: 'Buy through Google Play' })).toBeTruthy()
+    expect(screen.getAllByRole('radio')).toHaveLength(3)
+    expect(countPrimaryActions(screen.UNSAFE_root)).toBe(1)
+  })
+
+  it('no end date: nothing to buy', async () => {
+    Object.assign(mockPremium, { isPremium: true, unlimited: true, expiresAt: null })
+    render(<UpgradeScreen />)
+    await screen.findByText('You have Full Access')
+    expect(screen.queryAllByRole('radio')).toHaveLength(0)
   })
 })
 

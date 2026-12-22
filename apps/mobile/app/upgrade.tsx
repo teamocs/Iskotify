@@ -11,16 +11,19 @@ import { DetailTopBar } from '../components/explore/DetailTopBar'
 import { decorative, focusRing, heading } from '../components/ui/a11y'
 import { useTheme } from '../theme/ThemeContext'
 import { spacing, radius, weight, layout, type Theme } from '../theme/tokens'
+import { DEFAULT_PLAN_ID, PLANS, type PlanId } from '@iskotify/utils/plans'
+import { PlanPicker } from '../components/premium/PlanPicker'
 import { usePremium } from '../hooks/usePremium'
-import { PURCHASE_CHANNEL, getFullAccessPrice, storeAvailable } from '../services/premium'
+import { INITIAL_PRICES, PURCHASE_CHANNEL, getPlanPrices, storeAvailable } from '../services/premium'
 import { buyFullAccess, restoreFullAccessForUser, confirmPurchase, pollPremium } from '../services/premiumState'
 import { supabase } from '../services/supabase'
 import { callMockPayment } from '../services/entitlements'
 import { isPaywallPreview, setPaywallPreview } from '../utils/paywallPreview'
 import { capture } from '../lib/analytics'
-import { FREE_DAILY_PRACTICE_QUESTIONS, FREE_FULL_MOCKS_PER_EXAM } from '../utils/premiumLimits'
+import { FREE_DAILY_PRACTICE_QUESTIONS, FREE_FULL_MOCKS_PER_EXAM, formatAccessDate } from '../utils/premiumLimits'
 
-// Iskotify Full Access (P3): one-time ₱500, no ads, no subscription.
+// Iskotify Full Access (P3): a plan of 4, 8 or 12 months, paid once, no ads, no
+// renewal by itself. Buying while access is running adds the months to its end.
 // Android buys through Google Play (RevenueCat); web buys through PayMongo
 // (GCash, Maya or card). Either unlocks both. Access is granted only when the
 // server entitlement row says so, so after paying this screen waits for it
@@ -30,7 +33,7 @@ import { FREE_DAILY_PRACTICE_QUESTIONS, FREE_FULL_MOCKS_PER_EXAM } from '../util
 //
 // Layout (paywall research, 2026-10-28): one outcome headline, the two things
 // Full Access changes with the free limit beside each, then one card holding
-// the price, the single primary action, restore and the small print. No
+// the plans, the price, the single primary action, restore and the small print. No
 // urgency, no anchoring against invented prices, no new motion: state changes
 // are announced, not animated.
 
@@ -90,7 +93,7 @@ function Hero({ t }: { t: Theme }) {
           Iskotify Full Access
         </Text>
         <Text role="body" color={t.textInverse} style={{ opacity: 0.88 }} maxFontSizeMultiplier={2}>
-          Practise without limits. Pay once and keep it. No ads.
+          Practise without limits. Pay once for the months you choose. No ads.
         </Text>
       </View>
     </View>
@@ -119,15 +122,18 @@ function Benefit({ t, icon, title, free }: { t: Theme; icon: Icon; title: string
 }
 
 export default function UpgradeScreen() {
-  const { status: returnStatus, from, preview } = useLocalSearchParams<{ status?: string; from?: string; preview?: string }>()
-  const { enabled, isPremium } = usePremium()
+  const { status: returnStatus, from, preview, until } = useLocalSearchParams<{ status?: string; from?: string; preview?: string; until?: string }>()
+  const { enabled, isPremium, expiresAt } = usePremium()
   const { theme: t } = useTheme()
   const play = PURCHASE_CHANNEL === 'play'
   const canBuy = storeAvailable()
 
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
-  const [price, setPrice] = useState<string | null>(null)
+  const [plan, setPlan] = useState<PlanId>(DEFAULT_PLAN_ID)
+  const [prices, setPrices] = useState(INITIAL_PRICES)
   const [phase, setPhase] = useState<Phase>(returnStatus === 'cancelled' ? 'cancelled' : 'idle')
+  // The end date the payment adds to: access that was already there confirms nothing.
+  const beyond = useRef(Number(until) || null)
   const viewed = useRef(false)
   // One purchase / restore at a time: a double tap lands before the button re-renders as busy.
   const inFlight = useRef(false)
@@ -165,7 +171,7 @@ export default function UpgradeScreen() {
     void supabase.auth.getSession()
       .then(({ data }) => { if (live) setSignedIn(!!data.session) })
       .catch(() => { if (live) setSignedIn(false) })
-    void getFullAccessPrice().then(p => { if (live) setPrice(p) }).catch(() => undefined)
+    void getPlanPrices().then(p => { if (live) setPrices(p) }).catch(() => undefined)
     return () => { live = false }
   }, [enabled])
 
@@ -193,7 +199,7 @@ export default function UpgradeScreen() {
   useEffect(() => {
     if (!enabled || returnStatus !== 'success' || returned.current) return
     returned.current = true
-    void confirm(() => pollPremium({ signal: life.current.signal }))
+    void confirm(() => pollPremium({ signal: life.current.signal, beyond: beyond.current }))
   }, [enabled, returnStatus, confirm])
 
   /** Runs one purchase / restore / re-check; a second tap while one runs is ignored. */
@@ -205,11 +211,12 @@ export default function UpgradeScreen() {
 
   const buy = () => once(async () => {
     setPhase('working')
-    capture('purchase_started', { channel: PURCHASE_CHANNEL, source: typeof from === 'string' && from ? from : 'direct' })
-    const res = await buyFullAccess()
+    beyond.current = isPremium ? expiresAt : null
+    capture('purchase_started', { channel: PURCHASE_CHANNEL, plan, source: typeof from === 'string' && from ? from : 'direct' })
+    const res = await buyFullAccess(plan)
     if (gone()) return
     switch (res.status) {
-      case 'success': await confirm(async () => (await confirmPurchase({ signal: signal() })) === 'confirmed'); return
+      case 'success': await confirm(async () => (await confirmPurchase({ signal: signal(), beyond: beyond.current })) === 'confirmed'); return
       case 'redirecting': return // the browser is leaving for the checkout page
       case 'already_premium': await confirm(() => pollPremium({ signal: signal() })); return
       case 'cancelled': setPhase('idle'); return
@@ -233,7 +240,7 @@ export default function UpgradeScreen() {
     setPhase(found ? 'success' : 'not_found')
   })
 
-  const checkAgain = () => once(() => confirm(() => pollPremium({ signal: signal() })))
+  const checkAgain = () => once(() => confirm(() => pollPremium({ signal: signal(), beyond: beyond.current })))
 
   const removeTestPurchase = () => once(async () => {
     await callMockPayment({ action: 'reset' })
@@ -246,6 +253,9 @@ export default function UpgradeScreen() {
   const failed = typeof phase === 'object' ? phase : null
   const busy = phase === 'working' || phase === 'confirming'
   const owned = isPremium || phase === 'success'
+  const endDate = expiresAt === null ? null : formatAccessDate(expiresAt)
+  // Running access with an end date can be extended; not right after paying, or where nothing is sold.
+  const extending = isPremium && endDate !== null && phase !== 'success' && canBuy
 
   const statusMessage =
     phase === 'confirming' ? 'Confirming your purchase. This takes a few seconds.'
@@ -258,9 +268,11 @@ export default function UpgradeScreen() {
         : "We couldn't find Full Access on this account yet.")
     : null
 
-  const priceText = play
-    ? (price ? `${price}, one-time payment` : canBuy ? 'One-time payment. Google Play shows the price.' : 'One-time payment.')
-    : `${price ?? '₱500'}, one-time payment`
+  const planLabel = PLANS.find(p => p.id === plan)!.label
+  const price = prices[plan]?.price
+  const priceText = price ? `${price} for ${planLabel}` : `${planLabel}. Google Play shows the price.`
+  // One primary action per screen: while access is running it is Start practising.
+  const actionVariant = extending ? 'secondary' : 'primary'
 
   const card = {
     backgroundColor: t.surface, borderRadius: radius.card, borderCurve: 'continuous' as const,
@@ -295,7 +307,9 @@ export default function UpgradeScreen() {
               <Lineicons icon={CheckCircle1Outlined} size={24} color={t.successStrong} />
             </View>
             <View style={{ flex: 1, gap: spacing.xs }}>
-              <Text role="headline" {...heading(2)}>You have Full Access</Text>
+              <Text role="headline" {...heading(2)}>
+                {isPremium && endDate ? `You have Full Access until ${endDate}` : 'You have Full Access'}
+              </Text>
               <Text role="footnote" color={t.textSecondary}>
                 Unlimited practice and full mocks are on, on every device you sign in to.
               </Text>
@@ -324,14 +338,31 @@ export default function UpgradeScreen() {
 
         {owned ? (
           <Button label="Start practising" size="lg" fullWidth onPress={() => router.replace('/(tabs)/practice' as Href)} />
-        ) : (
+        ) : null}
+        {!owned || extending ? (
           <View style={[card, { gap: spacing.lg, borderColor: t.accentBorder }]}>
             <View style={{ gap: spacing.xs }}>
-              <Text role="title2" maxFontSizeMultiplier={1.6}>{priceText}</Text>
-              <Text role="footnote" color={t.textSecondary}>
-                Not a subscription. You pay once and Full Access stays on your account.
+              <Text role="title3" {...heading(2)} maxFontSizeMultiplier={1.6}>
+                {extending ? 'Add more time' : 'Choose a plan'}
               </Text>
+              {extending ? (
+                <Text role="body">{`The months are added after ${endDate}.`}</Text>
+              ) : endDate ? (
+                <Text role="body">{`Your Full Access ended on ${endDate}. Choose a plan to turn it back on.`}</Text>
+              ) : null}
             </View>
+
+            {canBuy && phase !== 'pending' ? (
+              <>
+                <PlanPicker selected={plan} onSelect={setPlan} prices={prices} disabled={busy} />
+                <View style={{ gap: spacing.xs }}>
+                  <Text role="title2" maxFontSizeMultiplier={1.6}>{priceText}</Text>
+                  <Text role="footnote" color={t.textSecondary}>
+                    You pay once for these months. It doesn't renew by itself.
+                  </Text>
+                </View>
+              </>
+            ) : null}
 
             {signedIn === null ? null : signedIn === false ? (
               <View style={{ gap: spacing.sm }}>
@@ -343,10 +374,11 @@ export default function UpgradeScreen() {
             ) : !canBuy ? (
               <Text role="body">Not available on this device yet.</Text>
             ) : phase === 'pending' ? (
-              <Button label="Check again" size="lg" fullWidth onPress={() => void checkAgain()} />
+              <Button label="Check again" variant={actionVariant} size="lg" fullWidth onPress={() => void checkAgain()} />
             ) : failed ? (
               <Button
                 label="Try again"
+                variant={actionVariant}
                 size="lg"
                 fullWidth
                 loading={busy}
@@ -355,6 +387,7 @@ export default function UpgradeScreen() {
             ) : (
               <Button
                 label={play ? 'Buy through Google Play' : 'Pay with GCash, Maya or card'}
+                variant={actionVariant}
                 size="lg"
                 fullWidth
                 loading={busy}
@@ -362,7 +395,7 @@ export default function UpgradeScreen() {
               />
             )}
 
-            {play && signedIn && canBuy ? (
+            {play && signedIn && canBuy && !extending ? (
               <Button
                 label="Restore purchases"
                 variant="ghost"
@@ -392,7 +425,7 @@ export default function UpgradeScreen() {
               </View>
             </View>
           </View>
-        )}
+        ) : null}
       </View>
     </Screen>
   )

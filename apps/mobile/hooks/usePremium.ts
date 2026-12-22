@@ -7,6 +7,7 @@ import { getPremiumSnapshot, subscribePremium, refreshPremium } from '../service
  *    no upgrade UI anywhere; render nothing premium-related.
  *  - isPremium: the signed-in student has Full Access.
  *  - unlimited: no limit applies (flag off, or Full Access).
+ *  - expiresAt: when access ends (epoch ms), or ended if isPremium is false; null = no end date.
  *  - loading: the first answer is not in yet (gates fail open meanwhile).
  */
 export function usePremium() {

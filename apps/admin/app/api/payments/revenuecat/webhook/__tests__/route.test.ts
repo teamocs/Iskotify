@@ -12,20 +12,28 @@ const UID = '11111111-1111-4111-8111-111111111111'
 const AUTH = 'Bearer rc-webhook-secret'
 let db: ReturnType<typeof fakeSupabase>
 
+const DAY = 86_400_000
+const BOUGHT = Date.now() - 10 * DAY
+const ENDS = BOUGHT + 120 * DAY
+const iso = (ms: number) => new Date(ms).toISOString()
+
 function rcEvent(over: Record<string, unknown> = {}) {
   return {
     api_version: '1.0',
     event: {
       id: 'rc-evt-1',
-      type: 'NON_RENEWING_PURCHASE',
+      type: 'INITIAL_PURCHASE',
       app_user_id: UID,
       original_app_user_id: UID,
       entitlement_ids: ['premium'],
       store: 'PLAY_STORE',
       environment: 'PRODUCTION',
-      product_id: 'iskotify_full_access',
-      price: 8.6,
-      price_in_purchased_currency: 500,
+      product_id: 'iskotify_full_access:prepaid-4m',
+      purchased_at_ms: BOUGHT,
+      expiration_at_ms: ENDS,
+      event_timestamp_ms: BOUGHT + 1_000,
+      price: 7.7,
+      price_in_purchased_currency: 450,
       currency: 'PHP',
       transaction_id: 'GPA.1234',
       aliases: [UID, '$RCAnonymousID:a'],
@@ -46,9 +54,8 @@ function req(body: unknown, auth: string | null = AUTH) {
   } as unknown as import('next/server').NextRequest
 }
 
-const playRow = (over: Record<string, unknown> = {}) => ({
-  user_id: UID, premium: true, source: 'play', granted_at: '2026-01-01T00:00:00.000Z', revoked_at: null, ...over,
-})
+const buy = () => POST(req(rcEvent()))
+const openEnded = (source: string) => ({ user_id: UID, premium: true, source, revoked_at: null, expires_at: null })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -87,22 +94,35 @@ describe('POST /api/payments/revenuecat/webhook: authorization', () => {
 })
 
 describe('POST /api/payments/revenuecat/webhook: purchases', () => {
-  for (const type of ['INITIAL_PURCHASE', 'NON_RENEWING_PURCHASE']) {
-    it(`${type} grants play premium and records the purchase`, async () => {
+  for (const type of ['INITIAL_PURCHASE', 'NON_RENEWING_PURCHASE', 'RENEWAL']) {
+    it(`${type} grants play premium until the store's end date and records the purchase`, async () => {
       const res = await POST(req(rcEvent({ type })))
       expect(res.status).toBe(200)
-      expect(db.entitlements.get(UID)).toMatchObject({ user_id: UID, premium: true, source: 'play', revoked_at: null })
+      expect(db.entitlements.get(UID)).toMatchObject({ user_id: UID, premium: true, source: 'play', revoked_at: null, expires_at: iso(ENDS) })
       expect(db.events.get('rc-evt-1')).toMatchObject({
-        id: 'rc-evt-1', provider: 'revenuecat', user_id: UID, type, amount_centavos: 50000,
+        id: 'rc-evt-1', provider: 'revenuecat', user_id: UID, type, amount_centavos: 45000,
       })
-      expect(db.client.rpc).toHaveBeenCalledWith('apply_play_event', { p_uid: UID, p_premium: true, p_event_at: null })
+      expect(db.client.rpc).toHaveBeenCalledWith('apply_purchase', {
+        p_uid: UID, p_provider: 'play', p_ref: 'GPA.1234', p_plan: '4m', p_months: 4,
+        p_starts_at: iso(BOUGHT), p_expires_at: iso(ENDS),
+      })
     })
   }
+
+  it('a purchase with no end date and an unknown product is recorded for review, not granted', async () => {
+    const res = await POST(req(rcEvent({ product_id: 'mystery', expiration_at_ms: null })))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ granted: false })
+    expect(db.events.get('rc-evt-1')!.payload).toMatchObject({ review_reason: expect.any(String) })
+    expect(db.events.get('rc-evt-1')).toMatchObject({ user_id: UID, processed_at: expect.any(String) })
+    expect(db.client.rpc).not.toHaveBeenCalled()
+    expect(console.error).toHaveBeenCalled()
+  })
 
   it('stores a minimal payload: no user id, alias or subscriber attribute', async () => {
     await POST(req(rcEvent()))
     const payload = db.events.get('rc-evt-1')!.payload as Record<string, unknown>
-    expect(payload).toMatchObject({ event_id: 'rc-evt-1', type: 'NON_RENEWING_PURCHASE', transaction_id: 'GPA.1234', amount: 500, currency: 'PHP' })
+    expect(payload).toMatchObject({ event_id: 'rc-evt-1', type: 'INITIAL_PURCHASE', transaction_id: 'GPA.1234', amount: 450, currency: 'PHP' })
     const text = JSON.stringify(payload)
     for (const leak of [UID, 'RCAnonymousID', 'juan', 'Juan', 'aliases', 'subscriber_attributes']) expect(text, leak).not.toContain(leak)
   })
@@ -116,11 +136,12 @@ describe('POST /api/payments/revenuecat/webhook: purchases', () => {
     expect(db.entitlements.get(UID)).toBe(first)
   })
 
-  it('a Play purchase does not overwrite a web grant', async () => {
-    const web = playRow({ source: 'web' })
-    db.entitlements.set(UID, web)
-    await POST(req(rcEvent()))
-    expect(db.entitlements.get(UID)).toMatchObject(web)
+  it('a Play purchase never shortens access that has no end date', async () => {
+    for (const source of ['web', 'grandfather', 'admin']) {
+      db.entitlements.set(UID, openEnded(source))
+      await POST(req(rcEvent({ id: `rc-${source}` })))
+      expect(db.entitlements.get(UID), source).toMatchObject(openEnded(source))
+    }
   })
 
   it('records no amount for a non-PHP purchase', async () => {
@@ -145,42 +166,48 @@ describe('POST /api/payments/revenuecat/webhook: purchases', () => {
 })
 
 describe('POST /api/payments/revenuecat/webhook: refunds and expiry', () => {
-  it('a refund (CANCELLATION, CUSTOMER_SUPPORT) revokes a play grant', async () => {
-    db.entitlements.set(UID, playRow())
-    const res = await POST(req(rcEvent({ id: 'rc-evt-2', type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT' })))
-    expect(res.status).toBe(200)
-    const row = db.entitlements.get(UID)!
-    expect(row).toMatchObject({ premium: false, source: 'play', granted_at: '2026-01-01T00:00:00.000Z' })
-    expect(typeof row.revoked_at).toBe('string')
-    expect(db.client.rpc).toHaveBeenCalledWith('apply_play_event', { p_uid: UID, p_premium: false, p_event_at: null })
+  const refund = (over = {}) => rcEvent({ id: 'rc-refund', type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', event_timestamp_ms: BOUGHT + DAY, ...over })
+
+  it('a refund (CANCELLATION, CUSTOMER_SUPPORT) takes back that purchase', async () => {
+    await buy()
+    expect((await POST(req(refund()))).status).toBe(200)
+    expect(db.entitlements.get(UID)).toMatchObject({ premium: false, source: 'play', revoked_at: expect.any(String) })
+    expect(db.client.rpc).toHaveBeenLastCalledWith('end_purchase', {
+      p_provider: 'play', p_ref: 'GPA.1234', p_refund: true, p_at: iso(BOUGHT + DAY), p_uid: UID, p_starts_at: iso(BOUGHT),
+    })
   })
 
-  it('EXPIRATION revokes a play grant', async () => {
-    db.entitlements.set(UID, playRow())
-    await POST(req(rcEvent({ id: 'rc-evt-2', type: 'EXPIRATION' })))
-    expect(db.entitlements.get(UID)).toMatchObject({ premium: false })
+  it('EXPIRATION ends that purchase', async () => {
+    await buy()
+    await POST(req(rcEvent({ id: 'rc-evt-2', type: 'EXPIRATION', event_timestamp_ms: BOUGHT + DAY })))
+    expect(db.entitlements.get(UID)).toMatchObject({ premium: false, expires_at: iso(BOUGHT + DAY) })
   })
 
-  it('never revokes a web, grandfather or admin grant', async () => {
+  it('leaves access from elsewhere alone', async () => {
     for (const source of ['web', 'grandfather', 'admin']) {
-      const kept = playRow({ source })
-      db.entitlements.set(UID, kept)
-      await POST(req(rcEvent({ id: `rc-${source}`, type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT' })))
-      expect(db.entitlements.get(UID), source).toMatchObject(kept)
+      db.entitlements.set(UID, openEnded(source))
+      await POST(req(refund({ id: `rc-${source}` })))
+      expect(db.entitlements.get(UID), source).toMatchObject(openEnded(source))
     }
   })
 
-  it('an ordinary cancellation does not revoke', async () => {
-    const kept = playRow()
-    db.entitlements.set(UID, kept)
-    await POST(req(rcEvent({ id: 'rc-evt-2', type: 'CANCELLATION', cancel_reason: 'UNSUBSCRIBE' })))
-    expect(db.entitlements.get(UID)).toMatchObject(kept)
+  it('an ordinary cancellation does not end access', async () => {
+    await buy()
+    await POST(req(refund({ cancel_reason: 'UNSUBSCRIBE' })))
+    expect(db.entitlements.get(UID)).toMatchObject({ premium: true })
   })
 
-  it('a revoke for a user with no row leaves them free (and remembers when)', async () => {
-    const res = await POST(req(rcEvent({ type: 'EXPIRATION' })))
-    expect(res.status).toBe(200)
-    expect(db.entitlements.get(UID)).toMatchObject({ premium: false, granted_at: null })
+  it('a refund that arrives before its purchase still wins', async () => {
+    expect((await POST(req(refund()))).status).toBe(200)
+    await buy()
+    expect(db.entitlements.get(UID)).toMatchObject({ premium: false })
+  })
+
+  it('a refund of one purchase leaves a newer one alone', async () => {
+    await buy()
+    await POST(req(rcEvent({ id: 'rc-2', transaction_id: 'GPA.5678' })))
+    await POST(req(refund()))
+    expect(db.entitlements.get(UID)).toMatchObject({ premium: true, expires_at: iso(ENDS) })
   })
 })
 
@@ -220,7 +247,7 @@ describe('POST /api/payments/revenuecat/webhook: ignored events', () => {
   })
 
   it('our own promotional grant echoing back does not change the web grant', async () => {
-    const web = playRow({ source: 'web' })
+    const web = openEnded('web')
     db.entitlements.set(UID, web)
     await POST(req(rcEvent({ store: 'PROMOTIONAL', type: 'NON_RENEWING_PURCHASE' })))
     expect(db.entitlements.get(UID)).toBe(web)
@@ -239,97 +266,64 @@ describe('POST /api/payments/revenuecat/webhook: TRANSFER moves premium', () => 
 
   beforeEach(() => { db.users.add(UID2) })
 
-  it("revokes the sender's play grant and grants the receiver play", async () => {
-    db.entitlements.set(UID, playRow())
-    const res = await POST(req(transfer()))
-    expect(res.status).toBe(200)
-    expect(db.entitlements.get(UID)).toMatchObject({ premium: false, source: 'play' })
-    expect(db.entitlements.get(UID2)).toMatchObject({ premium: true, source: 'play' })
+  it('moves the purchase, with its end date', async () => {
+    await buy()
+    expect((await POST(req(transfer()))).status).toBe(200)
+    expect(db.entitlements.get(UID)).toMatchObject({ premium: false })
+    expect(db.entitlements.get(UID2)).toMatchObject({ premium: true, source: 'play', expires_at: iso(ENDS) })
     expect(db.events.get('rc-tr-1')).toMatchObject({ type: 'TRANSFER', user_id: UID2 })
+    expect(db.client.rpc).toHaveBeenLastCalledWith('transfer_play_purchases', { p_from: [UID], p_to: UID2, p_at: iso(BOUGHT + 1_000) })
   })
 
   it('closes the loophole: after a transfer and a refund, neither account keeps premium', async () => {
-    db.entitlements.set(UID, playRow())
+    await buy()
     await POST(req(transfer()))
     await POST(req(rcEvent({ id: 'rc-refund', app_user_id: UID2, type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT' })))
     expect(db.entitlements.get(UID)).toMatchObject({ premium: false })
     expect(db.entitlements.get(UID2)).toMatchObject({ premium: false })
   })
 
-  it("never revokes a sender's web, grandfather or admin grant", async () => {
-    const web = playRow({ source: 'web' })
-    db.entitlements.set(UID, web)
-    await POST(req(transfer()))
-    expect(db.entitlements.get(UID)).toMatchObject(web)
-    expect(db.entitlements.get(UID2)).toMatchObject({ premium: true })
+  it("a sender's other access stays, and a purchase we never saw grants nothing and is flagged", async () => {
+    db.entitlements.set(UID, openEnded('web'))
+    expect((await POST(req(transfer()))).status).toBe(200)
+    expect(db.entitlements.get(UID)).toMatchObject(openEnded('web'))
+    expect(db.entitlements.get(UID2)).toMatchObject({ premium: false })
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/manual review/), 'rc-tr-1')
   })
 
-  it('does not grant a receiver that is not a real user, but still revokes the sender', async () => {
-    db.users.delete(UID2)
-    db.entitlements.set(UID, playRow())
-    await POST(req(transfer()))
-    expect(db.entitlements.has(UID2)).toBe(false)
-    expect(db.entitlements.get(UID)).toMatchObject({ premium: false })
-    expect(db.events.get('rc-tr-1')).toMatchObject({ user_id: null })
+  it('to an account that is not ours (deleted or anonymous): the sender still loses it', async () => {
+    for (const to of ['33333333-3333-4333-8333-333333333333', '$RCAnonymousID:x']) {
+      db.purchases.clear(); db.events.clear(); db.entitlements.clear()
+      await buy()
+      await POST(req(transfer({ transferred_to: [to] })))
+      expect(db.entitlements.get(UID), to).toMatchObject({ premium: false })
+      expect(db.events.get('rc-tr-1')).toMatchObject({ user_id: null })
+      expect(db.client.rpc).toHaveBeenLastCalledWith('transfer_play_purchases', expect.objectContaining({ p_to: null }))
+    }
   })
 
-  it('a transfer to an anonymous id still revokes the sender', async () => {
-    db.entitlements.set(UID, playRow())
-    await POST(req(transfer({ transferred_to: ['$RCAnonymousID:x'] })))
-    expect(db.entitlements.get(UID)).toMatchObject({ premium: false })
+  it('a sender whose account is gone is left out', async () => {
+    const gone = '33333333-3333-4333-8333-333333333333'
+    await buy()
+    await POST(req(transfer({ transferred_from: [gone, UID] })))
+    expect(db.client.rpc).toHaveBeenLastCalledWith('transfer_play_purchases', expect.objectContaining({ p_from: [UID] }))
   })
 
   it('grants on retry when the first attempt died between recording and granting', async () => {
     db.events.set('rc-evt-1', { id: 'rc-evt-1', processed_at: null })
-    expect((await POST(req(rcEvent()))).status).toBe(200)
+    expect((await buy()).status).toBe(200)
     expect(db.entitlements.get(UID)).toMatchObject({ premium: true })
   })
 
-  it('a replayed purchase after a refund does not grant again', async () => {
-    await POST(req(rcEvent()))
-    db.entitlements.set(UID, { ...db.entitlements.get(UID)!, premium: false })
-    expect(await (await POST(req(rcEvent()))).json()).toMatchObject({ duplicate: true })
-    expect(db.entitlements.get(UID)).toMatchObject({ premium: false })
-  })
-
-  describe('events apply in the order they happened, not arrived', () => {
-    const bought = (over = {}) => rcEvent({ event_timestamp_ms: 1_000, ...over })
-    const refund = (over = {}) => rcEvent({ id: 'rc-refund', type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', event_timestamp_ms: 2_000, ...over })
-
-    it('a purchase retried after its refund does not grant again', async () => {
-      db.fail.rpc = true
-      expect((await POST(req(bought()))).status).toBe(500)
-      db.fail.rpc = false
-      expect((await POST(req(refund()))).status).toBe(200)
-      expect((await POST(req(bought()))).status).toBe(200)
-      expect(db.entitlements.get(UID)).toMatchObject({ premium: false })
-    })
-
-    it('a late refund of an old purchase does not revoke a newer purchase', async () => {
-      await POST(req(bought({ id: 'rc-2', event_timestamp_ms: 3_000 })))
-      await POST(req(refund()))
-      expect(db.entitlements.get(UID)).toMatchObject({ premium: true, source: 'play' })
-    })
-
-    it('buying again after a refund grants', async () => {
-      await POST(req(bought()))
-      await POST(req(refund()))
-      await POST(req(bought({ id: 'rc-2', event_timestamp_ms: 3_000 })))
-      expect(db.entitlements.get(UID)).toMatchObject({ premium: true, revoked_at: null })
-    })
-
-    it('passes the event time, or null when it is missing or not a sane number', async () => {
-      await POST(req(bought()))
-      expect(db.client.rpc).toHaveBeenLastCalledWith('apply_play_event', { p_uid: UID, p_premium: true, p_event_at: new Date(1_000).toISOString() })
-      for (const [i, bad] of [undefined, 'x', Number.MAX_VALUE, Date.now() + 86_400_000, -1].entries()) {
-        await POST(req(rcEvent({ id: `rc-bad-${i}`, event_timestamp_ms: bad })))
-        expect(db.client.rpc).toHaveBeenLastCalledWith('apply_play_event', { p_uid: UID, p_premium: true, p_event_at: null })
-      }
-    })
+  it('passes no time when the event has none that is usable (a time in the future would block later events)', async () => {
+    for (const [i, bad] of [undefined, 'x', Number.MAX_VALUE, Date.now() + DAY, -1].entries()) {
+      await POST(req(transfer({ id: `rc-bad-${i}`, event_timestamp_ms: bad })))
+      expect(db.client.rpc).toHaveBeenLastCalledWith('transfer_play_purchases', expect.objectContaining({ p_at: null }))
+    }
   })
 
   it('a failed write leaves the event unprocessed so the retry can finish the transfer', async () => {
-    db.entitlements.set(UID, playRow())
+    await buy()
     db.fail.rpc = true
     expect((await POST(req(transfer()))).status).toBe(500)
     expect(db.events.get('rc-tr-1')!.processed_at).toBeNull()

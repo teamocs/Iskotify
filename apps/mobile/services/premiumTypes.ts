@@ -1,3 +1,10 @@
+import type { PlanId } from '@iskotify/utils/plans'
+
+/** A plan's price as shown to the student. perMonth: null when the store doesn't say. */
+export type PlanPrice = { price: string; perMonth: string | null }
+/** Prices by plan. A plan whose price isn't known (yet) is left out. */
+export type PlanPrices = Partial<Record<PlanId, PlanPrice>>
+
 /** What a purchase / restore attempt came to. Shared by premium.ts (web) and premium.native.ts. */
 export type PurchaseOutcome =
   | { status: 'success' }

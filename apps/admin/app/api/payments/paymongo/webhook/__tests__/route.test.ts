@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createHmac } from 'crypto'
-import { fakeSupabase } from '@/lib/payments/__tests__/fakeSupabase'
+import { addMonths, fakeSupabase } from '@/lib/payments/__tests__/fakeSupabase'
 
 const createServerClient = vi.fn()
 vi.mock('@iskotify/utils', () => ({
@@ -14,7 +14,8 @@ const SECRET = 'whsk_test'
 let db: ReturnType<typeof fakeSupabase>
 const fetchMock = vi.fn()
 
-type Over = { id?: string; type?: string; livemode?: boolean; userId?: unknown; amount?: number; currency?: string; ref?: string }
+type Over = { id?: string; session?: string; plan?: unknown; paidAt?: number; type?: string; livemode?: boolean; userId?: unknown; amount?: number; currency?: string; ref?: string }
+const PAID_AT = Math.floor(Date.now() / 1000) - 60
 function event(over: Over = {}) {
   return {
     data: {
@@ -24,13 +25,13 @@ function event(over: Over = {}) {
         type: over.type ?? 'checkout_session.payment.paid',
         livemode: over.livemode ?? false,
         data: {
-          id: 'cs_1',
+          id: over.session ?? 'cs_1',
           type: 'checkout_session',
           attributes: {
-            metadata: 'userId' in over ? { user_id: over.userId } : { user_id: UID },
+            metadata: { user_id: 'userId' in over ? over.userId : UID, plan_id: 'plan' in over ? over.plan : '12m' },
             reference_number: over.ref ?? 'ISK-abc',
             billing: { name: 'Juan Dela Cruz', email: 'juan@example.com', phone: '09170000000' },
-            payments: [{ id: 'pay_1', attributes: { status: 'paid', amount: over.amount ?? 50000, currency: over.currency ?? 'PHP' } }],
+            payments: [{ id: 'pay_1', attributes: { status: 'paid', amount: over.amount ?? 99800, currency: over.currency ?? 'PHP', paid_at: over.paidAt ?? PAID_AT } }],
           },
         },
       },
@@ -130,26 +131,26 @@ describe('POST /api/payments/paymongo/webhook: checkout_session.payment.paid', (
     expect(res.status).toBe(200)
 
     expect(db.events.get('evt_1')).toMatchObject({
-      id: 'evt_1', provider: 'paymongo', user_id: UID, type: 'checkout_session.payment.paid', amount_centavos: 50000,
+      id: 'evt_1', provider: 'paymongo', user_id: UID, type: 'checkout_session.payment.paid', amount_centavos: 99800,
     })
     expect(db.events.get('evt_1')!.payload).toEqual({
       event_id: 'evt_1', type: 'checkout_session.payment.paid', livemode: false, session_id: 'cs_1',
-      reference_number: 'ISK-abc', payment_ids: ['pay_1'], amount_centavos: 50000, currency: 'PHP',
+      reference_number: 'ISK-abc', payment_ids: ['pay_1'], amount_centavos: 99800, currency: 'PHP', plan_id: '12m',
     })
     const stored = JSON.stringify(db.events.get('evt_1')!.payload)
     for (const leak of [UID, 'juan', 'Juan', '0917', 'metadata', 'billing']) expect(stored, leak).not.toContain(leak)
 
     const row = db.entitlements.get(UID)!
     expect(row).toMatchObject({ user_id: UID, premium: true, source: 'web', revoked_at: null })
-    expect(typeof row.granted_at).toBe('string')
-    expect(typeof row.updated_at).toBe('string')
+    const end = addMonths(PAID_AT * 1000, 12)
+    expect(row.expires_at).toBe(new Date(end).toISOString())
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]!
     expect(url).toBe(`https://api.revenuecat.com/v1/subscribers/${UID}/entitlements/premium/promotional`)
     expect(init.method).toBe('POST')
     expect(init.headers.Authorization).toBe('Bearer sk_rc_abc')
-    expect(JSON.parse(init.body)).toEqual({ end_time_ms: Date.UTC(2100, 0, 1) })
+    expect(JSON.parse(init.body)).toEqual({ end_time_ms: end })
   })
 
   it('is idempotent: a replayed event is a 200 no-op', async () => {
@@ -249,20 +250,49 @@ describe('POST /api/payments/paymongo/webhook: checkout_session.payment.paid', (
     expect((await POST(signed(event()))).status).toBe(500)
   })
 
-  it('a web purchase is never downgraded and replaces a Play grant as source', async () => {
-    db.entitlements.set(UID, { user_id: UID, premium: true, source: 'play', granted_at: '2026-01-01T00:00:00.000Z', revoked_at: null })
-    await POST(signed(event()))
-    expect(db.entitlements.get(UID)).toMatchObject({ premium: true, source: 'web', granted_at: '2026-01-01T00:00:00.000Z' })
+  it('grants the paid plan through the atomic SQL function, from the time of the payment', async () => {
+    await POST(signed(event({ plan: '4m', amount: 45000 })))
+    expect(db.client.rpc).toHaveBeenCalledTimes(1)
+    expect(db.client.rpc).toHaveBeenCalledWith('apply_purchase', {
+      p_uid: UID, p_provider: 'paymongo', p_ref: 'cs_1', p_plan: '4m', p_months: 4,
+      p_starts_at: new Date(PAID_AT * 1000).toISOString(), p_expires_at: null,
+    })
   })
 
-  it('grants through the atomic grant_entitlement function', async () => {
+  it('a second purchase adds its months, and RevenueCat gets the new end date', async () => {
+    await POST(signed(event({ plan: '4m', amount: 45000 })))
+    await POST(signed(event({ id: 'evt_2', session: 'cs_2', plan: '8m', amount: 69900 })))
+    const end = addMonths(addMonths(PAID_AT * 1000, 4), 8)
+    expect(db.entitlements.get(UID)!.expires_at).toBe(new Date(end).toISOString())
+    expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual({ end_time_ms: end })
+  })
+
+  it('two events for the same checkout session count once', async () => {
     await POST(signed(event()))
-    expect(db.client.rpc).toHaveBeenCalledWith('grant_entitlement', { p_uid: UID, p_source: 'web' })
+    const first = db.entitlements.get(UID)!.expires_at
+    await POST(signed(event({ id: 'evt_2' })))
+    expect(db.entitlements.get(UID)!.expires_at).toBe(first)
+  })
+
+  it('never shortens access that has no end date (RevenueCat keeps it open too)', async () => {
+    db.entitlements.set(UID, { user_id: UID, premium: true, source: 'grandfather', revoked_at: null, expires_at: null })
+    await POST(signed(event()))
+    expect(db.entitlements.get(UID)).toMatchObject({ premium: true, source: 'grandfather', expires_at: null })
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({ end_time_ms: Date.UTC(2100, 0, 1) })
+  })
+
+  it('a very late webhook for a plan that already ended does not tell RevenueCat to grant', async () => {
+    await POST(signed(event({ plan: '4m', amount: 45000, paidAt: PAID_AT - 200 * 86_400 })))
+    expect(db.entitlements.get(UID)).toMatchObject({ premium: false })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   describe('a paid checkout that does not look like ours is recorded for manual review, not granted', () => {
     const cases: [string, Over, string?][] = [
       ['wrong amount', { amount: 100 }],
+      ['the price of a cheaper plan', { plan: '12m', amount: 45000 }],
+      ['no plan', { plan: undefined }],
+      ['a plan we do not sell', { plan: '24m' }],
       ['wrong currency', { currency: 'USD' }],
       ['foreign reference number', { ref: 'OTHER-1' }],
       ['live event under a test key', { livemode: true }],

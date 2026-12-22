@@ -6,15 +6,18 @@
 //
 // On web there is no store to ask: Full Access is the server entitlement row
 // (services/entitlements.ts), which a Play or a PayMongo purchase both set.
+import { PLANS, formatPeso, monthlyCentavos, type PlanId } from '@iskotify/utils/plans'
 import { requestCheckout } from './entitlements'
-import { NETWORK_ERROR, PURCHASE_ERROR, type PurchaseOutcome } from './premiumTypes'
+import { NETWORK_ERROR, PURCHASE_ERROR, type PlanPrices, type PurchaseOutcome } from './premiumTypes'
 
 export type { PurchaseOutcome }
 
 export const PURCHASE_CHANNEL: 'play' | 'web' = 'web'
 
-/** The one-time web price, in pesos. */
-export const WEB_PRICE_LABEL = '₱500'
+/** Prices known without asking anyone: on web, the catalogue the server charges from. */
+export const INITIAL_PRICES: PlanPrices = Object.fromEntries(
+  PLANS.map(p => [p.id, { price: formatPeso(p.priceCentavos), perMonth: formatPeso(monthlyCentavos(p)) }]),
+)
 
 export function configureStore(): void { /* nothing to configure on web */ }
 
@@ -26,8 +29,8 @@ export async function storeLogIn(_userId: string): Promise<boolean> { return tru
 
 export async function storeLogOut(): Promise<void> { /* no store identity on web */ }
 
-export async function getFullAccessPrice(): Promise<string | null> {
-  return WEB_PRICE_LABEL
+export async function getPlanPrices(): Promise<PlanPrices> {
+  return INITIAL_PRICES
 }
 
 /**
@@ -35,8 +38,8 @@ export async function getFullAccessPrice(): Promise<string | null> {
  * checkout link and send the browser there. PayMongo brings the student back to
  * /upgrade?status=success (or cancelled).
  */
-export async function startCheckout(): Promise<PurchaseOutcome> {
-  const res = await requestCheckout()
+export async function startCheckout(plan: PlanId): Promise<PurchaseOutcome> {
+  const res = await requestCheckout(plan)
   if (res.ok) {
     try {
       window.location.assign(res.checkoutUrl)
@@ -56,9 +59,9 @@ export async function startCheckout(): Promise<PurchaseOutcome> {
   }
 }
 
-export async function purchaseFullAccess(userId: string): Promise<PurchaseOutcome> {
+export async function purchaseFullAccess(userId: string, plan: PlanId): Promise<PurchaseOutcome> {
   if (!userId) return { status: 'signed_out' }
-  return startCheckout()
+  return startCheckout(plan)
 }
 
 /** Nothing to restore on web: the entitlement row is read on every refresh. */
