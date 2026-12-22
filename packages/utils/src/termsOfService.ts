@@ -12,7 +12,7 @@
 // packages/utils/src/__tests__/termsOfService.test.ts guards the structure and
 // the claims that must (or must never) appear.
 
-export const TERMS_LAST_UPDATED = 'October 1, 2026'
+export const TERMS_LAST_UPDATED = 'December 23, 2026'
 export const TERMS_CONTACT_EMAIL = 'teamocsph@gmail.com'
 export const TERMS_OPERATOR = 'Online Creative Solutions'
 
@@ -78,10 +78,10 @@ export const TERMS_SECTIONS: TermsSection[] = [
     title: 'Free features and Iskotify Full Access',
     blocks: [
       'Iskotify’s core features are free to use, and there are no ads. They stay free: the diagnostic, flashcards, Study Sprint, notes, scholarships, the Estimated Admission Score, one full mock exam per exam and a set number of practice questions each day. Answer explanations stay free for everyone.',
-      'Iskotify Full Access is an optional one-time purchase. It unlocks unlimited practice questions and unlimited full mock exams. It isn’t a subscription: you pay once.',
-      'Full Access may not be on sale yet everywhere Iskotify is available. Before you pay, we’ll show you the price and what Full Access includes.',
-      'Full Access belongs to your Iskotify account, so you need to be signed in to buy it. Once you buy Full Access, you keep it for as long as we offer Iskotify, on every device you sign in to.',
-      'In the Android app, you buy Full Access through Google Play, and Google Play’s refund process applies. You can also buy it on other Iskotify platforms where it’s offered. However you bought it, you can email us for a refund if Full Access doesn’t work as described and we can’t fix it, or where the law gives you a right to one.',
+      'Iskotify Full Access is an optional paid plan for 4, 8 or 12 months. It unlocks unlimited practice questions and unlimited full mock exams until the plan ends. You pay once for the months you choose, and it doesn’t renew by itself.',
+      'Full Access may not be on sale yet everywhere Iskotify is available. Before you pay, we’ll show you the price, how long the plan lasts and what Full Access includes.',
+      'Full Access belongs to your Iskotify account, so you need to be signed in to buy it. Full Access lasts until the end date shown in your profile, on every device you sign in to. If you buy again before it ends, the new months are added to that date.',
+      'In the Android app, you buy Full Access through Google Play, and Google Play’s refund process applies. You can also buy it on other Iskotify platforms where it’s offered. However you bought it, you can email us for a refund if Full Access doesn’t work as described and we can’t fix it, or where the law gives you a right to one. A refund ends the time that purchase added. Other plans you paid for stay.',
       'If you’re under 18, buy Full Access only with your parent or guardian’s permission. If a purchase was made without it, your parent or guardian can email us about it.',
     ],
   },

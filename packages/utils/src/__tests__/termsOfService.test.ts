@@ -17,7 +17,7 @@ const section = (title: string) => JSON.stringify(TERMS_SECTIONS.find(s => s.tit
 
 describe('terms of service content (shared by the app and the website)', () => {
   it('carries the current "last updated" date, the operator and the contact address', () => {
-    expect(TERMS_LAST_UPDATED).toBe('October 1, 2026')
+    expect(TERMS_LAST_UPDATED).toBe('December 23, 2026')
     expect(TERMS_OPERATOR).toBe('Online Creative Solutions')
     expect(TERMS_CONTACT_EMAIL).toBe('teamocsph@gmail.com')
     expect(text).toContain('teamocsph@gmail.com')
@@ -68,12 +68,15 @@ describe('terms of service content (shared by the app and the website)', () => {
     expect(text).not.toMatch(/AI Coach/i)
   })
 
-  it('keeps the core free and describes the optional one-time Full Access honestly', () => {
+  it('keeps the core free and describes the optional Full Access plans honestly', () => {
     const paid = section('Free features and Iskotify Full Access')
     expect(paid).toMatch(/core features are free/)
     expect(paid).toMatch(/stay free/)
-    expect(paid).toMatch(/optional one-time purchase/)
-    expect(paid).toMatch(/isn’t a subscription/)
+    expect(paid).toMatch(/optional paid plan for 4, 8 or 12 months/)
+    expect(paid).toMatch(/doesn’t renew by itself/)
+    expect(paid).toMatch(/new months are added to that date/)
+    expect(paid).toMatch(/A refund ends the time that purchase added/)
+    expect(paid).not.toMatch(/one-time|for as long as we offer/)
     // What it unlocks, matching the upgrade screen.
     expect(paid).toMatch(/unlimited practice questions/)
     expect(paid).toMatch(/unlimited full mock exams/)
@@ -83,7 +86,7 @@ describe('terms of service content (shared by the app and the website)', () => {
     expect(paid).toMatch(/may not be on sale yet/)
     expect(paid).toMatch(/Before you pay, we’ll show you the price/)
     expect(paid).toMatch(/what Full Access includes/)
-    expect(paid).toMatch(/for as long as we offer Iskotify/)
+    expect(paid).toMatch(/lasts until the end date shown in your profile/)
     // No longer future tense: it can be bought now.
     expect(paid).not.toMatch(/costs money today|may offer Iskotify Full Access|before anyone is asked to pay/)
     expect(TERMS_SUMMARY.join(' ')).not.toMatch(/Iskotify is a free study app/)

@@ -10,7 +10,7 @@
 // date together. packages/utils/src/__tests__/privacyPolicy.test.ts guards the
 // structure and the claims that must (or must never) appear.
 
-export const PRIVACY_LAST_UPDATED = 'October 27, 2026'
+export const PRIVACY_LAST_UPDATED = 'December 23, 2026'
 export const PRIVACY_CONTACT_EMAIL = 'teamocsph@gmail.com'
 export const NPC_WEBSITE = 'privacy.gov.ph'
 
@@ -102,7 +102,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           },
           {
             label: 'Purchases.',
-            text: 'If you buy Iskotify Full Access: whether your account has it, and a record of the purchase (where you bought it, the amount, the date and the payment reference). Your card or wallet details go to the payment service, not to us.',
+            text: 'If you buy Iskotify Full Access: whether your account has it and when it ends, and a record of each purchase (the plan, where you bought it, the amount, the date and the payment reference). Your card or wallet details go to the payment service, not to us.',
           },
         ],
       },
