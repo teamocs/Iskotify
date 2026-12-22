@@ -1,5 +1,7 @@
 import React from 'react'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native'
+import { pressSubmit } from '../../../../test-utils/submitRun'
+import { setWebDialogHost } from '../../../../utils/confirmAction'
 import { Alert } from 'react-native'
 import BlueprintExam from '../[slug]'
 import type { ExamBlueprint } from '../../../../services/examBlueprints'
@@ -266,14 +268,26 @@ describe('BlueprintExam: Batch B', () => {
       fireEvent.press(screen.getByText('Resume where you left off'))
       await waitFor(() => expect(screen.getByText('Review')).toBeTruthy())
       fireEvent.press(screen.getByText('Review'))
-      fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
-      await confirmLast()
+      await pressSubmit(/submit exam/i)
       expect(mockRecordAttempts.mock.calls[0]![0][0].sessionKey).toBe(424242)
     })
   })
 
   // ── Review fixes ───────────────────────────────────────────────────────────
   describe('finish-section confirm after the section clock expired', () => {
+    it('web: the open question closes when the clock moves the student on', async () => {
+      const host = jest.fn()
+      const unregister = setWebDialogHost(host)
+      render(<BlueprintExam />)
+      fireEvent.press(await screen.findByText('Full Mock'))
+      await waitFor(() => expect(screen.getByText('A2?')).toBeTruthy())
+      expect(host).not.toHaveBeenCalled()
+      await act(async () => { jest.advanceTimersByTime(5 * 60_000 + 5_000) })
+      await waitFor(() => expect(screen.getByText('B2?')).toBeTruthy())
+      expect(host).toHaveBeenCalledWith(null)
+      unregister()
+    })
+
     it('is a no-op: it neither moves the student back nor resets the running clock', async () => {
       render(<BlueprintExam />)
       await waitFor(() => expect(screen.getByText('Full Mock')).toBeTruthy())

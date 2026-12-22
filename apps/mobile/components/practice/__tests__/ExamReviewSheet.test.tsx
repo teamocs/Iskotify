@@ -54,9 +54,17 @@ describe('ExamReviewSheet', () => {
     expect(screen.getByText(/1 marked for review\.$/)).toBeTruthy()
   })
 
-  // Fix 2: the whole point — Submit exam must ask for confirmation and
-  // mention the unanswered count, never submit on a single tap.
-  it('does NOT call onSubmit on a single tap of "Submit exam" — it asks for confirmation first', () => {
+  it('submits straight away when every question is answered', () => {
+    const onSubmit = jest.fn()
+    render(<ExamReviewSheet {...baseProps} answeredIdxs={new Set([0, 1, 2, 3])} onSubmit={onSubmit} />)
+    expect(screen.getByText(/can’t change them once you submit/i)).toBeTruthy()
+    fireEvent.press(screen.getByRole('button', { name: /submit exam/i }))
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(alertSpy).not.toHaveBeenCalled()
+  })
+
+  // Fix 2: with questions left, Submit exam asks once and names the count.
+  it('asks for confirmation first when questions are unanswered', () => {
     const onSubmit = jest.fn()
     render(<ExamReviewSheet {...baseProps} onSubmit={onSubmit} />)
     fireEvent.press(screen.getByRole('button', { name: /submit exam/i }))

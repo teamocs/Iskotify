@@ -1,5 +1,6 @@
 import React from 'react'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native'
+import { reviewAndSubmit } from '../../../test-utils/submitRun'
 import { Alert } from 'react-native'
 import MistakesScreen from '../mistakes'
 
@@ -106,15 +107,7 @@ const row = (questionId: string, questionText: string, over: Record<string, unkn
   correctIndex: 1, explanation: '', setId: null, setPosition: null, topic: 'Algebra', ...over,
 })
 
-async function reviewAndConfirmSubmit(alertSpy: jest.SpyInstance) {
-  fireEvent.press(screen.getByText('Review'))
-  fireEvent.press(await screen.findByRole('button', { name: /submit drill/i }))
-  const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
-  const buttons = call[2] as { text: string; onPress?: () => void }[]
-  await act(async () => {
-    buttons.find(b => b.text.toLowerCase() === 'submit')!.onPress!()
-  })
-}
+const reviewAndConfirmSubmit = () => reviewAndSubmit(/submit drill/i)
 
 describe('Mistakes mode (/practice/mistakes)', () => {
   let alertSpy: jest.SpyInstance
@@ -170,7 +163,7 @@ describe('Mistakes mode (/practice/mistakes)', () => {
     fireEvent.press(screen.getByText('Next'))
     await waitFor(() => expect(screen.getByText('One?')).toBeTruthy())
     fireEvent.press(screen.getByText('w')) // wrong again
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
 
     const rows = mockRecordAttempts.mock.calls[0]![0] as any[]
     // A retry is still UPCAT practice: saved under the upcat listing (feeds the UPCAT estimator and Mistakes).
@@ -216,7 +209,7 @@ describe('Mistakes mode (/practice/mistakes)', () => {
     fireEvent.press(screen.getByText('Next'))
     await waitFor(() => expect(screen.getByText('Second about the passage?')).toBeTruthy())
     fireEvent.press(screen.getByText('x'))
-    await reviewAndConfirmSubmit(alertSpy)
+    await reviewAndConfirmSubmit()
     expect(await screen.findByText('You fixed 1 of 1 mistake.')).toBeTruthy()
   })
 

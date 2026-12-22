@@ -1,5 +1,6 @@
 import React from 'react'
 import { render, fireEvent, screen, act, within } from '@testing-library/react-native'
+import { pressSubmit, reviewAndSubmit } from '../../../test-utils/submitRun'
 import { Share, Alert } from 'react-native'
 import { FlashcardExam } from '../FlashcardExam'
 import { aria } from '../../../test-utils/aria'
@@ -8,16 +9,7 @@ import type { QuizQuestion } from '../../../utils/mcDistractors'
 /** Fix 2: the last question opens a review sheet instead of submitting
  *  directly — drives that flow through to an actual submit() call, the same
  *  way a student who taps through the confirmation would. */
-async function reviewAndConfirmSubmit() {
-  fireEvent.press(screen.getByText('Review'))
-  fireEvent.press(await screen.findByRole('button', { name: /submit quiz/i }))
-  const alertSpy = Alert.alert as jest.Mock
-  const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
-  const buttons = call[2] as { text: string; onPress?: () => void }[]
-  await act(async () => {
-    buttons.find(b => b.text.toLowerCase() === 'submit')!.onPress!()
-  })
-}
+const reviewAndConfirmSubmit = () => reviewAndSubmit(/submit quiz/i)
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -354,14 +346,7 @@ describe('FlashcardExam', () => {
     fireEvent.press(screen.getByText('Blue'))
 
     fireEvent.press(screen.getByText('Review'))
-    fireEvent.press(await screen.findByRole('button', { name: /submit quiz/i }))
-    const alertSpy = Alert.alert as jest.Mock
-    const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
-    const confirmSubmit = buttons.find(b => b.text.toLowerCase() === 'submit')!.onPress!
-    await act(async () => {
-      confirmSubmit() // rapid re-tap before the first submit() settles
-      confirmSubmit()
-    })
+    await pressSubmit(/submit quiz/i, 2)
 
     expect(mockRecordAttempts).toHaveBeenCalledTimes(1)
     expect(mockRecordProgress).toHaveBeenCalledTimes(1)
