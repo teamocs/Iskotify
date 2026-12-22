@@ -6,6 +6,8 @@ import DeckQuizScreen from '../[deckId]'
 // is the h1, one recommended way in with the only primary button, the other
 // modes as rows, and an empty state with one way back (no "← Back" glyph).
 
+// The question bank this device holds (hooks/useFirstDownload.ts): synced, nothing more to fetch.
+jest.mock('../../../../services/questionBank', () => ({ readQuestionBank: async () => ({ size: 0, syncedAt: 1 }) }))
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), push: jest.fn(), replace: jest.fn(), canGoBack: () => true },
   useLocalSearchParams: () => ({ deckId: 'd1', listingSlug: undefined }),
