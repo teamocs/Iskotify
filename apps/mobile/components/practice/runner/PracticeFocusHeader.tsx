@@ -8,16 +8,16 @@ interface Props {
   onLeave: () => void
   /** Spoken name of the leave control. */
   leaveLabel?: string
-  /** Report (flag) the current question. */
-  onFlag?: () => void
-  flagged?: boolean
+  /** Mark the current question to come back to, or clear its mark. */
+  onMark?: () => void
+  marked?: boolean
 }
 
 /**
  * ExamFocusHeader's untimed twin, for the flashcard quiz: the same glass top
  * bar without a timer, so every runner reads as one frame.
  */
-export function PracticeFocusHeader({ title, position, total, answered, onLeave, leaveLabel = 'Leave', onFlag, flagged }: Props) {
+export function PracticeFocusHeader({ title, position, total, answered, onLeave, leaveLabel = 'Leave', onMark, marked }: Props) {
   return (
     <RunnerTopBar
       title={title}
@@ -26,8 +26,8 @@ export function PracticeFocusHeader({ title, position, total, answered, onLeave,
       answered={answered}
       onLeave={onLeave}
       leaveLabel={leaveLabel}
-      onFlag={onFlag}
-      flagged={flagged}
+      onMark={onMark}
+      marked={marked}
     />
   )
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { View, Text, Pressable, ScrollView } from 'react-native'
+import { View, Text, Pressable } from 'react-native'
 import { useLocalSearchParams, router } from 'expo-router'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { ChevronDownOutlined, ChevronUpOutlined, ChevronLeftOutlined } from '@lineiconshq/free-icons'
@@ -37,6 +37,7 @@ import { QuestionNavPanel } from '../../../components/practice/QuestionNavPanel'
 import { useReviewReveal } from '../../../components/practice/useReviewReveal'
 import { RunnerFrame } from '../../../components/practice/runner/RunnerFrame'
 import { RunnerActions } from '../../../components/practice/runner/RunnerActions'
+import { SectionEndedSheet, type SectionEnded } from '../../../components/practice/runner/SectionEndedSheet'
 import { submitQuestionReport } from '../../../services/questionReports'
 import { Screen } from '../../../components/ui/Screen'
 import { Button } from '../../../components/ui/Button'
@@ -53,8 +54,9 @@ import { goBackOr } from '../../../components/explore/DetailTopBar'
 import { usePreventLeave } from '../../../hooks/usePreventLeave'
 import { useBeforeUnloadWarning } from '../../../hooks/useBeforeUnloadWarning'
 import { useExamRunPersistence } from '../../../hooks/useExamRunPersistence'
+import { useReviewMarks } from '../../../hooks/useReviewMarks'
 import { confirmAction } from '../../../utils/confirmAction'
-import { runKeyFor, reorderByIds, reconstructBuiltExamFromRun, remapIndexedById, remapSingleIndex, isRunExpired } from '../../../utils/examRunPersistence'
+import { runKeyFor, reorderByIds, reconstructBuiltExamFromRun, remapIndexedById, remapIndexes, remapSingleIndex, isRunExpired } from '../../../utils/examRunPersistence'
 import { fullMockAllowedNow } from '../../../services/premiumGate'
 import { usePremium } from '../../../hooks/usePremium'
 import { UpgradeCard, FULL_MOCK_CAP_BODY } from '../../../components/premium/UpgradeCard'
@@ -271,6 +273,7 @@ export default function BlueprintExam() {
   const seenRef = useRef<Map<string, number>>(new Map())
   const [idx, setIdx] = useState(0)
   const [answers, setAnswers] = useState<Record<number, number>>({})
+  const { marked, toggleMark, resetMarks } = useReviewMarks()
   // Question-report state: which indexes were reported + which index the modal is open for.
   const [reported, setReported] = useState<Record<number, boolean>>({})
   const [reportIdx, setReportIdx] = useState<number | null>(null)
@@ -309,6 +312,8 @@ export default function BlueprintExam() {
   const [sectionRemaining, setSectionRemaining] = useState(0)
   // Lowest flat index the user is still allowed to navigate back to (raised as sections expire).
   const [floorIdx, setFloorIdx] = useState(0)
+  // Set when a section's clock ran out and moved the student on, until they continue.
+  const [sectionEnded, setSectionEnded] = useState<SectionEnded | null>(null)
   // Latest section position/clock, so a confirm dialog opened earlier can tell the
   // section moved on (clock expiry) while it was open instead of acting on stale state.
   const sectionIdxRef = useRef(0)
@@ -316,14 +321,6 @@ export default function BlueprintExam() {
   sectionIdxRef.current = sectionIdx
   sectionEndRef.current = sectionEndTime
   const submitRef = useRef<() => void>(() => {})
-  // Question pane (middle scroll zone) — reset to top whenever the question changes
-  // so scroll offset never carries over between questions.
-  const qPaneRef = useRef<ScrollView>(null)
-
-  useEffect(() => {
-    qPaneRef.current?.scrollTo({ y: 0, animated: false })
-  }, [idx])
-
   // Per-question timing (Task D): starts once the exam actually begins (not
   // during 'prestart' dwell time), then accumulates elapsed ms per flat index
   // as idx changes — revisits (navigating back) add onto the same index's
@@ -441,6 +438,7 @@ export default function BlueprintExam() {
       questionIds: questions.map(fq => fq.q.questionId),
       sectionNames: questions.map(fq => fq.sectionName),
       answers,
+      marked: [...marked],
       idx,
       sectionIdx,
       floorIdx,
@@ -448,7 +446,7 @@ export default function BlueprintExam() {
       sectionEndTime,
       startedAt,
     }).catch(err => console.warn('[exam/[slug]] saveRun failed:', err))
-  }, [running, slug, examMode, questions, answers, idx, sectionIdx, floorIdx, endTime, sectionEndTime, startedAt, saveRun])
+  }, [running, slug, examMode, questions, answers, marked, idx, sectionIdx, floorIdx, endTime, sectionEndTime, startedAt, saveRun])
 
   // Fix 1: leave-confirmation — guards the back gesture, the Android hardware
   // back button, and the explicit ‹ button (all the same "remove this screen"
@@ -516,6 +514,7 @@ export default function BlueprintExam() {
     // positions, which would land on the wrong question.
     const newIds = flat.map(fq => fq.q.questionId)
     setAnswers(remapIndexedById(run.questionIds, newIds, run.answers))
+    resetMarks(remapIndexes(run.questionIds, newIds, run.marked ?? []))
     let restoredIdx = remapSingleIndex(run.questionIds, newIds, run.idx)
     let restoredFloor = remapSingleIndex(run.questionIds, newIds, run.floorIdx)
     let restoredSection = run.sectionIdx
@@ -798,6 +797,14 @@ export default function BlueprintExam() {
       }
       if (state.sectionIdx !== sectionIdx) {
         const nb = bounds[state.sectionIdx]!
+        const ended = bounds.slice(sectionIdx, state.sectionIdx).map(b => b.name)
+        // Say so (never a silent jump), in place of whatever sheet was open.
+        send('CLOSE_REVIEW')
+        setReportIdx(null)
+        setSectionEnded(prev => ({
+          ended: [...(prev?.ended ?? []), ...ended],
+          next: { name: nb.name, questions: nb.end - nb.start, minutes: Math.max(1, Math.round((state.sectionEndTime - now) / 60_000)) },
+        }))
         setSectionIdx(state.sectionIdx)
         setIdx(nb.start)
         setFloorIdx(nb.start)
@@ -808,7 +815,7 @@ export default function BlueprintExam() {
     tick()
     const id = setInterval(tick, 1000)
     return () => clearInterval(id)
-  }, [running, sectionBlocked, sectionEndTime, sectionIdx, bounds, runRef])
+  }, [running, sectionBlocked, sectionEndTime, sectionIdx, bounds, runRef, send])
 
   // ── Redesign M2: render ───────────────────────────────────────────────────
   // Every phase keeps one primary (maroon) action. The exam phase is a focus
@@ -1103,7 +1110,6 @@ export default function BlueprintExam() {
   const q = fq.q
   const sel = answers[idx]
   const answeredIdxs = new Set(Object.keys(answers).map(Number))
-  const flaggedIdxs = new Set(Object.keys(reported).map(Number))
   const isLast = idx === questions.length - 1
   const canGoBack = idx > floorIdx
   // Section lock (section-blocked blueprints): navigation stays inside the current
@@ -1161,7 +1167,7 @@ export default function BlueprintExam() {
   // exam finishes its section explicitly, and Previous never crosses floorIdx.
   return (
     <RunnerFrame
-      scrollRef={qPaneRef}
+      pageKey={idx}
       columnTestID="exam-reading-column"
       header={
         <ExamFocusHeader
@@ -1172,8 +1178,8 @@ export default function BlueprintExam() {
           remaining={remaining}
           sectionRemaining={sectionBlocked ? sectionRemaining : null}
           onLeave={leave}
-          onFlag={() => setReportIdx(idx)}
-          flagged={!!reported[idx]}
+          onMark={() => { if (!submitting) toggleMark(idx) }}
+          marked={marked.has(idx)}
         />
       }
       question={
@@ -1185,6 +1191,8 @@ export default function BlueprintExam() {
           imageAlt={q.imageAlt}
           imageWidth={q.imageWidth}
           imageHeight={q.imageHeight}
+          reported={!!reported[idx]}
+          onReport={() => setReportIdx(idx)}
         />
       }
       options={options}
@@ -1207,7 +1215,7 @@ export default function BlueprintExam() {
           total={questions.length}
           currentIdx={idx}
           answeredIdxs={answeredIdxs}
-          flaggedIdxs={flaggedIdxs}
+          markedIdxs={marked}
           floorIdx={floorIdx}
           ceilIdx={sectionEnd}
           onJump={jump}
@@ -1222,7 +1230,7 @@ export default function BlueprintExam() {
         total={questions.length}
         currentIdx={idx}
         answeredIdxs={answeredIdxs}
-        flaggedIdxs={flaggedIdxs}
+        markedIdxs={marked}
         floorIdx={floorIdx}
         ceilIdx={sectionEnd}
         sections={sectionChips}
@@ -1231,6 +1239,8 @@ export default function BlueprintExam() {
         onClose={() => send('CLOSE_REVIEW')}
         onSubmit={() => { void submit() }}
       />
+
+      <SectionEndedSheet notice={running ? sectionEnded : null} onContinue={() => setSectionEnded(null)} />
 
       <ReportQuestionModal
         visible={reportIdx !== null}

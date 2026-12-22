@@ -49,8 +49,9 @@ describe('ExamReviewSheet', () => {
   })
 
   it('flags a reported question distinctly from plain unanswered/answered', () => {
-    render(<ExamReviewSheet {...baseProps} flaggedIdxs={new Set([1])} />)
-    expect(screen.getByLabelText('Question 2, unanswered, flagged')).toBeTruthy()
+    render(<ExamReviewSheet {...baseProps} markedIdxs={new Set([1])} />)
+    expect(screen.getByLabelText('Question 2, unanswered, marked for review')).toBeTruthy()
+    expect(screen.getByText(/1 marked for review\.$/)).toBeTruthy()
   })
 
   // Fix 2: the whole point — Submit exam must ask for confirmation and

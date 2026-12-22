@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { View, Text, ScrollView } from 'react-native'
+import { View, Text } from 'react-native'
 import { useLocalSearchParams, router } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { useDb } from '../../../hooks/useDb'
@@ -40,8 +40,9 @@ import { useBeforeUnloadWarning } from '../../../hooks/useBeforeUnloadWarning'
 import { useGuestMode } from '../../../hooks/useGuestMode'
 import { GUEST_INTRO_HREF, GUEST_SIGNUP_HREF } from '../../../utils/guestPreview'
 import { useExamRunPersistence } from '../../../hooks/useExamRunPersistence'
+import { useReviewMarks } from '../../../hooks/useReviewMarks'
 import { confirmAction } from '../../../utils/confirmAction'
-import { reorderByIds, remapIndexedById, remapSingleIndex, isRunExpired } from '../../../utils/examRunPersistence'
+import { reorderByIds, remapIndexedById, remapIndexes, remapSingleIndex, isRunExpired } from '../../../utils/examRunPersistence'
 import { buildPreAssessFromUpcat, type UpcatLocalRow } from '../../../utils/preAssessmentSource'
 import { PRE_ASSESS_QUESTIONS } from '../../../data/preAssessment'
 import {
@@ -115,6 +116,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
   const [questions, setQuestions] = useState<PreAssessQuestion[]>([])
   const [idx, setIdx] = useState(0)
   const [answers, setAnswers] = useState<Record<number, number>>({})
+  const { marked, toggleMark, resetMarks } = useReviewMarks()
   // Sitting start (ms): restored from the saved run on resume so duration and the
   // attempt key describe the real sitting.
   const [startedAt, setStartedAt] = useState(() => Date.now())
@@ -159,12 +161,6 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
   const [endTime, setEndTime] = useState<number | null>(null)
   const [remaining, setRemaining] = useState(0)
   const submitRef = useRef<() => void>(() => {})
-  const qPaneRef = useRef<ScrollView>(null)
-
-  useEffect(() => {
-    qPaneRef.current?.scrollTo({ y: 0, animated: false })
-  }, [idx])
-
   // Per-question timing (Task D) — see app/practice/exam/[slug].tsx for the
   // same pattern: starts once questions load (the run starts), then
   // accumulates elapsed ms per index as idx changes.
@@ -352,6 +348,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
     // reorderByIds() compacted away vanished questions.
     const newIds = ordered.map(q => q.id)
     setAnswers(remapIndexedById(run.questionIds, newIds, run.answers))
+    resetMarks(remapIndexes(run.questionIds, newIds, run.marked ?? []))
     const restoredIdx = remapSingleIndex(run.questionIds, newIds, run.idx)
     setIdx(restoredIdx)
     setEndTime(run.endTime)
@@ -390,6 +387,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
       questionIds: questions.map(q => q.id),
       sectionNames: questions.map(q => q.subject),
       answers,
+      marked: [...marked],
       idx,
       sectionIdx: 0,
       floorIdx: 0,
@@ -397,7 +395,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
       sectionEndTime: null,
       startedAt,
     }).catch(err => console.warn('[practice/diagnostic] saveRun failed:', err))
-  }, [running, runKey, target, subjectParam, questions, answers, idx, endTime, startedAt, saveRun])
+  }, [running, runKey, target, subjectParam, questions, answers, marked, idx, endTime, startedAt, saveRun])
 
   // Fix 1: leave-confirmation while running. If the timer submitted while the dialog
   // was open, CONFIRM_LEAVE is refused and nothing guards leaving any more: just go.
@@ -715,7 +713,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
 
   return (
     <RunnerFrame
-      scrollRef={qPaneRef}
+      pageKey={idx}
       header={
         // The subject names the run in the header (the question card carries
         // no coloured eyebrow above the stem).
@@ -726,6 +724,8 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
           answered={answeredIdxs.size}
           remaining={remaining}
           onLeave={leave}
+          onMark={() => { if (!submitting) toggleMark(idx) }}
+          marked={marked.has(idx)}
         />
       }
       question={
@@ -761,7 +761,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
         />
       }
       navPanel={
-        <QuestionNavPanel total={questions.length} currentIdx={idx} answeredIdxs={answeredIdxs} onJump={jump} />
+        <QuestionNavPanel total={questions.length} currentIdx={idx} answeredIdxs={answeredIdxs} markedIdxs={marked} onJump={jump} />
       }
     >
       <ExamReviewSheet
@@ -769,6 +769,7 @@ function DiagnosticRun({ subjectParam, examParamRaw }: { subjectParam?: string; 
         total={questions.length}
         currentIdx={idx}
         answeredIdxs={answeredIdxs}
+        markedIdxs={marked}
         onJump={jump}
         onClose={() => send('CLOSE_REVIEW')}
         onSubmit={() => { void submit() }}

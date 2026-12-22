@@ -285,14 +285,16 @@ describe('BlueprintExam focus mode (redesign M2)', () => {
       expect(Object.assign({}, ...[digits.props.style].flat(Infinity).filter(Boolean)).fontVariant).toEqual(['tabular-nums'])
     })
 
-    it('puts close, the centred subtest and "Question N of M" (tabular), and a flag on the glass top bar', async () => {
+    it('puts close, the centred subtest and "Question N of M" (tabular), and a review flag on the glass top bar; Report sits under the question', async () => {
       await startExam()
       const bar = screen.getByTestId('runner-top-bar')
       expect(within(bar).getByRole('button', { name: 'Leave exam' })).toBeTruthy()
       expect(within(bar).getByText('TM')).toBeTruthy()
       const pos = within(bar).getByText('Question 1 of 2')
       expect(Object.assign({}, ...[pos.props.style].flat(Infinity).filter(Boolean)).fontVariant).toEqual(['tabular-nums'])
-      fireEvent.press(within(bar).getByRole('button', { name: 'Report this question' }))
+      expect(within(bar).getByRole('button', { name: 'Mark for review' })).toBeTruthy()
+      expect(within(bar).queryByRole('button', { name: 'Report this question' })).toBeNull()
+      fireEvent.press(screen.getByRole('button', { name: 'Report this question' }))
       expect(await screen.findByText('Wrong answer')).toBeTruthy()
     })
 

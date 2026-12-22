@@ -36,7 +36,7 @@ export interface QuestionCardProps {
  * UPCAT subtest, diagnostic, flashcard quiz). No card chrome: the question sits
  * straight on the page in title3 (iOS redesign P4), the passage (if any) in a
  * tinted card above it and the figure below it, with a quiet report control at
- * the end when the runner has no flag button in its top bar.
+ * the end where the runner takes reports.
  * The caller supplies the horizontal gutter.
  */
 export function QuestionCard({

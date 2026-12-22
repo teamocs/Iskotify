@@ -73,6 +73,11 @@ export function remapIndexedById<T>(
   return out
 }
 
+/** The same remap for a plain list of indexes (the questions marked for review). */
+export function remapIndexes(originalIds: readonly string[], newIds: readonly string[], idxs: readonly number[]): number[] {
+  return Object.keys(remapIndexedById(originalIds, newIds, Object.fromEntries(idxs.map(i => [i, true])))).map(Number)
+}
+
 /**
  * Same id-based remap as remapIndexedById(), but for a single scalar index
  * (the resumed run's current question / floor position) rather than a whole

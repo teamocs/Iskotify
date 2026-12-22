@@ -1,6 +1,6 @@
 import {
   runKeyFor, reorderByIds, safeParseJson, reconstructBuiltExamFromRun,
-  remapIndexedById, remapSingleIndex,
+  remapIndexedById, remapIndexes, remapSingleIndex,
 } from '../examRunPersistence'
 
 describe('runKeyFor', () => {
@@ -130,6 +130,13 @@ describe('remapIndexedById', () => {
 
   it('ignores an out-of-range old index rather than throwing', () => {
     expect(remapIndexedById(originalIds, originalIds, { 99: 1 })).toEqual({})
+  })
+})
+
+describe('remapIndexes', () => {
+  it('moves each marked question to its new place and drops the ones that are gone', () => {
+    expect(remapIndexes(['q1', 'q2', 'q3'], ['q1', 'q3'], [1, 2])).toEqual([1])
+    expect(remapIndexes(['q1', 'q2'], ['q1', 'q2'], [])).toEqual([])
   })
 })
 

@@ -12,18 +12,18 @@ interface Props {
   /** Section time left when the exam is section-timed; the total becomes secondary. */
   sectionRemaining?: number | null
   onLeave: () => void
-  /** Report (flag) the current question. */
-  onFlag?: () => void
-  flagged?: boolean
+  /** Mark the current question to come back to, or clear its mark. */
+  onMark?: () => void
+  marked?: boolean
 }
 
 /**
  * The timed runners' glass top bar (mock exam, UPCAT subtest, diagnostic):
- * leave · subtest and "Question N of M" · flag, then the timer capsule(s).
+ * leave · subtest and "Question N of M" · review flag, then the timer capsule(s).
  * A section-timed exam leads with the section clock; the total follows.
  */
 export function ExamFocusHeader({
-  title, position, total, answered, remaining, sectionRemaining, onLeave, onFlag, flagged,
+  title, position, total, answered, remaining, sectionRemaining, onLeave, onMark, marked,
 }: Props) {
   const sectionTimed = sectionRemaining != null
   const timers: RunnerTimer[] = sectionTimed
@@ -40,8 +40,8 @@ export function ExamFocusHeader({
       answered={answered}
       onLeave={onLeave}
       leaveLabel="Leave exam"
-      onFlag={onFlag}
-      flagged={flagged}
+      onMark={onMark}
+      marked={marked}
       timers={timers}
     />
   )

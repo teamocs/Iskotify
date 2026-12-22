@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, View } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { XmarkOutlined, StopwatchOutlined, Flag1Outlined, Flag2Outlined } from '@lineiconshq/free-icons'
+import { XmarkOutlined, StopwatchOutlined, Flag1Outlined, Flag1Solid } from '@lineiconshq/free-icons'
 import { useTheme } from '../../../theme/ThemeContext'
-import { layout, radius, spacing } from '../../../theme/tokens'
+import { layout, radius, spacing, weight } from '../../../theme/tokens'
+import { selection } from '../../../lib/haptics'
 import { decorative } from '../../ui/a11y'
 import { Glass } from '../../ui/Glass'
 import { Text } from '../../ui/Text'
@@ -23,30 +24,44 @@ export function fmtClock(totalSecs: number): string {
 /** Seconds at or under which a timer switches to its "almost out" state. */
 export const LOW_TIME_SECS = 60
 
-/** The moments a timer speaks, once each: 5 minutes, then 1 minute. */
+/** The moments a timer warns, once each: 5 minutes, then 1 minute. Latest last. */
 export const TIME_ANNOUNCEMENTS = [
   { secs: 300, words: '5 minutes' },
   { secs: 60, words: '1 minute' },
 ] as const
 
+/** How long "5 minutes left" stays beside the clock. */
+export const TIME_NOTE_MS = 6000
+
 /**
  * Speaks low time once as the clock crosses each mark (never per second, never
- * on mount: a timer resumed under 5 minutes only speaks at the 1-minute mark).
+ * on mount: a timer resumed under 5 minutes only speaks at the 1-minute mark)
+ * and returns the same words to show beside the clock for a few seconds. A
+ * clock that jumps past both marks (device asleep) gives only the true one; the
+ * next section's fresh clock warns again.
  */
-function useLowTimeAnnouncements(label: string, secs: number) {
+function useLowTimeNote(label: string, secs: number): string | null {
   const prev = useRef<number | null>(null)
   const spoken = useRef(new Set<number>())
+  const [note, setNote] = useState<string | null>(null)
   useEffect(() => {
     const before = prev.current
     prev.current = secs
     if (before == null) return
-    for (const mark of TIME_ANNOUNCEMENTS) {
-      if (before > mark.secs && secs <= mark.secs && secs > 0 && !spoken.current.has(mark.secs)) {
-        spoken.current.add(mark.secs)
-        AccessibilityInfo.announceForAccessibility(`${label}: ${mark.words}`)
-      }
-    }
+    if (secs > before + 5) { spoken.current.clear(); setNote(null) } // a new clock
+    const crossed = TIME_ANNOUNCEMENTS.filter(m => before > m.secs && secs <= m.secs && secs > 0 && !spoken.current.has(m.secs))
+    const mark = crossed[crossed.length - 1]
+    if (!mark) return
+    crossed.forEach(m => spoken.current.add(m.secs))
+    AccessibilityInfo.announceForAccessibility(`${label}: ${mark.words}`)
+    setNote(`${mark.words} left`)
   }, [label, secs])
+  useEffect(() => {
+    if (!note) return
+    const id = setTimeout(() => setNote(null), TIME_NOTE_MS)
+    return () => clearTimeout(id)
+  }, [note])
+  return note
 }
 
 export interface RunnerTimer {
@@ -60,13 +75,14 @@ export interface RunnerTimer {
 /**
  * A timer capsule: `role="timer"`, tabular numerals, and a spoken
  * "Time left: 04:59". Low time adds a warning tint AND an outline, so the
- * change is never hue-only.
+ * change is never hue-only, and crossing 5 minutes or 1 minute says so in words
+ * beside the clock for a few seconds.
  */
 export function TimerCapsule({ label, secs, emphasis }: RunnerTimer) {
   const { theme: t } = useTheme()
-  const low = secs <= LOW_TIME_SECS
+  const note = useLowTimeNote(label, secs)
+  const low = secs <= LOW_TIME_SECS || note != null
   const fg = low ? t.warningStrong : emphasis ? t.textPrimary : t.textSecondary
-  useLowTimeAnnouncements(label, secs)
   return (
     <View
       accessible
@@ -90,6 +106,7 @@ export function TimerCapsule({ label, secs, emphasis }: RunnerTimer) {
       >
         {fmtClock(secs)}
       </Text>
+      {note ? <Text role="footnote" color={fg} chrome style={weight('600')}>{note}</Text> : null}
     </View>
   )
 }
@@ -103,22 +120,21 @@ export interface RunnerTopBarProps {
   onLeave: () => void
   /** Spoken name of the close control. */
   leaveLabel?: string
-  /** Report (flag) the current question. Omit where a runner has no reporting. */
-  onFlag?: () => void
-  /** The current question was already reported. */
-  flagged?: boolean
+  /** Mark the current question to come back to, or clear its mark. */
+  onMark?: () => void
+  marked?: boolean
   /** Countdown capsules, most important first. */
   timers?: RunnerTimer[]
 }
 
 /**
  * The runner's translucent glass top bar (iOS redesign P4): a close glass
- * circle, the centred name over "Question N of M" (tabular figures), a flag
- * button, then the timer capsule(s) and a thin 4pt answered-progress bar.
+ * circle, the centred name over "Question N of M" (tabular figures), a
+ * mark-for-review flag, then the timer capsule(s) and a thin 4pt answered-progress bar.
  * Text sits on glass in textPrimary/textSecondary (never accentText).
  */
 export function RunnerTopBar({
-  title, position, total, answered, onLeave, leaveLabel = 'Leave', onFlag, flagged = false, timers = [],
+  title, position, total, answered, onLeave, leaveLabel = 'Leave', onMark, marked = false, timers = [],
 }: RunnerTopBarProps) {
   const { theme: t } = useTheme()
   const spacer = <View style={{ width: layout.headerButton.hit }} />
@@ -133,13 +149,13 @@ export function RunnerTopBar({
             Question {position} of {total}
           </Text>
         </View>
-        {onFlag ? (
+        {onMark ? (
           <GlassIconButton
-            icon={flagged ? Flag2Outlined : Flag1Outlined}
-            accessibilityLabel={flagged ? 'Reported' : 'Report this question'}
-            accessibilityHint={flagged ? undefined : 'Tell us what is wrong with it'}
-            onPress={onFlag}
-            disabled={flagged}
+            icon={marked ? Flag1Solid : Flag1Outlined}
+            iconColor={marked ? t.warningStrong : undefined}
+            accessibilityLabel={marked ? 'Remove review mark' : 'Mark for review'}
+            accessibilityHint={marked ? undefined : 'Shows a flag on it in the question list'}
+            onPress={() => { selection(); onMark() }}
           />
         ) : spacer}
       </View>

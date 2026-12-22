@@ -683,6 +683,9 @@ export const MIGRATIONS = [
   `CREATE INDEX IF NOT EXISTS question_attempts_source_question_idx ON question_attempts (source_table, question_id, answered_at)`,
   // ── Plans: when the cached Full Access ends (epoch ms); NULL = no end date ──
   `ALTER TABLE user_settings ADD COLUMN premium_expires_at INTEGER`,
+
+  // UX audit F16: the questions marked for review in an in-progress run (JSON indexes).
+  `ALTER TABLE exam_runs ADD COLUMN marked TEXT NOT NULL DEFAULT '[]'`,
 ]
 
 export function createDrizzleClient(rawDb: SQLiteDatabase) {

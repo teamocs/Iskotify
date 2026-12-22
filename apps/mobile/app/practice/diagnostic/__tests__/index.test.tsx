@@ -570,6 +570,13 @@ describe('DiagnosticExam', () => {
       expect(flat(clock).fontVariant).toEqual(['tabular-nums'])
     })
 
+    it('F16: a question can be marked for review and the overview shows it', async () => {
+      await start()
+      fireEvent.press(screen.getByRole('button', { name: 'Mark for review' }))
+      fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
+      expect((await screen.findAllByLabelText(/^Question 1, unanswered, marked for review/)).length).toBeGreaterThan(0)
+    })
+
     it('has a 44pt, named Leave control', async () => {
       await start()
       const leave = screen.getByRole('button', { name: 'Leave exam' })

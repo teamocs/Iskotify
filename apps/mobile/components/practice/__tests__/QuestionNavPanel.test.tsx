@@ -7,7 +7,7 @@ const base = {
   total: 6,
   currentIdx: 2,
   answeredIdxs: new Set([0, 1]),
-  flaggedIdxs: new Set([4]),
+  markedIdxs: new Set([4]),
   floorIdx: 0,
   onJump: jest.fn(),
 }
@@ -24,7 +24,7 @@ describe('QuestionNavPanel (desktop side panel)', () => {
   it('names every cell by number and state, and names the current one "current question"', () => {
     render(<QuestionNavPanel {...base} />)
     expect(screen.getByLabelText('Question 1, answered')).toBeTruthy()
-    expect(screen.getByLabelText('Question 5, unanswered, flagged')).toBeTruthy()
+    expect(screen.getByLabelText('Question 5, unanswered, marked for review')).toBeTruthy()
     expect(screen.getByLabelText('Question 3, unanswered, current question')).toBeTruthy()
     expect(screen.getAllByLabelText(/current question/)).toHaveLength(1)
   })
@@ -85,7 +85,7 @@ describe('QuestionNavPanel: section ceiling (B1)', () => {
 
   it('locks cells at and beyond ceilIdx and never jumps into them', () => {
     render(<QuestionNavPanel {...base} ceilIdx={4} />)
-    const cell = screen.getByLabelText('Question 5, unanswered, flagged, locked until you finish this section')
+    const cell = screen.getByLabelText('Question 5, unanswered, marked for review, locked until you finish this section')
     expect(aria(cell, 'aria-disabled')).toBe(true)
     fireEvent.press(cell)
     expect(base.onJump).not.toHaveBeenCalled()
