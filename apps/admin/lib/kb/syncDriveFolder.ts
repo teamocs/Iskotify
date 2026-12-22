@@ -97,6 +97,7 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder'
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const MAX_SHEET_BYTES = 10 * 1024 * 1024
 const MAX_FIGURE_BYTES = 5 * 1024 * 1024 // question-media bucket limit
+const FIGURE_UPLOADS = 8 // at the same time
 const IMPORT_CHUNK = 1000
 const MAX_AI_CALLS = 6
 const KEEP_REJECTED = 50
@@ -400,32 +401,49 @@ async function attachFigures(
   media: MediaStore,
 ): Promise<MissingFigure[]> {
   const missing: MissingFigure[] = []
+  const wanted = new Map<string, { img: DriveEntry; contentType: string }>()
+  const imageOf = new Map<KbRow, string>()
   for (const row of rows) {
     row.image_url = null
     row.image_alt = row.figure_caption || null
     row.image_width = null
     row.image_height = null
     if (!row.figure_file) continue
-
     const img = images.get(pathKey(csv.path, row.figure_file))
     const contentType = img ? mimeForExt(img.name) : null
-    if (!img || !contentType || (img.size ?? 0) > MAX_FIGURE_BYTES) {
-      missing.push({ question_id: row.question_id, file: row.figure_file, caption: row.figure_caption })
-      continue
-    }
-    let stored = cache.get(img.id)
-    if (!stored) {
+    if (!img || !contentType || (img.size ?? 0) > MAX_FIGURE_BYTES) continue
+    imageOf.set(row, img.id)
+    if (!cache.has(img.id)) wanted.set(img.id, { img, contentType })
+  }
+
+  // One at a time, a file with 150 figures outlived the 60 s function, and every
+  // later run started it again from the beginning.
+  const queue = [...wanted.values()]
+  const upload = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const { img, contentType } = next
       const bytes = await drive.downloadBytes(img)
-      if (!bytes || bytes.length === 0 || bytes.length > MAX_FIGURE_BYTES) {
-        missing.push({ question_id: row.question_id, file: row.figure_file, caption: row.figure_caption })
-        continue
-      }
+      if (!bytes || bytes.length === 0 || bytes.length > MAX_FIGURE_BYTES) continue
       const ext = img.name.split('.').pop()!.toLowerCase()
       const key = `${createHash('sha256').update(bytes).digest('hex')}.${ext}`
       const url = await media.upload(key, bytes, contentType)
       const size = readImageSize(bytes)
-      stored = { url, width: size?.width ?? null, height: size?.height ?? null }
-      cache.set(img.id, stored)
+      cache.set(img.id, { url, width: size?.width ?? null, height: size?.height ?? null })
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: FIGURE_UPLOADS }, upload))
+  } catch (err) {
+    queue.length = 0 // the file has failed: the other workers stop too
+    throw err
+  }
+
+  for (const row of rows) {
+    if (!row.figure_file) continue
+    const stored = cache.get(imageOf.get(row) ?? '')
+    if (!stored) {
+      missing.push({ question_id: row.question_id, file: row.figure_file, caption: row.figure_caption })
+      continue
     }
     row.image_url = stored.url
     row.image_width = stored.width
