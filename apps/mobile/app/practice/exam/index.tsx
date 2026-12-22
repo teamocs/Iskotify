@@ -1,13 +1,16 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { View, Text, Pressable } from 'react-native'
-import { router } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { ChevronLeftOutlined, FileQuestionOutlined } from '@lineiconshq/free-icons'
 import { useDb } from '../../../hooks/useDb'
+import { useFirstDownload } from '../../../hooks/useFirstDownload'
 import { getExamBlueprint, getRunnableCountsByCategory, listPublishedBlueprintSlugs, type ExamBlueprint } from '../../../services/examBlueprints'
 import { plannedItemCount, examMinutes } from '../../../utils/examBuilder'
 import { mockCoverage, type MockCoverage } from '../../../utils/mockCoverage'
 import { getListingMockBest, getListingAccuracy } from '../../../services/homeAggregates'
+import { listUnfinishedExams, type UnfinishedExam } from '../../../services/examRuns'
+import { StillDownloading } from '../../../components/StillDownloading'
 import { Screen } from '../../../components/ui/Screen'
 import { ListRow } from '../../../components/ui/ListRow'
 import { StatNumber } from '../../../components/ui/StatNumber'
@@ -23,6 +26,11 @@ type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; row
 
 function length(minutes: number): string {
   return minutes < 60 ? `${minutes} min` : `${Math.round((minutes / 60) * 10) / 10} h`
+}
+
+/** "Resume, 12 of 180 answered"; a run whose clock ran out can only be handed in. */
+function unfinishedLabel(run: UnfinishedExam): string {
+  return `${run.expired ? 'Time ran out' : 'Resume'}, ${run.answered} of ${run.total} answered`
 }
 
 /**
@@ -75,6 +83,20 @@ export default function ExamPicker() {
     return () => { cancelled = true }
   }, [db, attempt])
 
+  // Opened before the first download finished: no exam to take may only mean "not yet".
+  const empty = state.status === 'ready' && !state.rows.some(r => r.ready)
+  const download = useFirstDownload(empty, () => setAttempt(n => n + 1))
+
+  // Read again on every visit: the student comes back here from the exam itself.
+  const [unfinished, setUnfinished] = useState<Map<string, UnfinishedExam>>(new Map())
+  useFocusEffect(useCallback(() => {
+    let cancelled = false
+    listUnfinishedExams(db, Date.now())
+      .then(runs => { if (!cancelled) setUnfinished(runs) })
+      .catch(e => console.warn('[practice/exam] unfinished runs failed:', e))
+    return () => { cancelled = true }
+  }, [db]))
+
   const back = (
     <Pressable
       onPress={() => router.back()}
@@ -102,12 +124,14 @@ export default function ExamPicker() {
           </Text>
         </View>
 
-        {state.status === 'loading' ? (
+        {state.status === 'loading' || (empty && download === 'checking') ? (
           <View accessible accessibilityLabel="Loading mock exams" aria-busy style={{ gap: spacing.sm }}>
             {[0, 1, 2].map(i => <Skeleton key={i} height={64} radius={radius.group} />)}
           </View>
         ) : state.status === 'error' ? (
           <ErrorState title="Couldn't load mock exams" onRetry={() => setAttempt(n => n + 1)} />
+        ) : empty && download === 'downloading' ? (
+          <StillDownloading title="Getting the mock exams ready" />
         ) : state.rows.length === 0 ? (
           <EmptyState
             icon={<Lineicons icon={FileQuestionOutlined} size={24} color={t.textSecondary} />}
@@ -116,14 +140,17 @@ export default function ExamPicker() {
           />
         ) : (
           <View style={{ backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' }}>
-            {state.rows.map(({ bp, best, ready, items, coverage }, i) => (
+            {state.rows.map(({ bp, best, ready, items, coverage }, i) => {
+              const run = unfinished.get(bp.slug)
+              const detail = run ? unfinishedLabel(run) : null
+              return (
               <View key={bp.slug} style={i === 0 ? undefined : { borderTopWidth: 1, borderTopColor: t.divider }}>
                 {ready ? (
                 <ListRow
                   title={bp.name}
-                  subtitle={`${coverage.label} · ${items} items · ${length(examMinutes(bp))}`}
-                  accessibilityLabel={`${bp.name}, ${coverage.label}, ${items} items, ${length(examMinutes(bp))}, ${best == null ? 'not taken yet' : `best ${best}%`}`}
-                  trailing={<StatNumber value={best == null ? '–' : `${best}%`} label={best == null ? 'New' : 'Best'} />}
+                  subtitle={detail ?? `${coverage.label} · ${items} items · ${length(examMinutes(bp))}`}
+                  accessibilityLabel={`${bp.name}, ${detail ? `${detail}, ` : ''}${coverage.label}, ${items} items, ${length(examMinutes(bp))}, ${best != null ? `best ${best}%` : run ? 'no score yet' : 'not taken yet'}`}
+                  trailing={<StatNumber value={best == null ? '–' : `${best}%`} label={best != null ? 'Best' : run ? 'Started' : 'New'} />}
                   onPress={() => router.push(`/practice/exam/${bp.slug}`)}
                 />
                 ) : (
@@ -135,7 +162,8 @@ export default function ExamPicker() {
                   />
                 )}
               </View>
-            ))}
+              )
+            })}
           </View>
         )}
       </View>

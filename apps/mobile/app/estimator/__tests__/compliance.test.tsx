@@ -68,6 +68,7 @@ const BANNED_PATTERNS: RegExp[] = [
   /\bpass(ed)?\b/i,
   /\bfail(ed)?\b/i,
   /guarantee/i,
+  /unlikely/i,
 ]
 
 // Exact phrases where a banned pattern is allowed to match because the
@@ -117,7 +118,7 @@ describe('Estimator compliance', () => {
   beforeEach(() => jest.clearAllMocks())
 
   it('the disclaimer modal contains no banned claims outside its own negations', () => {
-    const r = render(<ScoreDisclaimerModal visible onAcknowledge={() => {}} />)
+    const r = render(<ScoreDisclaimerModal visible onAcknowledge={() => {}} onLeave={() => {}} />)
     assertCompliant(r, 'disclaimer modal')
   })
 

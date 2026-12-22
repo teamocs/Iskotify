@@ -38,6 +38,7 @@ import { radius, spacing, weight } from '../../theme/tokens'
 import { getSettings } from '../../services/settings'
 import { listRunnableBlueprints } from '../../services/examBlueprints'
 import { hasReviewContent } from '../../services/practiceSignals'
+import { confirmRemoveFocus } from '../../utils/confirmRemoveFocus'
 import { matchScholarship, scholarshipProfileIncomplete, studentProfileFromSettings } from '../../utils/scholarshipMatch'
 import type { MatchResult, StudentProfile } from '../../utils/scholarshipMatch'
 
@@ -443,7 +444,7 @@ export default function ListingDetailScreen() {
           accessibilityHint={inFocus ? undefined : 'Pins it to Today with a countdown'}
           variant="secondary"
           icon={<Lineicons icon={inFocus ? CheckCircle1Outlined : Bookmark1Outlined} size={16} color={t.accentText} />}
-          onPress={() => (inFocus ? removeListing(slug) : addListing(slug))}
+          onPress={() => (inFocus ? confirmRemoveFocus(() => removeListing(slug)) : addListing(slug))}
         />
         {isExam ? (
           <Button

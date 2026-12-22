@@ -6,6 +6,8 @@ import { schoolSheetOptions } from '../../../components/schools/schoolSheet'
 import { aria } from '../../../test-utils/aria'
 import { countPrimaryActions } from '../../../test-utils/primaryActions'
 
+const mockConfirm = jest.fn()
+jest.mock('../../../utils/confirmAction', () => ({ confirmAction: (...a: unknown[]) => mockConfirm(...a) }))
 jest.mock('@lineiconshq/react-native-lineicons', () => ({ Lineicons: () => null }))
 
 jest.mock('expo-router', () => ({
@@ -99,6 +101,7 @@ const showSegment = (name: 'Overview' | 'Courses' | 'Admissions') =>
 describe('SchoolProfileScreen', () => {
   const realOS = Platform.OS
   beforeEach(() => {
+  mockConfirm.mockReset()
     mockBank.mockResolvedValue({ size: 0, syncedAt: 1 })
     jest.clearAllMocks()
     failFirst = false
@@ -246,11 +249,25 @@ describe('SchoolProfileScreen', () => {
     expect(mockFocus.addListing).toHaveBeenCalledWith('upcat')
   })
 
-  it('once in focus, the capsule says so and removes on press', async () => {
+  it('once in focus, the primary practises for the exam and removing asks first', async () => {
+    const { router } = require('expo-router')
+    mockFocus.inFocus = true
+    mockHasReview.mockResolvedValue(true)
+    render(<SchoolProfileScreen />)
+    fireEvent.press(await screen.findByRole('button', { name: 'Practise for this exam' }))
+    expect(router.push).toHaveBeenCalledWith('/practice/start/upcat')
+    expect(countPrimaryActions(screen.UNSAFE_root)).toBe(1)
+    fireEvent.press(screen.getByRole('button', { name: 'Focus #2. Remove from my focus' }))
+    expect(mockFocus.removeListing).not.toHaveBeenCalled()
+    act(() => { mockConfirm.mock.calls[0][3]() })
+    expect(mockFocus.removeListing).toHaveBeenCalledWith('upcat')
+  })
+
+  it('in focus with nothing to practise, offers no practice', async () => {
     mockFocus.inFocus = true
     render(<SchoolProfileScreen />)
-    fireEvent.press(await screen.findByRole('button', { name: 'In my focus #2. Remove from my focus' }))
-    expect(mockFocus.removeListing).toHaveBeenCalledWith('upcat')
+    expect(await screen.findByRole('button', { name: 'Focus #2. Remove from my focus' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Practise for this exam' })).toBeNull()
   })
 
   it('opens the exam from inside the sheet (a push onto the root stack)', async () => {

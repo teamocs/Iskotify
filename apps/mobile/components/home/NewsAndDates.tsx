@@ -84,12 +84,6 @@ export function NewsAndDates({ focusedListings, noteReminders, admissionItems, h
   function onPressEntry(item: MergedFeedEntry) {
     if (item.kind === 'reminder') {
       router.push(`/notes/${item.slug}` as never)
-    } else if (item.kind === 'admission') {
-      if (item.slug === 'upcat' || /upcat/i.test(item.title)) {
-        router.push('/practice/exam/upcat' as never)
-      } else {
-        router.push('/(tabs)/explore?section=news' as never)
-      }
     } else if (item.kind === 'listing') {
       router.push(`/listings/${item.slug}` as never)
     } else {

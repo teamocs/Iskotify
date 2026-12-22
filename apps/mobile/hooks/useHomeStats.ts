@@ -64,25 +64,16 @@ export interface HomeStats {
 // ── Pure functions (exported for unit tests) ─────────────────────────────────
 
 /**
- * Day indices (local calendar) for the calendar's "important" markers. Exam and
- * deadline values are date-only (UTC midnight of the calendar date) so they map
- * straight to their own date; reminders are real instants and are bucketed by
- * the LOCAL day, the same calendar the practice days use.
+ * Day indices for the calendar's exam and deadline marks. The values are
+ * date-only (UTC midnight of the calendar date), so they map straight to their
+ * own date. Reminders have a mark of their own (noteReminders).
  */
 export function computeImportantDayIndices(
   focused: { examDate: number | null; deadline: number | null }[],
-  reminders: { reminderAt: number | null }[],
-  offsetMs: number = localDayOffsetMs(),
 ): number[] {
-  return [
-    ...focused.flatMap(r => [
-      r.examDate != null ? calendarDayIndex(r.examDate) : null,
-      r.deadline != null ? calendarDayIndex(r.deadline) : null,
-    ]).filter((d): d is number => d != null),
-    ...reminders
-      .filter(r => r.reminderAt != null)
-      .map(r => localDayIndex(r.reminderAt as number, offsetMs)),
-  ]
+  return focused.flatMap(r => [r.examDate, r.deadline])
+    .filter((ms): ms is number => ms != null)
+    .map(ms => calendarDayIndex(ms))
 }
 
 export function computeStreak(rows: Array<{ answeredAt: number }>): number {
@@ -261,7 +252,7 @@ export function useHomeStats(): HomeStats {
           weakTopics,
           firstTopicId: firstTopicRows[0]?.id ?? null,
           fullName: settingsRows[0]?.fullName ?? '',
-          importantDayIndices: computeImportantDayIndices(focusedRows, reminderRows, offsetMs),
+          importantDayIndices: computeImportantDayIndices(focusedRows),
           practiceDayIndices: dayIndices,
           focusedListings: focusedRows.map(r => ({
             slug: r.slug,
@@ -308,6 +299,7 @@ export function useHomeStats(): HomeStats {
   // Subscribe to 'home:' prefix — background cache refresh notifies us to reload
   useEffect(() => {
     const unsub = subscribe('home:', () => {
+      lastLoadRef.current = 0 // the data changed: the 2 s throttle must not swallow it
       void load()
     })
     return unsub

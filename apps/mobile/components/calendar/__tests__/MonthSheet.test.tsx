@@ -51,7 +51,7 @@ describe('MonthSheet', () => {
     const { getAllByLabelText } = render(
       <MonthSheet visible={true} onClose={jest.fn()} onDayPress={onDayPress} importantDays={new Set()} reminderDays={new Set()} practiceDays={new Set()} />
     )
-    const cells = getAllByLabelText(/^Day /)
+    const cells = getAllByLabelText(/^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, /)
     expect(cells.length).toBeGreaterThan(0)
     fireEvent.press(cells[10]!)
     expect(onDayPress).toHaveBeenCalledTimes(1)

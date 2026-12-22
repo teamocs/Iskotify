@@ -1,16 +1,20 @@
-import { useState, useMemo } from 'react'
-import { View, TextInput, Pressable, StyleSheet } from 'react-native'
+import { useState } from 'react'
+import { View } from 'react-native'
 import { useTheme } from '../../theme/ThemeContext'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { Alarm1Outlined } from '@lineiconshq/free-icons'
-import { iosTextStyle } from '../../theme/tokens'
+import { spacing } from '../../theme/tokens'
+import { localDayIndex } from '../../utils/localDay'
+import { reminderTimes, type ReminderSlot } from '../../utils/reminderTimes'
+import { remindersSupported } from '../../utils/remindersSupported'
+import { Button } from '../ui/Button'
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { Text } from '../ui/Text'
+import { TextField } from '../ui/TextField'
 
 export interface QuickReminderPayload {
   title: string
   type: 'text' | 'checklist'
   content: string           // raw text OR JSON-encoded checklist items
-  reminderAt: number        // ms epoch (noon of dayStartMs by default)
+  reminderAt: number        // ms epoch, always still ahead when saved
 }
 
 interface ChecklistItem {
@@ -26,10 +30,7 @@ interface Props {
   onCancel?: () => void
 }
 
-function noonOfDay(dayStartMs: number): number {
-  const d = new Date(dayStartMs)
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime()
-}
+const TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' })
 
 function makeChecklistId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -40,42 +41,23 @@ export function QuickReminderForm({ dayStartMs, onSave, onOpenEditor, onCancel }
   const [title, setTitle] = useState('')
   const [mode, setMode] = useState<'text' | 'checklist'>('text')
   const [textContent, setTextContent] = useState('')
-  const [items, setItems] = useState<ChecklistItem[]>([{ id: makeChecklistId(), text: '', isChecked: false }])
+  const [items, setItems] = useState<ChecklistItem[]>(() => [{ id: makeChecklistId(), text: '', isChecked: false }])
+  const [now, setNow] = useState(() => Date.now())
+  const [slot, setSlot] = useState<ReminderSlot>('noon')
 
-  const reminderAt = useMemo(() => noonOfDay(dayStartMs), [dayStartMs])
+  const times = reminderTimes(dayStartMs, now)
+  const chosen = times.find(s => s.value === slot) ?? times[0]
   const canSave = title.trim().length > 0
 
-  const styles = useMemo(() => StyleSheet.create({
-    container: { paddingVertical: 8, gap: 12 },
-    input: { backgroundColor: t.surface2, borderColor: t.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, ...iosTextStyle('body', t.textPrimary) },
-    contentInput: { minHeight: 80, textAlignVertical: 'top' },
-    itemRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    itemInput: { flex: 1, backgroundColor: t.surface2, borderColor: t.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, ...iosTextStyle('body', t.textPrimary) },
-    addChecklistBtn: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-    timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    timeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: t.surface2, borderColor: t.border, borderWidth: 1, borderRadius: 980, paddingHorizontal: 12, paddingVertical: 6 },
-    btnRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 8 },
-    btnSecondary: { backgroundColor: 'transparent', paddingHorizontal: 14, minHeight: 44, justifyContent: 'center', borderRadius: 980 },
-    btnPrimary: { backgroundColor: t.accent, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', borderRadius: 980 },
-    btnDisabled: { opacity: 0.4 },
-  }), [t])
-
-  function buildPayload(): QuickReminderPayload {
-    const trimmedTitle = title.trim()
-    if (mode === 'checklist') {
-      const cleanItems = items.filter(i => i.text.trim() !== '')
-      return { title: trimmedTitle, type: 'checklist', content: JSON.stringify(cleanItems), reminderAt }
-    }
-    return { title: trimmedTitle, type: 'text', content: textContent, reminderAt }
-  }
-
-  function handleSave() {
-    if (!canSave) return
-    onSave(buildPayload())
-  }
-
-  function handleOpenEditor() {
-    onOpenEditor(buildPayload())
+  function submit(send: (payload: QuickReminderPayload) => void) {
+    // The form may have been open a while: count again from this moment.
+    const current = Date.now()
+    const time = reminderTimes(dayStartMs, current).find(s => s.value === chosen?.value)
+    if (!time) { setNow(current); return } // it has just gone; show what is left
+    const base = { title: title.trim(), reminderAt: time.at }
+    send(mode === 'checklist'
+      ? { ...base, type: 'checklist', content: JSON.stringify(items.filter(i => i.text.trim() !== '')) }
+      : { ...base, type: 'text', content: textContent })
   }
 
   function updateItem(id: string, text: string) {
@@ -88,79 +70,69 @@ export function QuickReminderForm({ dayStartMs, onSave, onOpenEditor, onCancel }
     })
   }
 
+  if (!chosen) {
+    const today = localDayIndex(now) === localDayIndex(dayStartMs)
+    return (
+      <View style={{ paddingVertical: spacing.sm, gap: spacing.md }}>
+        <Text role="body" color={t.textSecondary}>
+          {today
+            ? 'Too late to set a reminder for today. Pick tomorrow or a later day.'
+            : 'This day has passed. Pick today or a later day to set a reminder.'}
+        </Text>
+        {onCancel ? <Button size="sm" variant="ghost" label="Cancel" onPress={onCancel} /> : null}
+      </View>
+    )
+  }
+
+  // Counted from Save, so no clock time that would drift while typing.
+  const when = chosen.value === 'hour' ? 'an hour after you save' : `${remindersSupported ? 'at ' : ''}${TIME.format(chosen.at)}`
+
   return (
-    <View style={styles.container}>
-      <Text role="footnote" color={t.textSecondary} style={{ fontWeight: '600' }}>Title</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="What's the reminder?"
-        placeholderTextColor={t.textTertiary}
-        value={title}
-        onChangeText={setTitle}
-        accessibilityLabel="Title"
-        // No autoFocus: it would race the Sheet moving screen-reader focus to its title.
-      />
+    <View style={{ paddingVertical: spacing.sm, gap: spacing.lg }}>
+      {/* No autoFocus: it would race the Sheet moving screen-reader focus to its title. */}
+      <TextField label="Title" placeholder="What's the reminder?" value={title} onChangeText={setTitle} />
 
-      {mode === 'text' ? (
-        <>
-          <Text role="footnote" color={t.textSecondary} style={{ fontWeight: '600' }}>Content (optional)</Text>
-          <TextInput
-            style={[styles.input, styles.contentInput]}
-            placeholder="Content (optional)"
-            placeholderTextColor={t.textTertiary}
-            value={textContent}
-            onChangeText={setTextContent}
-            accessibilityLabel="Content (optional)"
-            multiline
-          />
-          <Pressable onPress={() => setMode('checklist')} style={styles.addChecklistBtn}>
-            <Text role="subheadline" color={t.accentText} style={{ fontWeight: '600' }}>+ Add checklist</Text>
-          </Pressable>
-        </>
-      ) : (
-        <>
-          <Text role="footnote" color={t.textSecondary} style={{ fontWeight: '600' }}>Items</Text>
-          {items.map((item, i) => (
-            <View key={item.id} style={styles.itemRow}>
-              <TextInput
-                style={styles.itemInput}
-                placeholder={i === 0 ? 'First item' : 'Add another'}
-                placeholderTextColor={t.textTertiary}
-                value={item.text}
-                onChangeText={txt => updateItem(item.id, txt)}
-                accessibilityLabel={`Item ${i + 1}`}
-              />
-            </View>
-          ))}
-        </>
-      )}
-
-      <View style={styles.timeRow}>
-        <View style={styles.timeChip}>
-          <Lineicons icon={Alarm1Outlined} size={14} color={t.textSecondary} />
-          <Text role="subheadline" color={t.textSecondary} style={{ fontWeight: '600' }}>12:00 PM</Text>
-        </View>
-        <Text role="footnote" color={t.textSecondary} style={{ flexShrink: 1 }}>
-          (custom time available in full editor)
+      <View style={{ gap: spacing.sm }}>
+        <SegmentedControl
+          accessibilityLabel="Reminder time"
+          segments={times}
+          value={chosen.value}
+          onChange={setSlot}
+        />
+        <Text role="footnote" color={t.textSecondary} accessibilityLiveRegion="polite">
+          {remindersSupported ? `Reminds you ${when}.` : `Saved on your calendar for ${when}. A browser can't send the alert.`}
         </Text>
       </View>
 
-      <View style={styles.btnRow}>
-        {onCancel && (
-          <Pressable onPress={onCancel} style={styles.btnSecondary}>
-            <Text role="subheadline" color={t.textSecondary} style={{ fontWeight: '600' }}>Cancel</Text>
-          </Pressable>
-        )}
-        <Pressable onPress={handleOpenEditor} style={styles.btnSecondary}>
-          <Text role="subheadline" color={t.textSecondary} style={{ fontWeight: '600' }}>Open in editor</Text>
-        </Pressable>
-        <Pressable
-          onPress={handleSave}
-          style={[styles.btnPrimary, !canSave && styles.btnDisabled]}
-          disabled={!canSave}
-        >
-          <Text role="subheadline" color={t.textInverse} style={{ fontWeight: '700' }}>Save</Text>
-        </Pressable>
+      {mode === 'text' ? (
+        <View style={{ gap: spacing.xs }}>
+          <TextField
+            label="Content (optional)"
+            placeholder="Anything to remember with it"
+            value={textContent}
+            onChangeText={setTextContent}
+            multiline
+          />
+          <Button size="sm" variant="ghost" label="Make it a checklist" onPress={() => setMode('checklist')} style={{ marginLeft: -spacing.lg }} />
+        </View>
+      ) : (
+        <View style={{ gap: spacing.sm }}>
+          {items.map((item, i) => (
+            <TextField
+              key={item.id}
+              label={`Item ${i + 1}`}
+              placeholder={i === 0 ? 'First item' : 'Add another'}
+              value={item.text}
+              onChangeText={txt => updateItem(item.id, txt)}
+            />
+          ))}
+        </View>
+      )}
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.sm }}>
+        {onCancel ? <Button size="sm" variant="ghost" label="Cancel" onPress={onCancel} /> : null}
+        <Button size="sm" variant="ghost" label="Open in editor" onPress={() => submit(onOpenEditor)} />
+        <Button size="sm" label="Save" disabled={!canSave} onPress={() => submit(onSave)} />
       </View>
     </View>
   )

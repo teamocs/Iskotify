@@ -89,7 +89,7 @@ describe('campusAccessibilityLabel', () => {
   it('includes the program name when present', () => {
     expect(campusAccessibilityLabel({
       ...base, program: 'BS Computer Science', cutoff: 1.55, year: 2025, isEstimate: false, status: 'Unlikely',
-    })).toBe('UP Diliman – BS Computer Science, Unlikely, cutoff 1.55 (2025)')
+    })).toBe('UP Diliman – BS Computer Science, Beyond your current estimate, cutoff 1.55 (2025)')
   })
 
   it('omits the year and "estimate" when not applicable', () => {

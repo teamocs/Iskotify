@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/better-sqlite3'
 import * as schema from '../../db/schema'
 import { CREATE_SQL, MIGRATIONS } from '../../db/client'
 import type { DrizzleClient } from '../../db/client'
-import { saveExamRun, loadExamRun, clearExamRun, type ExamRunState } from '../examRuns'
+import { saveExamRun, loadExamRun, clearExamRun, listUnfinishedExams, type ExamRunState } from '../examRuns'
 
 function makeDb(): DrizzleClient {
   const raw = new Database(':memory:')
@@ -95,5 +95,17 @@ describe('examRuns persistence service', () => {
     await saveExamRun(db, state({ runKey: 'diagnostic:Science', kind: 'diagnostic', idx: 7 }))
     expect((await loadExamRun(db, 'upcat:all:full'))?.idx).toBe(3)
     expect((await loadExamRun(db, 'diagnostic:Science'))?.idx).toBe(7)
+  })
+
+  it('lists unfinished mock exams with how far each got; other kinds and empty runs stay out', async () => {
+    const db = makeDb()
+    await saveExamRun(db, state({ runKey: 'exam:upcat', kind: 'exam', slug: 'upcat', questionIds: ['a', 'b', 'c'], answers: { 0: 1, 2: 0 }, endTime: 1000 }))
+    await saveExamRun(db, state({ runKey: 'exam:acet', kind: 'exam', slug: 'acet', questionIds: ['a'], answers: {}, endTime: 100 }))
+    await saveExamRun(db, state({ runKey: 'exam:empty', kind: 'exam', slug: 'empty', questionIds: [] }))
+    await saveExamRun(db, state({ runKey: 'upcat:all:full', kind: 'upcat', slug: 'x' }))
+    expect([...await listUnfinishedExams(db, 500)]).toEqual([
+      ['upcat', { answered: 2, total: 3, expired: false }],
+      ['acet', { answered: 0, total: 1, expired: true }],
+    ])
   })
 })

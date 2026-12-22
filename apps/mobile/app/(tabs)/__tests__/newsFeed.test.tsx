@@ -55,8 +55,18 @@ jest.mock('../../../services/notifications', () => ({
   cancelNoteReminder: jest.fn().mockResolvedValue(undefined),
 }))
 
+// The question bank this device holds (hooks/useFirstDownload.ts). Default: synced, nothing more to fetch.
+const mockBank = jest.fn(async () => ({ size: 0, syncedAt: 1 }))
+jest.mock('../../../services/questionBank', () => ({ readQuestionBank: () => mockBank() }))
+
+const mockSheet = jest.fn()
+const mockInvalidate = jest.fn()
+jest.mock('../../../services/queryCache', () => ({
+  ...jest.requireActual('../../../services/queryCache'),
+  invalidate: (...a: unknown[]) => mockInvalidate(...a),
+}))
 jest.mock('../../../components/calendar/DateActionSheet', () => ({
-  DateActionSheet: () => null,
+  DateActionSheet: (props: any) => { mockSheet(props); return null },
 }))
 
 jest.mock('../../../components/calendar/MonthSheet', () => ({
@@ -329,5 +339,42 @@ describe('UpdatesScreen', () => {
     render(<UpdatesScreen />)
     // The calendar strip container is rendered (month label — current month)
     expect(screen.getByTestId('updates-calendar-strip')).toBeTruthy()
+  })
+
+  it('a saved reminder refreshes the calendar marks, and the sheet keeps its day while it closes', async () => {
+    const { useDb } = require('../../../hooks/useDb')
+    const values = jest.fn().mockReturnValue(Object.assign(Promise.resolve(), { onConflictDoUpdate: () => Promise.resolve() }))
+    useDb.mockReturnValue({ ...makeDb([]), insert: () => ({ values }) })
+    mockInvalidate.mockReset()
+    render(<UpdatesScreen />)
+    fireEvent.press(await screen.findByRole('button', { name: /, today/ }))
+    const open = mockSheet.mock.calls.at(-1)[0]
+    expect(open.visible).toBe(true)
+    await act(async () => {
+      await open.onSaveReminder({ title: 'Review', type: 'text', content: '', reminderAt: Date.now() + 60_000 })
+    })
+    expect(values).toHaveBeenCalledWith(expect.objectContaining({ title: 'Review' }))
+    expect(mockInvalidate).toHaveBeenCalledWith('home:')
+    const closed = mockSheet.mock.calls.at(-1)[0]
+    expect(closed.visible).toBe(false)
+    expect(closed.dayStartMs).toBe(open.dayStartMs)
+  })
+
+  it('opened before the first download finished: says so, then shows the news when it arrives', async () => {
+    const { useDb } = require('../../../hooks/useDb')
+    const cache = jest.requireActual('../../../services/queryCache')
+    let rows: any[] = []
+    useDb.mockReturnValue({ select: () => ({ from: () => Promise.resolve(rows) }) })
+    cache.invalidate('')
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 0 })
+    try {
+      render(<UpdatesScreen />)
+      expect(await screen.findByText('Getting admissions news ready')).toBeTruthy()
+      expect(screen.queryByText('No admissions news yet')).toBeNull()
+      rows = [URGENT_ROW]
+      mockBank.mockResolvedValue({ size: 9, syncedAt: 5 })
+      await act(async () => { cache.invalidate('') })
+      expect(await screen.findByText('UPCAT Application Now Open')).toBeTruthy()
+    } finally { mockBank.mockResolvedValue({ size: 0, syncedAt: 1 }) }
   })
 })

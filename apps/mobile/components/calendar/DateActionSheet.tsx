@@ -45,6 +45,7 @@ export function DateActionSheet({
     <Sheet visible={visible} title={formatHeader(dayStartMs)} onClose={onClose}>
       {showForm ? (
         <QuickReminderForm
+          key={dayStartMs}
           dayStartMs={dayStartMs}
           onSave={onSaveReminder}
           onOpenEditor={onSaveAndOpenEditor}

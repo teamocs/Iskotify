@@ -5,6 +5,8 @@ import ListingDetailScreen from '../[slug]'
 import { aria } from '../../../test-utils/aria'
 import { countPrimaryActions } from '../../../test-utils/primaryActions'
 
+const mockConfirm = jest.fn()
+jest.mock('../../../utils/confirmAction', () => ({ confirmAction: (...a: unknown[]) => mockConfirm(...a) }))
 jest.mock('@lineiconshq/react-native-lineicons', () => ({ Lineicons: () => null }))
 
 // ── Router / expo ──────────────────────────────────────────────────────────
@@ -153,6 +155,7 @@ function resetMocks() {
 
 describe('ListingDetailScreen — exam', () => {
   beforeEach(() => {
+    mockConfirm.mockReset()
     mockBank.mockResolvedValue({ size: 0, syncedAt: 1 })
     resetMocks()
     const { useDb } = require('../../../hooks/useDb')
@@ -279,11 +282,13 @@ describe('ListingDetailScreen — exam', () => {
     expect(mockFocus.addListing).toHaveBeenCalledWith('upcat')
   })
 
-  it('when saved, the save action says so and removes on press', async () => {
+  it('when saved, the save action says so and removes once confirmed', async () => {
     mockFocus.inFocus = true
     render(<ListingDetailScreen />)
     const saved = await screen.findByRole('button', { name: 'In Focus #1. Remove from Focus' })
     fireEvent.press(saved)
+    expect(mockFocus.removeListing).not.toHaveBeenCalled()
+    act(() => { mockConfirm.mock.calls[0][3]() })
     expect(mockFocus.removeListing).toHaveBeenCalledWith('upcat')
   })
 

@@ -149,12 +149,12 @@ describe('EstimatorScreen', () => {
     expect(screen.queryByText('EEAS Adjustment')).toBeNull()
   })
 
-  it('groups campuses by Likely / Possible / Unlikely, shows cutoff + year, program name, and marks estimates', () => {
+  it('groups campuses by Likely / Possible / Beyond your current estimate, shows cutoff + year, program name, and marks estimates', () => {
     mockState({ status: 'ready', readiness: READY_READINESS as any, result: READY_RESULT as any })
     render(<EstimatorScreen />)
     expect(screen.getByText('Likely')).toBeTruthy()
     expect(screen.getByText('Possible')).toBeTruthy()
-    expect(screen.getByText('Unlikely')).toBeTruthy()
+    expect(screen.getByText('Beyond your current estimate')).toBeTruthy()
     expect(screen.getByText(/BS Computer Science/)).toBeTruthy()
     expect(screen.getAllByText(/2019/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/estimate/i).length).toBeGreaterThan(0)
@@ -163,7 +163,7 @@ describe('EstimatorScreen', () => {
   it('gives each campus row an accessibility label combining campus/program, status, cutoff, year and "estimate"', () => {
     mockState({ status: 'ready', readiness: READY_READINESS as any, result: READY_RESULT as any })
     render(<EstimatorScreen />)
-    expect(screen.getByLabelText('UP Diliman – BS Computer Science, Unlikely, cutoff 1.55 (2025)')).toBeTruthy()
+    expect(screen.getByLabelText('UP Diliman – BS Computer Science, Beyond your current estimate, cutoff 1.55 (2025)')).toBeTruthy()
     expect(screen.getByLabelText('UP Diliman, Possible, cutoff 2.17 (2019), estimate')).toBeTruthy()
     expect(screen.getByLabelText('UP Baguio, Likely, cutoff 2.60 (2019), estimate')).toBeTruthy()
   })
@@ -215,8 +215,8 @@ describe('EstimatorScreen', () => {
       mockState({ status: 'ready', readiness: READY_READINESS as any, result: READY_RESULT as any })
       render(<EstimatorScreen />)
       const ink = (txt: string) => flat(screen.getByText(txt).props.style).color
-      expect(ink('Likely')).toBe(ink('Unlikely'))
-      expect(ink('Possible')).toBe(ink('Unlikely'))
+      expect(ink('Likely')).toBe(ink('Beyond your current estimate'))
+      expect(ink('Possible')).toBe(ink('Beyond your current estimate'))
     })
 
     it('puts the score and its explanation in a side column on desktop', () => {
