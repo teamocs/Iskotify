@@ -10,6 +10,7 @@ import { ThemeProvider } from '../theme/ThemeContext'
 import { lightTheme, radius, weight } from '../theme/tokens'
 import { useDb } from '../hooks/useDb'
 import { RouteFade } from '../components/web/RouteFade'
+import { BootScreen } from '../components/web/BootScreen'
 import { profileScreenOptions } from '../components/navigation/profileSheet'
 import { schoolSheetOptions } from '../components/schools/schoolSheet'
 import { syncOnLaunch } from '../services/sync'
@@ -77,17 +78,7 @@ export default function RootLayout() {
               <WebSetupOverlay />
             </ThemeProvider>
           </DrizzleProvider>
-          {!appReady && (
-            <View style={{
-              position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-              backgroundColor: splashBg, alignItems: 'center', justifyContent: 'center',
-            }}>
-              <Image
-                source={require('../assets/images/icon.png')}
-                style={{ width: 80, height: 80, borderRadius: radius.card }}
-              />
-            </View>
-          )}
+          {!appReady && <BootScreen />}
         </KeyboardProviderCompat>
       </GestureHandlerRootView>
     )

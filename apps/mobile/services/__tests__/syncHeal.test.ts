@@ -472,6 +472,36 @@ describe('syncOnLaunch — guest (catalog only)', () => {
     expect(row).toMatchObject({ full_name: '', consented_at: 0, owner_user_id: '' })
   })
 
+  it('hands over the exams before asking for anything else, and moves the cursor only at the end', async () => {
+    const { raw, db } = seed()
+    const cursor = () => (raw.prepare('SELECT last_synced_at FROM user_settings WHERE id = 1').get() as any).last_synced_at
+    let asked: string[] = []
+    let cursorThen = -1
+    await syncOnLaunch(db as any, {
+      guest: true,
+      onExamsReady: () => { asked = supabaseMock.from.mock.calls.map((c: unknown[]) => c[0]); cursorThen = cursor() },
+    })
+    expect(asked).toEqual(expect.arrayContaining(['upcat_questions', 'upcat_passages', 'exam_blueprints', 'exam_blueprint_sections']))
+    for (const later of ['listings', 'career_courses', 'tertiary_schools', 'course_school_rankings']) expect(asked).not.toContain(later)
+    expect(cursorThen).toBe(0)
+    expect(cursor()).toBeGreaterThan(0)
+  })
+
+  it('a guest who signs in while it runs: the account keeps its own cursor', async () => {
+    const { raw } = seed()
+    const settings: any = { id: 1, selectedListingSlug: '', lastSyncedAt: 0, syncRev: 0 }
+    const live = makeHealSyncDb(raw, settings)
+    await syncOnLaunch(live as any, {
+      guest: true,
+      onExamsReady: () => {
+        settings.ownerUserId = 'user-1'
+        raw.prepare("UPDATE user_settings SET owner_user_id = 'user-1' WHERE id = 1").run()
+      },
+    })
+    const row = raw.prepare('SELECT last_synced_at, sync_rev FROM user_settings WHERE id = 1').get() as any
+    expect(row).toMatchObject({ last_synced_at: 0, sync_rev: 0 })
+  })
+
   it('never touches the backup: no session read, no user_app_data push or pull', async () => {
     const { db } = seed()
     await syncOnLaunch(db as any, { guest: true })

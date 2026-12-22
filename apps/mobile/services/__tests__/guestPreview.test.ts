@@ -78,7 +78,7 @@ describe('startGuestPreview', () => {
       expect(written).not.toHaveProperty(k)
     }
     expect(mockSyncOnLaunch).toHaveBeenCalledTimes(1)
-    expect(mockSyncOnLaunch).toHaveBeenCalledWith(db, { guest: true })
+    expect(mockSyncOnLaunch).toHaveBeenCalledWith(db, { guest: true, onExamsReady: expect.any(Function) })
     // The first-sync overlay is the page's own loading state, not a full-screen cover.
     expect(mockMarkFirstSyncDone).toHaveBeenCalled()
     expect(mockResetAnalytics).toHaveBeenCalled()
@@ -98,6 +98,18 @@ describe('startGuestPreview', () => {
     await (await startGuestPreview(db)).catalog
     await (await startGuestPreview(db)).catalog
     expect(mockSyncOnLaunch).toHaveBeenCalledTimes(1)
+  })
+
+  it('the exams are ready before the rest of the catalog has finished', async () => {
+    let finish = () => {}
+    mockSyncOnLaunch.mockImplementationOnce(async (...a: unknown[]) => {
+      ;(a[1] as { onExamsReady: () => void }).onExamsReady()
+      await new Promise<void>(resolve => { finish = resolve })
+      return undefined
+    })
+    const { db } = makeDb(undefined)
+    await expect((await startGuestPreview(db)).catalog).resolves.toBeUndefined()
+    finish()
   })
 
   it('a failed catalog sync still settles (the page falls back to what is local)', async () => {
