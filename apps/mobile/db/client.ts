@@ -686,6 +686,8 @@ export const MIGRATIONS = [
 
   // UX audit F16: the questions marked for review in an in-progress run (JSON indexes).
   `ALTER TABLE exam_runs ADD COLUMN marked TEXT NOT NULL DEFAULT '[]'`,
+  // UX audit F14: the questions already checked when answers show as you go; NULL = answers at the end.
+  `ALTER TABLE exam_runs ADD COLUMN checked TEXT`,
 ]
 
 export function createDrizzleClient(rawDb: SQLiteDatabase) {

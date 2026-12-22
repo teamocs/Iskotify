@@ -717,4 +717,26 @@ describe('FlashcardExam — logic audit A6', () => {
     expect(second.startTime).toBeGreaterThan(first.startTime)
     dateSpy.mockRestore()
   })
+
+  it('F14: instant mode checks each pick, explains it, finishes in one tap and resets on retake', async () => {
+    render(<FlashcardExam {...DEFAULT_PROPS} questions={QUESTIONS.slice(0, 2)} instant />)
+    fireEvent.press(screen.getByText('3')) // wrong
+    expect(screen.queryByText('Basic arithmetic.')).toBeNull()
+    fireEvent.press(screen.getByRole('button', { name: 'Check my answer' }))
+    expect(screen.getByText('Not quite. The answer is B. Here’s why…')).toBeTruthy()
+    expect(screen.getByText('Basic arithmetic.')).toBeTruthy()
+    fireEvent.press(screen.getByText('4')) // too late to change
+    fireEvent.press(screen.getByText('Next'))
+    fireEvent.press(screen.getByText('Manila'))
+    fireEvent.press(screen.getByRole('button', { name: 'Check my answer' }))
+    await act(async () => { fireEvent.press(screen.getByText('Finish')) })
+    expect(screen.getByText('Quiz complete.')).toBeTruthy()
+    expect(Alert.alert).not.toHaveBeenCalled()
+    expect(mockRecordSession).toHaveBeenCalledWith(expect.objectContaining({ score: 1, total: 2 }))
+
+    fireEvent.press(screen.getByText('Retake quiz'))
+    fireEvent.press(screen.getByText('4'))
+    expect(screen.getByRole('button', { name: 'Check my answer' })).toBeTruthy()
+    expect(screen.queryByText('Basic arithmetic.')).toBeNull()
+  })
 })

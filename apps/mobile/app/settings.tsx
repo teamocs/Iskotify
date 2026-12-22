@@ -15,6 +15,7 @@ import {
   ChevronLeftOutlined,
   Locked1Outlined,
   Bell1Outlined,
+  Bulb2Outlined,
   Alarm1Outlined,
   CalendarDaysOutlined,
   BarChart4Outlined,
@@ -32,6 +33,7 @@ import { PressableScale } from '../components/ui/Pressable'
 import { decorative, focusRing } from '../components/ui/a11y'
 import { useNotifications } from '../hooks/useNotifications'
 import { useHomeStats } from '../hooks/useHomeStats'
+import { useAnswerStyle } from '../hooks/useAnswerStyle'
 import { getSettings } from '../services/settings'
 import { setAnalyticsOptIn } from '../services/consent'
 import { applyAnalyticsConsent } from '../services/analyticsConsent'
@@ -184,6 +186,8 @@ export default function SettingsScreen() {
     )
   }
 
+  const [answerStyle, setAnswerStyle] = useAnswerStyle()
+
   const gap = { marginBottom: spacing.xxl }
 
   return (
@@ -194,6 +198,17 @@ export default function SettingsScreen() {
           subtitle={profileEmail || 'View your profile'}
           leading={<Avatar name={profileName} size={40} />}
           onPress={() => router.push('/profile')}
+        />
+      </InsetGroup>
+
+      <InsetGroup header="Practice" headerLevel={2} inset={false} style={gap} footer="Mock exams, sprints and the diagnostic always show answers at the end.">
+        <InsetRow
+          title="Show answers as you go"
+          subtitle="See the answer and why after each question. Drills have no clock."
+          icon={Bulb2Outlined}
+          numberOfLines={4}
+          switchValue={answerStyle === 'as-you-go'}
+          onSwitchChange={on => setAnswerStyle(on ? 'as-you-go' : 'at-end')}
         />
       </InsetGroup>
 

@@ -9,6 +9,8 @@ import { useRecordProgress } from '../../hooks/useRecordProgress'
 import { useRecordSrs } from '../../hooks/useRecordSrs'
 import { QuestionCard } from './QuestionCard'
 import { OptionList } from './OptionList'
+import { AnswerFeedback } from './AnswerFeedback'
+import { selection, success } from '../../lib/haptics'
 import { ExamReviewSheet } from './ExamReviewSheet'
 import { ResultsScoreCard } from './ResultsScoreCard'
 import { resultCounts, reviewAnswersLabel } from './resultsCopy'
@@ -31,7 +33,7 @@ import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { FileQuestionOutlined } from '@lineiconshq/free-icons'
 import { spacing } from '../../theme/tokens'
 import type { QuizQuestion } from '../../utils/mcDistractors'
-import { createTimingState, onIdxChange, finalizeTiming, type TimingState } from '../../utils/attemptTiming'
+import { createTimingState, onIdxChange, finalizeTiming, stopTiming, type TimingState } from '../../utils/attemptTiming'
 import { buildAttemptRows } from '../../utils/attemptRows'
 
 type Phase = 'exam' | 'results'
@@ -45,10 +47,12 @@ export interface FlashcardExamProps {
   topicId?: string
   /** Pass the launching deckId (or '__full__'/'__weak__'/'__due__' sentinel) for deck quizzes. */
   deckId?: string
+  /** Show the answer and why after each question (default: only on the results). */
+  instant?: boolean
   onExit: () => void
 }
 
-export function FlashcardExam({ title, questions, listingSlug, subtest, topicId, deckId, onExit }: FlashcardExamProps) {
+export function FlashcardExam({ title, questions, listingSlug, subtest, topicId, deckId, instant = false, onExit }: FlashcardExamProps) {
   const db = useDb()
   const { theme: t } = useTheme()
   // Redesign M3: navigator as a side panel on expanded widths, a sheet elsewhere.
@@ -61,6 +65,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
   const [phase, setPhase] = useState<Phase>('exam')
   const [idx, setIdx] = useState(0)
   const [answers, setAnswers] = useState<Record<number, number>>({})
+  const [checked, setChecked] = useState<ReadonlySet<number>>(new Set())
   const { marked, toggleMark, resetMarks } = useReviewMarks()
   const [reported, setReported] = useState<Record<number, boolean>>({})
   // Which question index the report modal is open for (null = closed).
@@ -274,6 +279,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
               fullWidth
               onPress={() => {
                 setAnswers({})
+                setChecked(new Set())
                 setIdx(0)
                 setReported({})
                 resetMarks()
@@ -309,6 +315,14 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
   const answeredIdxs = new Set(Object.keys(answers).map(Number))
   const isLast = idx === questions.length - 1
   const jump = (i: number) => { if (!submitting) setIdx(i) }
+  const revealed = instant && checked.has(idx)
+  const check = () => {
+    if (sel === q.answerIndex) success(); else selection()
+    timingRef.current = stopTiming(timingRef.current, Date.now())
+    setChecked(prev => new Set(prev).add(idx))
+  }
+  // Every answer is already known, so with nothing left out there is nothing to review.
+  const finish = () => { if (instant && answeredIdxs.size === questions.length) void submit(); else setReviewOpen(true) }
 
   return (
     <RunnerFrame
@@ -341,9 +355,22 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
           options={q.options}
           selectedIndex={sel}
           disabled={submitting}
+          reveal={revealed ? { correctIndex: q.answerIndex } : undefined}
           onSelect={oi => { if (!submitting) setAnswers(a => ({ ...a, [idx]: oi })) }}
         />
       }
+      feedback={instant ? (
+        <AnswerFeedback
+          checked={revealed}
+          correctIndex={q.answerIndex}
+          selectedIndex={sel}
+          explanation={q.explanation}
+          optionExplanations={q.optionExplanations}
+          strategyTip={q.strategyTip}
+          aiAssisted={q.aiAssisted}
+        />
+      ) : undefined}
+      moreLabel={revealed ? 'See why' : undefined}
       actions={
         // Fix 2: the last question never submits directly — it opens a review
         // sheet with an explicit, confirmed "Submit quiz".
@@ -356,12 +383,14 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
           onQuestions={expanded ? undefined : () => setReviewOpen(true)}
           onSkip={() => setIdx(i => Math.min(i + 1, questions.length - 1))}
           onNext={() => setIdx(i => Math.min(i + 1, questions.length - 1))}
-          onReview={() => setReviewOpen(true)}
+          onReview={finish}
+          onCheck={instant && sel !== undefined && !revealed ? check : undefined}
+          lastLabel={instant ? 'Finish' : undefined}
           labels={{
             back: 'Previous question',
             skip: 'Skip this question',
             next: 'Next question',
-            review: 'Review answers before submitting',
+            review: instant ? 'Finish the quiz' : 'Review answers before submitting',
           }}
         />
       }

@@ -14,6 +14,17 @@ export interface TimingState {
   currentIdx: number
   /** Timestamp (ms) when timing on currentIdx began (or was last resumed). */
   sinceTs: number
+  /** Questions already checked: reading their explanation is not answering time. */
+  stopped?: number[]
+}
+
+/** The totals with the question on screen counted up to `now`. */
+function foldCurrent(state: TimingState, now: number): Record<number, number> {
+  if (state.stopped?.includes(state.currentIdx)) return state.elapsedByIdx
+  return {
+    ...state.elapsedByIdx,
+    [state.currentIdx]: (state.elapsedByIdx[state.currentIdx] ?? 0) + Math.max(0, now - state.sinceTs),
+  }
 }
 
 /** Starts a fresh timing state, timing `initialIdx` beginning at `now`. */
@@ -30,15 +41,12 @@ export function createTimingState(initialIdx: number, now: number): TimingState 
  */
 export function onIdxChange(state: TimingState, newIdx: number, now: number): TimingState {
   if (newIdx === state.currentIdx) return state
-  const delta = Math.max(0, now - state.sinceTs)
-  return {
-    elapsedByIdx: {
-      ...state.elapsedByIdx,
-      [state.currentIdx]: (state.elapsedByIdx[state.currentIdx] ?? 0) + delta,
-    },
-    currentIdx: newIdx,
-    sinceTs: now,
-  }
+  return { ...state, elapsedByIdx: foldCurrent(state, now), currentIdx: newIdx, sinceTs: now }
+}
+
+/** The question on screen was checked: its answering time ends here for good. */
+export function stopTiming(state: TimingState, now: number): TimingState {
+  return { ...state, elapsedByIdx: foldCurrent(state, now), sinceTs: now, stopped: [...(state.stopped ?? []), state.currentIdx] }
 }
 
 /** Leaves out a break (the app was in the background for `awayMs`) from the question on screen. */
@@ -53,9 +61,5 @@ export function skipTime(state: TimingState, awayMs: number): TimingState {
  * does not mutate `state`.
  */
 export function finalizeTiming(state: TimingState, now: number): Record<number, number> {
-  const delta = Math.max(0, now - state.sinceTs)
-  return {
-    ...state.elapsedByIdx,
-    [state.currentIdx]: (state.elapsedByIdx[state.currentIdx] ?? 0) + delta,
-  }
+  return foldCurrent(state, now)
 }

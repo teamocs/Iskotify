@@ -18,6 +18,8 @@ export interface ExamRunState {
   answers: Record<number, number>
   /** Indexes the student marked for review (none when absent). */
   marked?: number[]
+  /** Answers as you go: the questions already checked. Null or absent = answers at the end. */
+  checked?: number[] | null
   idx: number
   sectionIdx: number
   floorIdx: number
@@ -43,6 +45,7 @@ export async function saveExamRun(db: DrizzleClient, state: ExamRunState): Promi
     sectionNames: JSON.stringify(state.sectionNames),
     answers: JSON.stringify(state.answers),
     marked: JSON.stringify(state.marked ?? []),
+    checked: state.checked ? JSON.stringify(state.checked) : null,
     idx: state.idx,
     sectionIdx: state.sectionIdx,
     floorIdx: state.floorIdx,
@@ -70,6 +73,7 @@ export async function loadExamRun(db: DrizzleClient, runKey: string): Promise<Lo
     sectionNames: safeParseJson<string[]>(row.sectionNames, []),
     answers: safeParseJson<Record<number, number>>(row.answers, {}),
     marked: safeParseJson<number[]>(row.marked, []),
+    checked: safeParseJson<number[] | null>(row.checked, null),
     idx: row.idx,
     sectionIdx: row.sectionIdx,
     floorIdx: row.floorIdx,

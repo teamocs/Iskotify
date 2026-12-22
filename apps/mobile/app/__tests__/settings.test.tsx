@@ -197,10 +197,10 @@ describe('SettingsScreen', () => {
     Platform.OS = 'android'
     render(<SettingsScreen />)
     await screen.findByText('Student')
-    for (const name of ['Profile', 'Notifications', 'Privacy', 'Feedback', 'About', 'Session']) {
+    for (const name of ['Profile', 'Practice', 'Notifications', 'Privacy', 'Feedback', 'About', 'Session']) {
       expect(screen.getByRole('header', { name })).toBeTruthy()
     }
-    for (const name of ['Push notifications', 'Weekly summary', 'Share anonymous usage analytics']) {
+    for (const name of ['Show answers as you go', 'Push notifications', 'Weekly summary', 'Share anonymous usage analytics']) {
       expect(screen.getByRole('switch', { name })).toBeTruthy()
     }
     for (const name of ['Earlier daily reminder time', 'Later daily reminder time', 'Grades and family details', 'Report a bug', 'Leave feedback',
@@ -208,7 +208,7 @@ describe('SettingsScreen', () => {
       expect(screen.getByRole('button', { name })).toBeTruthy()
     }
     expect(screen.getByText('Daily reminder time')).toBeTruthy()
-    expect(screen.getAllByTestId('inset-group').length).toBe(6)
+    expect(screen.getAllByTestId('inset-group').length).toBe(7)
   })
 
   it('has no on-device AI model controls: the student app ships no AI', () => {

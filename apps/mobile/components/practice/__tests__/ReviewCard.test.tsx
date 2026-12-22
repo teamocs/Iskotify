@@ -197,7 +197,8 @@ describe('ReviewCard', () => {
   // literals, and the borders use the theme tokens that exist in both
   // theme/tokens.ts palettes (t.success/t.danger/t.warning).
   it('uses theme tokens (not hardcoded rgba literals) for status borders', () => {
-    const src = fs.readFileSync(path.resolve(__dirname, '../ReviewCard.tsx'), 'utf8')
+    const src = ['../ReviewCard.tsx', '../AnswerExplanation.tsx']
+      .map(f => fs.readFileSync(path.resolve(__dirname, f), 'utf8')).join('\n')
     expect(src).not.toMatch(/rgba\(74,\s*222,\s*128/)   // old hardcoded dark-mode success
     expect(src).not.toMatch(/rgba\(248,\s*113,\s*113/)  // old hardcoded dark-mode danger
     expect(src).not.toMatch(/rgba\(251,\s*191,\s*36/)   // old hardcoded dark-mode warning

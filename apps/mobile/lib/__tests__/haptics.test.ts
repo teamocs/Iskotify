@@ -1,6 +1,6 @@
 import { Platform } from 'react-native'
 import * as Haptics from 'expo-haptics'
-import { selection } from '../haptics'
+import { selection, success } from '../haptics'
 
 const selectionAsync = Haptics.selectionAsync as jest.Mock
 
@@ -30,5 +30,20 @@ describe('haptics.selection()', () => {
     selectionAsync.mockRejectedValue(new Error('rejected'))
     expect(() => selection()).not.toThrow()
     await Promise.resolve()
+  })
+})
+
+describe('haptics.success()', () => {
+  const os = Platform.OS
+  afterEach(() => { Object.defineProperty(Platform, 'OS', { value: os, configurable: true }) })
+
+  it('plays the success pattern on native only', () => {
+    const notify = Haptics.notificationAsync as jest.Mock
+    success()
+    expect(notify).toHaveBeenCalledWith('success')
+    notify.mockClear()
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true })
+    success()
+    expect(notify).not.toHaveBeenCalled()
   })
 })

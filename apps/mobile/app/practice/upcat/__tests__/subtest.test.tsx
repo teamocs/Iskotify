@@ -66,6 +66,10 @@ jest.mock('../../../../hooks/usePreventLeave', () => ({
   usePreventLeave: (...a: unknown[]) => mockUsePreventLeave(...a),
 }))
 
+// F14: these suites run exam style (answers at the end, on a clock) unless a test says otherwise.
+let mockAnswerStyle: 'as-you-go' | 'at-end' = 'at-end'
+jest.mock('../../../../hooks/useAnswerStyle', () => ({ loadAnswerStyle: async () => mockAnswerStyle }))
+
 const mockSaveRun = jest.fn().mockResolvedValue(undefined)
 const mockLoadRun = jest.fn().mockResolvedValue(null)
 const mockClearRun = jest.fn().mockResolvedValue(undefined)
@@ -139,6 +143,7 @@ describe('UpcatExam', () => {
   beforeEach(() => {
     jest.useRealTimers()
     mockBp = 'compact'
+    mockAnswerStyle = 'at-end'
     mockPush.mockReset()
     mockReplace.mockReset()
     mockRouterBack.mockClear()
@@ -937,5 +942,95 @@ describe('UpcatExam', () => {
     expect(mockReplace).toHaveBeenCalledWith('/practice/exam')
     expect(mockRouterBack).not.toHaveBeenCalled()
   })
-})
 
+  // ── F14: answers as you go ────────────────────────────────────────────────
+  describe('answers as you go', () => {
+    const q = (n: number, correctIndex: number) => ({
+      questionId: `Q${n}`, subtest: 'Mathematics', questionText: `Question ${n}?`, options: JSON.stringify(['w', 'x', 'y', 'z']),
+      correctIndex, explanation: `Because ${n}.`, setId: null, setPosition: null, topic: null,
+    })
+    beforeEach(() => {
+      mockAnswerStyle = 'as-you-go'
+      mockSearchParams = { subtest: 'Mathematics', mode: 'full' }
+      mockQuestionRows = [q(1, 1), q(2, 2)]
+    })
+    const lastSave = () => mockSaveRun.mock.calls[mockSaveRun.mock.calls.length - 1]![0]
+
+    it('checks a pick, shows why, locks it, and finishes without a second prompt', async () => {
+      render(<UpcatExam />)
+      await screen.findByText('Question 1?')
+      expect(screen.queryByRole('timer')).toBeNull()
+      expect(screen.queryByText('Because 1.')).toBeNull()
+
+      fireEvent.press(screen.getByText('w'))
+      fireEvent.press(screen.getByText('x')) // still free to change before Check
+      fireEvent.press(screen.getByRole('button', { name: 'Check my answer' }))
+      expect(screen.getByText('Correct.')).toBeTruthy()
+      expect(screen.getByText('Because 1.')).toBeTruthy()
+      fireEvent.press(screen.getByText('y'))
+      expect(lastSave()).toMatchObject({ answers: { 0: 1 }, checked: [0] })
+
+      fireEvent.press(screen.getByText('Next'))
+      await screen.findByText('Question 2?')
+      expect(screen.queryByText('Because 2.')).toBeNull()
+      fireEvent.press(screen.getByText('w'))
+      fireEvent.press(screen.getByRole('button', { name: 'Check my answer' }))
+      expect(screen.getByText('Not quite. The answer is C. Here’s why…')).toBeTruthy()
+
+      await act(async () => { fireEvent.press(screen.getByText('Finish')) })
+      expect(await screen.findByText('Practice complete.')).toBeTruthy()
+      expect(alertSpy).not.toHaveBeenCalled()
+      expect(mockRecordSession).toHaveBeenCalledWith(expect.objectContaining({ score: 1, total: 2, kind: 'drill' }))
+      const { activeMs } = (mockRecordSession.mock.calls as any[])[0][0]
+      expect(activeMs).toBeGreaterThanOrEqual(0)
+      expect(activeMs).toBeLessThan(60_000)
+    })
+
+    it('Finish with a question left out opens the question list first', async () => {
+      render(<UpcatExam />)
+      await screen.findByText('Question 1?')
+      fireEvent.press(screen.getByText('Skip'))
+      await screen.findByText('Question 2?')
+      fireEvent.press(screen.getByText('y'))
+      fireEvent.press(screen.getByRole('button', { name: 'Check my answer' }))
+      fireEvent.press(screen.getByText('Finish'))
+      expect(await screen.findByText(/1 unanswered/)).toBeTruthy()
+      expect(mockRecordAttempts).not.toHaveBeenCalled()
+    })
+
+    it('resumes with checked questions still checked, and says there is no clock', async () => {
+      const now = Date.now()
+      mockLoadRun.mockResolvedValue({
+        runKey: 'upcat:Mathematics:full', questionIds: ['Q1', 'Q2'], answers: { 0: 0 }, checked: [0], idx: 0,
+        endTime: now + 3_600_000, startedAt: now - 1000, updatedAt: now,
+      })
+      render(<UpcatExam />)
+      expect(await screen.findByText('Your answers are saved, and there is no clock.')).toBeTruthy()
+      fireEvent.press(screen.getByText('Resume where you left off'))
+      expect(await screen.findByText('Not quite. The answer is B. Here’s why…')).toBeTruthy()
+      expect(screen.queryByRole('timer')).toBeNull()
+    })
+
+    it('a run saved in exam style resumes on its clock whatever the choice is now', async () => {
+      const now = Date.now()
+      mockLoadRun.mockResolvedValue({
+        runKey: 'upcat:Mathematics:full', questionIds: ['Q1', 'Q2'], answers: { 0: 0 }, checked: null, idx: 0,
+        endTime: now + 60_000, startedAt: now - 1000, updatedAt: now,
+      })
+      render(<UpcatExam />)
+      fireEvent.press(await screen.findByText('Resume where you left off'))
+      expect(await screen.findByRole('timer')).toBeTruthy()
+      expect(screen.queryByText('Check')).toBeNull()
+    })
+
+    it('the full mock ignores the choice', async () => {
+      mockSearchParams = { subtest: 'all', mode: 'full' }
+      render(<UpcatExam />)
+      await screen.findByText('Question 1?')
+      expect(screen.getByRole('timer')).toBeTruthy()
+      fireEvent.press(screen.getByText('x'))
+      expect(screen.queryByText('Check')).toBeNull()
+      expect(screen.getByText('Next')).toBeTruthy()
+    })
+  })
+})

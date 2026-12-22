@@ -68,6 +68,7 @@ export function OptionList({ options, selectedIndex, onSelect, disabled = false,
             accessibilityRole="radio"
             aria-checked={selected}
             aria-disabled={locked}
+            disabled={!!reveal}
             onPress={() => {
               if (locked) return
               if (!selected) selection()

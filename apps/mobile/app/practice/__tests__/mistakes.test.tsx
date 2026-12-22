@@ -51,6 +51,9 @@ jest.mock('../../../hooks/useAdmissionEstimate', () => ({
 
 jest.mock('../../../hooks/usePreventLeave', () => ({ usePreventLeave: jest.fn() }))
 
+// F14: these suites run exam style (answers at the end, on a clock) unless a test says otherwise.
+jest.mock('../../../hooks/useAnswerStyle', () => ({ loadAnswerStyle: async () => 'at-end' }))
+
 const mockSaveRun = jest.fn().mockResolvedValue(undefined)
 const mockLoadRun = jest.fn().mockResolvedValue(null)
 const mockClearRun = jest.fn().mockResolvedValue(undefined)

@@ -58,6 +58,16 @@ describe('examRuns persistence service', () => {
     expect((await loadExamRun(db, 'exam:upcat'))?.marked).toEqual([])
   })
 
+  it('round-trips the checked questions; none yet is not the same as answers at the end', async () => {
+    const db = makeDb()
+    await saveExamRun(db, state({ checked: [0, 2] }))
+    expect((await loadExamRun(db, 'exam:upcat'))?.checked).toEqual([0, 2])
+    await saveExamRun(db, state({ checked: [] }))
+    expect((await loadExamRun(db, 'exam:upcat'))?.checked).toEqual([])
+    await saveExamRun(db, state())
+    expect((await loadExamRun(db, 'exam:upcat'))?.checked).toBeNull()
+  })
+
   it('re-saving the same runKey overwrites rather than duplicating (upsert)', async () => {
     const db = makeDb()
     await saveExamRun(db, state({ idx: 0, answers: {} }))

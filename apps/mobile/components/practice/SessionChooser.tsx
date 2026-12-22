@@ -13,6 +13,8 @@ import { PageTitle } from '../ui/PageTitle'
 import { StatNumber } from '../ui/StatNumber'
 import { decorative, heading } from '../ui/a11y'
 import { DetailTopBar } from '../explore/DetailTopBar'
+import { useAnswerStyle } from '../../hooks/useAnswerStyle'
+import { AnswerStyleControl } from './AnswerStyleControl'
 
 export interface ChooserOption {
   key: string
@@ -41,6 +43,8 @@ interface Props {
   optionsTitle?: string
   /** A non-interactive note under the options (e.g. "Mock exam coming soon"). */
   note?: { title: string; body: string }
+  /** A choice that applies to every way in, above them. */
+  control?: React.ReactNode
   /** Supporting facts: beside the options on desktop, below them on a phone. */
   aside?: React.ReactNode
   testID?: string
@@ -53,7 +57,7 @@ interface Props {
  * supporting facts sit in a second column instead of stretching the page.
  */
 export function SessionChooser({
-  title, lead, fallbackHref, recommended, options, optionsTitle = 'Other ways to practise', note, aside, testID,
+  title, lead, fallbackHref, recommended, options, optionsTitle = 'Other ways to practise', note, control, aside, testID,
 }: Props) {
   const { theme: t } = useTheme()
   const bp = useBreakpoint()
@@ -62,6 +66,7 @@ export function SessionChooser({
 
   const main = (
     <View style={{ gap: spacing.xxl }}>
+      {control}
       {recommended ? (
         <Card elevated testID="chooser-recommended" style={{ padding: spacing.xl, gap: spacing.lg }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md }}>
@@ -163,7 +168,8 @@ interface FlashcardModeProps {
   total: number
   dueCount: number
   fallbackHref: string
-  onChoose: (mode: 'quick' | 'full' | 'due') => void
+  /** `instant`: show the answer after each question. */
+  onChoose: (mode: 'quick' | 'full' | 'due', instant: boolean) => void
 }
 
 /**
@@ -172,25 +178,28 @@ interface FlashcardModeProps {
  */
 export function FlashcardModeChooser({ title, noun, context, total, dueCount, fallbackHref, onChoose }: FlashcardModeProps) {
   const { theme: t } = useTheme()
+  const [answerStyle, setAnswerStyle] = useAnswerStyle()
+  const instant = answerStyle === 'as-you-go'
   const fullCount = Math.min(total, 60)
   const quick: ChooserOption = {
     key: 'quick', title: 'Quick (15)', subtitle: 'About 15 sampled questions, shuffled',
-    icon: <Lineicons icon={StopwatchOutlined} size={20} color={t.textSecondary} />, onPress: () => onChoose('quick'),
+    icon: <Lineicons icon={StopwatchOutlined} size={20} color={t.textSecondary} />, onPress: () => onChoose('quick', instant),
   }
   const full: ChooserOption = {
     key: 'full', title: 'Full', subtitle: `All ${fullCount} questions, in order`,
-    icon: <Lineicons icon={Book1Outlined} size={20} color={t.textSecondary} />, onPress: () => onChoose('full'),
+    icon: <Lineicons icon={Book1Outlined} size={20} color={t.textSecondary} />, onPress: () => onChoose('full', instant),
   }
   return (
     <SessionChooser
       title={title}
       lead={`${context ? `${context} · ` : ''}${total} ${total === 1 ? 'card' : 'cards'} to practise`}
       fallbackHref={fallbackHref}
+      control={<AnswerStyleControl value={answerStyle} onChange={setAnswerStyle} />}
       recommended={dueCount > 0
         ? {
             key: 'due', title: `Due today (${dueCount})`, subtitle: 'Cards scheduled for review, most overdue first',
             actionLabel: 'Start review', icon: <Lineicons icon={CalendarDaysOutlined} size={24} color={t.accentText} />,
-            onPress: () => onChoose('due'),
+            onPress: () => onChoose('due', instant),
           }
         : { ...quick, actionLabel: 'Start quick set', icon: <Lineicons icon={StopwatchOutlined} size={24} color={t.accentText} /> }}
       options={dueCount > 0 ? [quick, full] : [full]}

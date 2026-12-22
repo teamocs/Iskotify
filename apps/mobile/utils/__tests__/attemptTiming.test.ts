@@ -1,4 +1,4 @@
-import { createTimingState, onIdxChange, finalizeTiming } from '../attemptTiming'
+import { stopTiming, createTimingState, onIdxChange, finalizeTiming } from '../attemptTiming'
 
 describe('attemptTiming', () => {
   describe('createTimingState', () => {
@@ -64,6 +64,16 @@ describe('attemptTiming', () => {
     it('returns a map with just the current index when nothing has elapsed yet', () => {
       const state = createTimingState(2, 1000)
       expect(finalizeTiming(state, 1000)).toEqual({ 2: 0 })
+    })
+  })
+
+  describe('stopTiming', () => {
+    it('ends a checked question’s time: reading the explanation and coming back add nothing', () => {
+      let state = createTimingState(0, 0)
+      state = stopTiming(state, 500)       // Q0 checked after 500ms
+      state = onIdxChange(state, 1, 9000)  // 8.5s reading why
+      state = onIdxChange(state, 0, 9300)  // Q1: 300ms
+      expect(finalizeTiming(state, 20_000)).toEqual({ 0: 500, 1: 300 })
     })
   })
 })

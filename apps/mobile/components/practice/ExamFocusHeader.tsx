@@ -7,8 +7,8 @@ interface Props {
   position: number
   total: number
   answered: number
-  /** Total time left (seconds). */
-  remaining: number
+  /** Total time left (seconds); null = no clock (a drill that shows answers as you go). */
+  remaining: number | null
   /** Section time left when the exam is section-timed; the total becomes secondary. */
   sectionRemaining?: number | null
   onLeave: () => void
@@ -28,7 +28,7 @@ export function ExamFocusHeader({
   title, position, total, answered, remaining, sectionRemaining, onLeave, leaveLabel = 'Leave exam', onMark, marked,
 }: Props) {
   const sectionTimed = sectionRemaining != null
-  const timers: RunnerTimer[] = sectionTimed
+  const timers: RunnerTimer[] = remaining == null ? [] : sectionTimed
     ? [
         { label: 'Section time left', secs: sectionRemaining, emphasis: true },
         { label: 'Total time left', secs: remaining, emphasis: false },

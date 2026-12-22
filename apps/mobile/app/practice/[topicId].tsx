@@ -38,6 +38,7 @@ export default function QuizScreen() {
   const [topicName, setTopicName] = useState('')
   const [allQuestions, setAllQuestions] = useState<ReturnType<typeof buildQuizQuestions>>([])
   const [phase, setPhase] = useState<Phase>('loading')
+  const [instant, setInstant] = useState(true)
   const [examQuestions, setExamQuestions] = useState<ReturnType<typeof buildQuizQuestions>>([])
   // Task H: due-today option — flashcardId → dueAt for cards in this topic that are due now.
   const [dueAtById, setDueAtById] = useState<Record<string, number>>({})
@@ -150,6 +151,7 @@ export default function QuizScreen() {
         questions={examQuestions}
         listingSlug={listingSlug}
         topicId={topicId}
+        instant={instant}
         onExit={() => router.back()}
       />
     )
@@ -157,7 +159,8 @@ export default function QuizScreen() {
 
   // ── Phase: chooser ──────────────────────────────────────────────────────────
 
-  function choose(mode: 'quick' | 'full' | 'due') {
+  function choose(mode: 'quick' | 'full' | 'due', showAnswers: boolean) {
+    setInstant(showAnswers)
     const q = mode === 'due' ? dueQuestions : pickQuestions(allQuestions, mode, undefined, { seen: seenRef.current })
     setExamQuestions(q)
     setPhase('exam')

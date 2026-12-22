@@ -2,11 +2,12 @@ import { View } from 'react-native'
 import { QuestionFigure } from './QuestionFigure'
 import { useTheme } from '../../theme/ThemeContext'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { Bulb2Outlined, XmarkOutlined } from '@lineiconshq/free-icons'
+import { XmarkOutlined } from '@lineiconshq/free-icons'
 import { decorative } from '../ui/a11y'
 import { Text } from '../ui/Text'
 import { spacing, radius, weight } from '../../theme/tokens'
 import { AnimatedCheck } from './AnimatedCheck'
+import { AnswerExplanation } from './AnswerExplanation'
 import { optionLetter } from './OptionList'
 
 export interface ReviewCardProps {
@@ -33,15 +34,12 @@ export interface ReviewCardProps {
   aiAssisted?: boolean
 }
 
-export const AI_ASSISTED_CAPTION =
-  'AI-assisted: the answer choices or explanation were written with AI and reviewed by our team.'
-
 /** The kind status line over a reviewed question (never a verdict, never blame). */
-export function reviewStatusLine(correctIndex: number, selectedIndex: number | undefined): string {
+export function reviewStatusLine(correctIndex: number, selectedIndex: number | undefined, hasWhy = true): string {
   const answer = optionLetter(correctIndex)
   if (selectedIndex === correctIndex) return 'Correct.'
   if (selectedIndex === undefined) return `Skipped. The answer is ${answer}.`
-  return `Not quite. The answer is ${answer}. Here’s why…`
+  return `Not quite. The answer is ${answer}.${hasWhy ? ' Here’s why…' : ''}`
 }
 
 /**
@@ -61,12 +59,7 @@ export function ReviewCard({
   imageUrl, imageAlt, imageWidth, imageHeight, aiAssisted,
 }: ReviewCardProps) {
   const { theme: t } = useTheme()
-  // Per-option explanations are free for everyone (not part of Full Access).
   const wrongPick = selectedIndex !== undefined && selectedIndex !== correctIndex
-  const wrongRows = (optionExplanations ?? [])
-    .map((text, i) => ({ i, text }))
-    .filter((r): r is { i: number; text: string } => !!r.text && r.text.trim().length > 0 && r.i !== correctIndex)
-  const tip = strategyTip?.trim()
 
   return (
     <View
@@ -140,47 +133,13 @@ export function ReviewCard({
         })}
       </View>
 
-      {explanation ? (
-        <View style={{ backgroundColor: t.successSurface, borderRadius: radius.button, borderCurve: 'continuous', padding: spacing.md, gap: spacing.xs }}>
-          <Text role="footnote" color={t.successStrong} style={weight('600')} maxFontSizeMultiplier={1.4}>
-            Why {optionLetter(correctIndex)} is correct
-          </Text>
-          <Text role="body" maxFontSizeMultiplier={1.6}>{explanation}</Text>
-        </View>
-      ) : null}
-
-      {wrongRows.length > 0 ? (
-        <View style={{ backgroundColor: t.surfaceSubtle, borderRadius: radius.button, borderCurve: 'continuous', padding: spacing.md, gap: spacing.xs }}>
-          <Text role="footnote" color={t.textSecondary} style={weight('600')} maxFontSizeMultiplier={1.4}>Why the others are wrong</Text>
-          {wrongRows.map(r => (
-            <Text key={r.i} role="subheadline" color={t.textSecondary} maxFontSizeMultiplier={1.6}>
-              <Text role="subheadline" style={weight('600')}>{optionLetter(r.i)}. </Text>
-              {r.text}
-            </Text>
-          ))}
-        </View>
-      ) : null}
-
-      {tip ? (
-        <View
-          accessible
-          accessibilityLabel={`Strategy tip: ${tip}`}
-          style={{
-            flexDirection: 'row', alignSelf: 'flex-start', gap: spacing.sm,
-            backgroundColor: t.warningSurface, borderWidth: 1, borderColor: t.warningBorder,
-            borderRadius: radius.button, borderCurve: 'continuous', paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
-          }}
-        >
-          <View {...decorative} style={{ paddingTop: 2 }}>
-            <Lineicons icon={Bulb2Outlined} size={16} color={t.warningStrong} />
-          </View>
-          <Text role="subheadline" color={t.warningStrong} style={[{ flex: 1 }, weight('600')]} maxFontSizeMultiplier={1.5}>{tip}</Text>
-        </View>
-      ) : null}
-
-      {aiAssisted ? (
-        <Text role="footnote" color={t.textSecondary} maxFontSizeMultiplier={1.6}>{AI_ASSISTED_CAPTION}</Text>
-      ) : null}
+      <AnswerExplanation
+        correctIndex={correctIndex}
+        explanation={explanation}
+        optionExplanations={optionExplanations}
+        strategyTip={strategyTip}
+        aiAssisted={aiAssisted}
+      />
     </View>
   )
 }
