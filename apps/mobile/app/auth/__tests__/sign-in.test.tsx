@@ -545,6 +545,33 @@ describe('SignInScreen — Terms and Privacy Policy', () => {
   })
 })
 
+describe('SignInScreen — a shared link brought them here', () => {
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const openedFrom = (path: string | null) => Object.defineProperty(globalThis, 'sessionStorage', {
+    configurable: true, value: { getItem: (key: string) => (key === 'iskotify:after-sign-in' ? path : null), setItem: jest.fn(), removeItem: jest.fn() },
+  })
+  beforeEach(() => {
+    // An earlier test swaps the params hook on the module; read mockParams again.
+    require('expo-router').useLocalSearchParams = () => mockParams
+  })
+  afterEach(() => {
+    if (real) Object.defineProperty(globalThis, 'sessionStorage', real)
+    else delete (globalThis as { sessionStorage?: unknown }).sessionStorage
+  })
+
+  it('says which page signing in will open', () => {
+    openedFrom('/listings/upcat')
+    render(<SignInScreen />)
+    expect(screen.getByText('Sign in or create a free account to open UPCAT.')).toBeTruthy()
+  })
+
+  it('says nothing when they came straight here', () => {
+    openedFrom(null)
+    render(<SignInScreen />)
+    expect(screen.queryByText(/to open/)).toBeNull()
+  })
+})
+
 // The web glimpse (P4): iOS has no app yet, so the web sign-in offers a free
 // diagnostic without an account. Native never shows it (native never routes
 // here, and has its own "start without an account" path on the landing screen).

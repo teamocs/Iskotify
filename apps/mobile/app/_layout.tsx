@@ -24,6 +24,7 @@ import { userSettings, focusListings as focusListingsTable } from '../db/schema'
 import { eq } from 'drizzle-orm'
 import { hasOnboardingFocus } from '../utils/onboardingStatus'
 import { webEntryTarget } from '../utils/webEntryTarget'
+import { rememberDestination, takeDestination } from '../utils/afterSignIn'
 import { runWebEntryGate } from '../components/auth/webEntryGate'
 import { WebGuestRouteGuard } from '../components/auth/WebGuestRouteGuard'
 import { supabase } from '../services/supabase'
@@ -228,8 +229,13 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
         },
         currentPath: () => (typeof window !== 'undefined' ? window.location.pathname : '/'),
         replace: (href) => router.replace(href as Href),
+        rememberPage: () => rememberDestination(window.location.pathname + window.location.search),
+        takePage: takeDestination,
         onReady,
-        onSignedOut: () => resetAnalytics(),
+        onSignedOut: () => {
+          resetAnalytics()
+          takeDestination() // the next person here asked for nothing
+        },
       })
     }
 

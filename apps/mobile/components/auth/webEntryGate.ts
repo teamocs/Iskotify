@@ -16,6 +16,10 @@ export interface WebGateDeps {
   /** The path the browser is on (window.location.pathname). */
   currentPath(): string
   replace(href: string): void
+  /** A signed-out visitor is about to leave the page they asked for. */
+  rememberPage(): void
+  /** The page remembered above, once; null when there is none. */
+  takePage(): string | null
   /** Hide the launch splash. */
   onReady(): void
   onSignedOut(): void
@@ -30,7 +34,10 @@ export interface WebGateDeps {
 export async function runWebEntryGate(d: WebGateDeps): Promise<() => void> {
   const go = (target: EntryTarget) => {
     const href = webGateRedirect(d.currentPath(), target)
-    if (href) d.replace(href)
+    if (!href) return
+    if (href === '/auth/sign-in') d.rememberPage()
+    // Onboarding comes before anything else; it opens the page itself when it finishes.
+    d.replace(href === '/(tabs)' ? d.takePage() ?? href : href)
   }
 
   // A session exists but the student's state could not be read. Onboarding is

@@ -63,22 +63,40 @@ describe('/try', () => {
 
   it('starts the UPCAT diagnostic by default', async () => {
     render(<TryScreen />)
-    fireEvent.press(await screen.findByRole('button', { name: 'Start the diagnostic' }))
+    fireEvent.press(await screen.findByRole('button', { name: 'Start UPCAT diagnostic' }))
     expect(mockPush).toHaveBeenCalledWith('/practice/diagnostic?exam=upcat&begin=1')
   })
 
   it('starts the chosen exam', async () => {
     render(<TryScreen />)
     fireEvent.press(await screen.findByRole('radio', { name: /ACET/ }))
-    fireEvent.press(screen.getByRole('button', { name: 'Start the diagnostic' }))
+    fireEvent.press(screen.getByRole('button', { name: 'Start ACET diagnostic' }))
     expect(mockPush).toHaveBeenCalledWith('/practice/diagnostic?exam=acet&begin=1')
+  })
+
+  it('shows five exams first, and the rest on request', async () => {
+    mockRunnable = Array.from({ length: 8 }, (_, i) => bp(`exam${i}`, `EX${i}`, `Exam ${i}`))
+    render(<TryScreen />)
+    await screen.findByRole('radio', { name: /UPCAT/ })
+    expect(screen.getAllByRole('radio')).toHaveLength(5)
+    fireEvent.press(screen.getByRole('button', { name: 'Show 4 more exams' }))
+    expect(screen.getAllByRole('radio')).toHaveLength(9)
+    expect(screen.queryByRole('button', { name: /more exam/ })).toBeNull()
+  })
+
+  it('keeps the start out of the scrolling list', async () => {
+    render(<TryScreen />)
+    await screen.findByRole('button', { name: 'Start UPCAT diagnostic' })
+    const { within } = require('@testing-library/react-native')
+    expect(within(screen.getByTestId('screen-scroll')).queryByRole('button', { name: /^Start/ })).toBeNull()
+    expect(within(screen.getByTestId('try-start-bar')).getByRole('button', { name: /^Start/ })).toBeTruthy()
   })
 
   it('waits for the questions before offering a start', async () => {
     mockGuest = { mode: 'guest', catalogReady: false }
     render(<TryScreen />)
     expect(screen.getByText(/Getting the questions ready/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Start the diagnostic' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull()
   })
 
   it('reloads the exam list once the catalog has synced', async () => {
@@ -109,7 +127,7 @@ describe('/try', () => {
     mockGuest = { mode: 'held', catalogReady: true }
     render(<TryScreen />)
     expect(await screen.findByText(/still holds an Iskotify account/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Start the diagnostic' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull()
     fireEvent.press(screen.getByRole('button', { name: 'Sign in' }))
     expect(mockReplace).toHaveBeenCalledWith('/auth/sign-in')
   })
@@ -125,7 +143,7 @@ describe('/try', () => {
     process.env.EXPO_PUBLIC_PAYWALL_ENABLED = '1'
     try {
       render(<TryScreen />)
-      await screen.findByRole('button', { name: 'Start the diagnostic' })
+      await screen.findByRole('button', { name: 'Start UPCAT diagnostic' })
       expect(screen.queryByText(/Full Access|Upgrade|₱/)).toBeNull()
     } finally {
       process.env.EXPO_PUBLIC_PAYWALL_ENABLED = prev

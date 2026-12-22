@@ -11,6 +11,7 @@
 // Callers MUST only invoke clearWebData() when Platform.OS === 'web'.
 import { supabase } from './supabase'
 import { suspendWebPersist } from '../db/webPersist'
+import { takeDestination } from '../utils/afterSignIn'
 
 const WEB_DB_NAME = 'iskotify'
 
@@ -89,6 +90,7 @@ export async function clearWebData(): Promise<void> {
 
   // 2–3. Suspend further persists, drop IndexedDB, clear Supabase localStorage.
   await wipeWebStorage()
+  takeDestination()
 
   // 4. Hard reload so the fresh empty DB + no session take effect.
   try {
