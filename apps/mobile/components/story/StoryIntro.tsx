@@ -115,17 +115,14 @@ export function StoryIntro({ leaving, onLeave, onLeft }: {
   }, [scene, reduceMotion, ring])
 
   // Android Back: the scene before; on the opening the system handles it.
-  const sceneRef = useRef(scene)
-  sceneRef.current = scene
   useEffect(() => {
-    if (Platform.OS === 'web') return
+    if (Platform.OS === 'web' || scene === 0) return
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (sceneRef.current === 0) return false
-      go(sceneRef.current - 1)
+      go(scene - 1)
       return true
     })
     return () => sub.remove()
-  }, [go])
+  }, [go, scene])
 
   const kuyaStyle = useAnimatedStyle(() => {
     const k = dock.value

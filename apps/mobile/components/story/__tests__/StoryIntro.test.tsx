@@ -102,7 +102,8 @@ describe('StoryIntro', () => {
 
   it('Android Back goes to the scene before, and leaves the opening to the system', () => {
     open()
-    expect(back!()).toBe(false)
+    // No handler of its own on the opening.
+    expect(back).toBeNull()
     press('Say hello'); press('Next')
     act(() => { expect(back!()).toBe(true) })
     expect(screen.getByRole('header', { name: 'Dates come to you' })).toBeTruthy()
