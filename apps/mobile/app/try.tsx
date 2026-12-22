@@ -9,7 +9,7 @@
  * visitor creates (services/guestPreview.ts). The diagnostic is free, so no
  * upgrade UI appears, paywall or not.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { View, Text } from 'react-native'
 import { router } from 'expo-router'
 import { Locked1Outlined, StopwatchOutlined, User4Outlined } from '@lineiconshq/free-icons'
@@ -17,6 +17,7 @@ import { Screen } from '../components/ui/Screen'
 import { PageTitle } from '../components/ui/PageTitle'
 import { Button } from '../components/ui/Button'
 import { Skeleton } from '../components/ui/Skeleton'
+import { Glass } from '../components/ui/Glass'
 import { ChoiceGroup, ChoiceRow } from '../components/onboarding/ChoiceRow'
 import { InsetGroup, InsetRow } from '../components/ui/InsetGroup'
 import { LegalLine } from '../components/consent/LegalLinks'
@@ -24,6 +25,8 @@ import { heading } from '../components/ui/a11y'
 import { useTheme } from '../theme/ThemeContext'
 import { radius, spacing, iosTextStyle } from '../theme/tokens'
 import { useDb } from '../hooks/useDb'
+import { useSafeInsets } from '../hooks/useSafeInsets'
+import { contentMaxWidth, pagePadding, useBreakpoint } from '../hooks/useBreakpoint'
 import { useGuestMode } from '../hooks/useGuestMode'
 import { listRunnableBlueprints } from '../services/examBlueprints'
 import {
@@ -36,6 +39,51 @@ const FACTS = [
   'Your results stay on this device. Create a free account afterwards to keep them.',
 ] as const
 const FACT_ICONS = [StopwatchOutlined, User4Outlined, Locked1Outlined] as const
+/** Shown before "more exams": the whole list is about 15 rows. */
+const FIRST_EXAMS = 5
+
+/** The exams to choose from: the first few, the rest one press away. */
+function ExamPicker({ options, selected, onSelect }: {
+  options: GuestExamOption[]
+  selected: string
+  onSelect: (slug: string) => void
+}) {
+  const { theme: t } = useTheme()
+  const [showAll, setShowAll] = useState(false)
+  const firstAdded = useRef<View>(null)
+  // "Show more" goes away when pressed: focus moves on to the first exam it added.
+  useEffect(() => { if (showAll) firstAdded.current?.focus() }, [showAll])
+  const shown = showAll ? options : options.slice(0, FIRST_EXAMS)
+  const more = options.length - shown.length
+
+  return (
+    <View style={{ gap: spacing.md }}>
+      <Text {...heading(2)} style={iosTextStyle('title3', t.textPrimary)} maxFontSizeMultiplier={2}>Choose your exam</Text>
+      <ChoiceGroup accessibilityRole="radiogroup" accessibilityLabel="Choose your exam">
+        {shown.map((o, i) => (
+          <ChoiceRow
+            key={o.slug}
+            ref={i === FIRST_EXAMS ? firstAdded : undefined}
+            mode="radio"
+            label={o.acronym}
+            description={`${o.name}. ${guestExamCaption(o)}`}
+            accessibilityLabel={`${o.acronym}, ${o.name}`}
+            selected={selected === o.slug}
+            onPress={() => onSelect(o.slug)}
+          />
+        ))}
+      </ChoiceGroup>
+      {more > 0 ? (
+        <Button
+          label={`Show ${more} more ${more === 1 ? 'exam' : 'exams'}`}
+          variant="ghost"
+          onPress={() => setShowAll(true)}
+          fullWidth
+        />
+      ) : null}
+    </View>
+  )
+}
 
 export default function TryScreen() {
   const db = useDb()
@@ -43,6 +91,8 @@ export default function TryScreen() {
   const { mode, catalogReady } = useGuestMode()
   const [options, setOptions] = useState<GuestExamOption[] | null>(null)
   const [selected, setSelected] = useState('upcat')
+  const insets = useSafeInsets()
+  const bp = useBreakpoint()
 
   // A signed-in student has the whole app: send them in.
   useEffect(() => {
@@ -79,59 +129,56 @@ export default function TryScreen() {
   }
 
   const ready = mode === 'guest' && catalogReady && options !== null
+  const chosen = options?.find(o => o.slug === selected)
 
   return (
-    <Screen>
-      <View style={{ gap: spacing.xxl, paddingTop: spacing.lg }}>
-        <PageTitle
-          title="Try a free diagnostic"
-          lead="See where you stand for your entrance exam before you make an account."
-        />
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <Screen>
+        <View style={{ gap: spacing.xxl, paddingTop: spacing.lg }}>
+          <PageTitle
+            title="Try a free diagnostic"
+            lead="See where you stand for your entrance exam before you make an account."
+          />
 
-        <InsetGroup inset={false} header="How it works">
-          {FACTS.map((f, i) => (
-            <InsetRow key={f} title={f} icon={FACT_ICONS[i]} numberOfLines={4} />
-          ))}
-        </InsetGroup>
+          <InsetGroup inset={false} header="How it works">
+            {FACTS.map((f, i) => (
+              <InsetRow key={f} title={f} icon={FACT_ICONS[i]} numberOfLines={4} />
+            ))}
+          </InsetGroup>
 
-        {!ready ? (
-          <View accessible accessibilityLabel="Getting the questions ready" aria-busy style={{ gap: spacing.md }}>
-            <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>Getting the questions ready…</Text>
-            <Skeleton height={64} radius={radius.group} />
-            <Skeleton height={64} radius={radius.group} />
-          </View>
-        ) : (
-          <View style={{ gap: spacing.md }}>
-            <Text {...heading(2)} style={iosTextStyle('title3', t.textPrimary)} maxFontSizeMultiplier={2}>Choose your exam</Text>
-            <ChoiceGroup accessibilityRole="radiogroup" accessibilityLabel="Choose your exam">
-              {options.map(o => (
-                <ChoiceRow
-                  key={o.slug}
-                  mode="radio"
-                  label={o.acronym}
-                  description={`${o.name}. ${guestExamCaption(o)}`}
-                  accessibilityLabel={`${o.acronym}, ${o.name}`}
-                  selected={selected === o.slug}
-                  onPress={() => setSelected(o.slug)}
-                />
-              ))}
-            </ChoiceGroup>
-          </View>
-        )}
+          {!ready ? (
+            <View accessible accessibilityLabel="Getting the questions ready" aria-busy style={{ gap: spacing.md }}>
+              <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>Getting the questions ready…</Text>
+              <Skeleton height={64} radius={radius.group} />
+              <Skeleton height={64} radius={radius.group} />
+            </View>
+          ) : (
+            <ExamPicker options={options} selected={selected} onSelect={setSelected} />
+          )}
 
-        <View style={{ gap: spacing.md }}>
-          {ready ? (
+          <Button label="I have an account. Sign in" variant="ghost" onPress={signIn} fullWidth />
+        </View>
+      </Screen>
+
+      {/* Pinned: the start is in reach however long the list is. */}
+      {ready ? (
+        <Glass variant="header" testID="try-start-bar" style={{ borderTopWidth: 1, borderTopColor: t.divider }}>
+          <View
+            style={{
+              width: '100%', maxWidth: bp === 'compact' ? undefined : contentMaxWidth('reading'), alignSelf: 'center',
+              paddingHorizontal: pagePadding(bp), paddingTop: spacing.md, paddingBottom: insets.bottom + spacing.md, gap: spacing.sm,
+            }}
+          >
             <Button
-              label="Start the diagnostic"
+              label={`Start ${chosen?.acronym ?? 'the'} diagnostic`}
               onPress={() => router.push(guestDiagnosticHref(selected))}
               size="lg"
               fullWidth
             />
-          ) : null}
-          <LegalLine verb="starting" />
-          <Button label="I have an account. Sign in" variant="ghost" onPress={signIn} fullWidth />
-        </View>
-      </View>
-    </Screen>
+            <LegalLine verb="starting" />
+          </View>
+        </Glass>
+      ) : null}
+    </View>
   )
 }

@@ -191,6 +191,15 @@ describe('ConsentGate — guest preview', () => {
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/consent'))
   })
 
+  it('remembers the page, so agreeing comes back to it', async () => {
+    const remember = jest.spyOn(require('../../../utils/afterSignIn'), 'rememberDestination')
+    mockPath = '/listings/upcat'
+    mockSettings = { ...CURRENT, consentedAt: 0 }
+    renderGate()
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/consent'))
+    expect(remember).toHaveBeenCalledWith('/listings/upcat')
+  })
+
   it('does not exempt any other route for a guest', async () => {
     mockPath = '/practice/upcat/all'
     mockGuest = true

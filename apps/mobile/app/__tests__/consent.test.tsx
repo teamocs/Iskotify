@@ -73,6 +73,23 @@ describe('ConsentUpdateScreen', () => {
     expect(mockReplace).toHaveBeenCalledWith('/(tabs)')
   })
 
+  it('goes back to the page they were opening', async () => {
+    const real = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+    Object.defineProperty(globalThis, 'sessionStorage', {
+      configurable: true, value: { getItem: (k: string) => (k === 'iskotify:after-sign-in' ? '/listings/upcat' : null), setItem: jest.fn(), removeItem: jest.fn() },
+    })
+    try {
+      render(<ConsentUpdateScreen />)
+      fireEvent.press(screen.getByRole('radio', { name: "I'm 18 or older" }))
+      fireEvent.press(screen.getByRole('checkbox', { name: READ_BOX }))
+      await act(async () => { fireEvent.press(continueBtn()) })
+      expect(mockReplace).toHaveBeenCalledWith('/listings/upcat')
+    } finally {
+      if (real) Object.defineProperty(globalThis, 'sessionStorage', real)
+      else delete (globalThis as { sessionStorage?: unknown }).sessionStorage
+    }
+  })
+
   it('a minor also needs the guardian box', async () => {
     render(<ConsentUpdateScreen />)
     fireEvent.press(screen.getByRole('radio', { name: "I'm under 18" }))

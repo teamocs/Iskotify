@@ -40,6 +40,7 @@ import { PressableScale } from '../../components/ui/Pressable'
 import { SegmentedControl, type Segment } from '../../components/ui/SegmentedControl'
 import { Text } from '../../components/ui/Text'
 import { GUEST_INTRO_HREF } from '../../utils/guestPreview'
+import { destinationLabel, peekDestination } from '../../utils/afterSignIn'
 
 type Mode = 'sign-in' | 'sign-up'
 
@@ -107,6 +108,8 @@ export default function SignInScreen() {
   const returnReason = params.error ? RETURN_REASONS[params.error] ?? null : null
   // Set when the student has just deleted their account; shown once.
   const [notice] = useState(takeAccountNotice)
+  // A shared link brought them here: say what it was for.
+  const [wanted] = useState(() => destinationLabel(peekDestination() ?? ''))
 
   // Activate Google One Tap when env var is set and no session exists.
   useGoogleOneTap()
@@ -271,6 +274,10 @@ export default function SignInScreen() {
       <AuthSheet testID="auth-sheet">
         {notice ? <InfoBanner tone="neutral" message={notice} /> : null}
 
+        {wanted && !notice && !returnReason ? (
+          <InfoBanner tone="neutral" message={`Sign in or create a free account to open ${wanted}.`} />
+        ) : null}
+
         {returnReason ? (
           <Text role="subheadline" color={t.danger} accessibilityRole="alert" style={{ textAlign: 'center' }}>
             {returnReason}
@@ -374,13 +381,19 @@ export default function SignInScreen() {
         {/* The web glimpse (P4): iOS has no app yet, so a visitor can try the free
             diagnostic before making an account. Web only. */}
         {Platform.OS === 'web' ? (
-          <Button
-            label="Try a free diagnostic"
-            variant="ghost"
-            onPress={() => router.push(GUEST_INTRO_HREF)}
-            disabled={loading}
-            fullWidth
-          />
+          <View style={{ gap: spacing.sm }}>
+            <Divider label="or try it first" />
+            <Button
+              label="Try a free diagnostic"
+              variant="secondary"
+              size="lg"
+              shape="pill"
+              onPress={() => router.push(GUEST_INTRO_HREF)}
+              disabled={loading}
+              fullWidth
+            />
+            <Text role="footnote" color={t.textSecondary} style={{ textAlign: 'center' }}>No account needed.</Text>
+          </View>
         ) : null}
 
         <LegalLine />

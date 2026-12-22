@@ -111,7 +111,8 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
           {...ariaProps}
           style={[
             iosTextStyle('body', t.textPrimary),
-            { flex: 1, minHeight: 44, paddingVertical: spacing.sm },
+            // minWidth 0: a browser input keeps a width of its own and pushes Show off the edge at 320.
+            { flex: 1, minWidth: 0, minHeight: 44, paddingVertical: spacing.sm },
             multiline ? { minHeight: 104, paddingTop: spacing.md } : null,
             // The frame draws the focus state; drop the browser's own outline.
             Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null,

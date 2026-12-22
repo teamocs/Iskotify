@@ -1,7 +1,7 @@
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect } from 'react'
 import { Platform, View, Text, ActivityIndicator } from 'react-native'
-import { router, useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams, type Href } from 'expo-router'
 import { supabase } from '../../services/supabase'
 import { pullUserData, pushUserData, reconcileAccountOwner } from '../../services/sync'
 import { useDb } from '../../hooks/useDb'
@@ -12,6 +12,7 @@ import { spacing, iosTextStyle } from '../../theme/tokens'
 import { eq } from 'drizzle-orm'
 import { hasOnboardingFocus } from '../../utils/onboardingStatus'
 import { webEntryTarget } from '../../utils/webEntryTarget'
+import { openingPage } from '../../utils/afterSignIn'
 import { isRecoveryUrl } from '../../utils/recoveryUrl'
 
 // Must be at module level — signals openAuthSessionAsync in landing.tsx to close
@@ -107,7 +108,8 @@ export default function AuthCallback() {
                 focusCount: focusRows.length,
                 targetExams: s?.targetExams,
               })
-              router.replace(webEntryTarget(true, s?.fullName, hasFocus))
+              const target = webEntryTarget(true, s?.fullName, hasFocus)
+              router.replace(target === '/(tabs)' ? openingPage() : target as Href)
               return
             }
             router.replace('/auth/sign-in')
@@ -202,7 +204,7 @@ export default function AuthCallback() {
           })
 
           if (hasProfile && hasFocus) {
-            router.replace('/(tabs)')  // returning user with restored data
+            router.replace(openingPage())  // returning user with restored data
             return
           }
         }

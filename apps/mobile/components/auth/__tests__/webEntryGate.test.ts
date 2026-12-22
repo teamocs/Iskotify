@@ -21,6 +21,8 @@ function makeDeps(over: Partial<WebGateDeps> & { path?: string } = {}) {
     subscribe: jest.fn((l: Listener) => { listener = l; return jest.fn() }),
     currentPath: () => over.path ?? '/',
     replace,
+    rememberPage: jest.fn(),
+    takePage: jest.fn(() => null),
     onReady: jest.fn(),
     onSignedOut: jest.fn(),
     ...over,
@@ -156,5 +158,43 @@ describe('app/_layout.tsx wiring', () => {
 
   it('has no early return that skips the auth subscription when signed out', () => {
     expect(src).not.toMatch(/router\.replace\('\/auth\/sign-in'\)\s*\n\s*onReady\(\)\s*\n\s*return/)
+  })
+
+  describe('a shared link opened signed out', () => {
+    it('remembers the page before sending the visitor to sign in', async () => {
+      const { deps, replace } = makeDeps({ path: '/listings/upcat' })
+      await runWebEntryGate(deps)
+      expect(deps.rememberPage).toHaveBeenCalledTimes(1)
+      expect(replace).toHaveBeenCalledWith('/auth/sign-in')
+      expect(deps.takePage).not.toHaveBeenCalled()
+    })
+
+    it('opens that page after sign-in, instead of Today', async () => {
+      const { deps, replace, fire } = makeDeps({
+        path: '/auth/sign-in',
+        resolveTarget: jest.fn().mockResolvedValue('/(tabs)'),
+        takePage: jest.fn(() => '/listings/upcat'),
+      })
+      await runWebEntryGate(deps)
+      fire('SIGNED_IN')
+      await flush()
+      expect(replace).toHaveBeenCalledTimes(1)
+      expect(replace).toHaveBeenCalledWith('/listings/upcat')
+    })
+
+    it('a new account starts with onboarding, which opens the page when it finishes', async () => {
+      const { deps, replace, fire } = makeDeps({ path: '/auth/sign-in', takePage: jest.fn(() => '/listings/upcat') })
+      await runWebEntryGate(deps)
+      fire('SIGNED_IN')
+      await flush()
+      expect(replace).toHaveBeenCalledWith('/onboarding')
+      expect(deps.takePage).not.toHaveBeenCalled()
+    })
+
+    it('a page a visitor may stay on is not remembered', async () => {
+      const { deps } = makeDeps({ path: '/try' })
+      await runWebEntryGate(deps)
+      expect(deps.rememberPage).not.toHaveBeenCalled()
+    })
   })
 })

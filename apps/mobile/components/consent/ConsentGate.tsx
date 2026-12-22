@@ -8,6 +8,7 @@ import { setAnalyticsConsent } from '../../lib/analytics'
 import { analyticsAllowed, isConsentCurrent, isConsentExemptPath } from '../../utils/consent'
 import { hasOnboardingFocus } from '../../utils/onboardingStatus'
 import { isGuestPath } from '../../utils/webEntryTarget'
+import { rememberDestination } from '../../utils/afterSignIn'
 import { isSignedOutWebGuest } from '../../services/guestSession'
 import { useTheme } from '../../theme/ThemeContext'
 
@@ -71,7 +72,10 @@ export function ConsentGate({ enabled, children }: { enabled: boolean; children:
       if (!alive) return
       setAnalyticsConsent(analytics)
       setStatus(next)
-      if (next === 'needed') router.replace('/consent')
+      if (next === 'needed') {
+        rememberDestination(pathname) // agreeing brings them back to it
+        router.replace('/consent')
+      }
     })()
     return () => { alive = false }
   }, [db, enabled, exempt, pathname])

@@ -35,6 +35,7 @@ import { buildPreAssessFromUpcat } from '../utils/preAssessmentSource'
 import { prefetchSessionImages } from '../utils/prefetchQuestionImages'
 import { canonicalizeRegion } from '../utils/region'
 import { hasOnboardingFocus } from '../utils/onboardingStatus'
+import { openingPage } from '../utils/afterSignIn'
 import { flushWebPersist } from '../db/webPersist'
 import { OFFLINE_EXAMS } from '../data/offlineExams'
 import { StoryIntro } from '../components/story/StoryIntro'
@@ -187,7 +188,7 @@ export default function OnboardingScreen() {
         })
         if (resume === 'done') {
           // Finished before: stay blank (never flash a question) and leave.
-          router.replace('/(tabs)')
+          router.replace(openingPage())
           return
         }
         setStep(resume)
@@ -336,7 +337,7 @@ export default function OnboardingScreen() {
       hasFocus: hasFocusRef.current,
       furthest: furthestRef.current,
     })
-    if (next === 'done') router.replace('/(tabs)')
+    if (next === 'done') router.replace(openingPage())
     else setStep(next)
   }
 
@@ -494,10 +495,10 @@ export default function OnboardingScreen() {
     }
   }
 
-  // Finished: straight to Today and its first step. The story already showed
+  // Finished: the page a shared link asked for, or Today and its first step. The story already showed
   // what the app does; the full tour stays in Help.
   const leaveOnboarding = useCallback(() => {
-    router.replace('/(tabs)')
+    router.replace(openingPage())
   }, [])
 
   // Auto-continue when sync finishes while the gate is showing.

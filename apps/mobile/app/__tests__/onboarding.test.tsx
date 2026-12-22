@@ -532,6 +532,21 @@ describe('Onboarding: goals and the readiness gate', () => {
     expect(router.replace).toHaveBeenCalledWith('/(tabs)')
   })
 
+  it('a new account that came from a shared link opens that page when it finishes', async () => {
+    const real = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+    Object.defineProperty(globalThis, 'sessionStorage', {
+      configurable: true, value: { getItem: (k: string) => (k === 'iskotify:after-sign-in' ? '/listings/upcat' : null), setItem: jest.fn(), removeItem: jest.fn() },
+    })
+    try {
+      await advanceToCheck({ syncImpl: () => Promise.resolve() })
+      await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip the check' })) })
+      await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/listings/upcat'))
+    } finally {
+      if (real) Object.defineProperty(globalThis, 'sessionStorage', real)
+      else delete (globalThis as { sessionStorage?: unknown }).sessionStorage
+    }
+  })
+
   it('a slow download offers a way in after a few seconds', async () => {
     await advanceToCheck({ syncImpl: () => new Promise<void>(() => {}) })
     jest.useFakeTimers()

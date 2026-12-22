@@ -1,4 +1,4 @@
-import { Children, isValidElement, cloneElement, type ReactElement, type ReactNode } from 'react'
+import { Children, isValidElement, cloneElement, type ReactElement, type ReactNode, type Ref } from 'react'
 import { StyleSheet, View, type ViewStyle } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { CheckOutlined } from '@lineiconshq/free-icons'
@@ -33,6 +33,7 @@ interface Props {
   /** Its place in an inset group (default `only`, a group of one). ChoiceGroup sets it. */
   position?: ChoicePosition
   testID?: string
+  ref?: Ref<View>
 }
 
 function cornerStyle(position: ChoicePosition): ViewStyle {
@@ -55,7 +56,7 @@ function cornerStyle(position: ChoicePosition): ViewStyle {
  * as aria-checked. Space toggles it on web like a native radio/checkbox.
  */
 export function ChoiceRow({
-  label, description, selected, onPress, mode, disabled, accessibilityLabel, position = 'only', testID,
+  label, description, selected, onPress, mode, disabled, accessibilityLabel, position = 'only', testID, ref,
 }: Props) {
   const { theme: t } = useTheme()
 
@@ -71,6 +72,7 @@ export function ChoiceRow({
 
   return (
     <PressableScale
+      ref={ref}
       onPress={onPress}
       disabled={disabled}
       {...webKeys}

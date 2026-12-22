@@ -58,7 +58,7 @@ describe('/try keeps the guest preview tab-scoped (privacy)', () => {
     const storage = fakeStorage(null)
     g.sessionStorage = storage
     render(<TryScreen />)
-    expect(await screen.findByRole('button', { name: 'Start the diagnostic' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Start UPCAT diagnostic' })).toBeTruthy()
     const at = Number(storage.map.get(GUEST_PREVIEW_MARKER_KEY))
     expect(Number.isFinite(at)).toBe(true)
     expect(Date.now() - at).toBeLessThan(60_000)
@@ -67,29 +67,29 @@ describe('/try keeps the guest preview tab-scoped (privacy)', () => {
   it('a run left on a shared browser (no marker in this tab) is cleared before the new guest starts', async () => {
     g.sessionStorage = fakeStorage(null)
     render(<TryScreen />)
-    await screen.findByRole('button', { name: 'Start the diagnostic' })
+    await screen.findByRole('button', { name: 'Start UPCAT diagnostic' })
     expect(mockReset).toHaveBeenCalledTimes(1)
   })
 
   it('a stale marker (past the TTL) counts as another visitor: cleared, never merged', async () => {
     g.sessionStorage = fakeStorage(String(Date.now() - GUEST_PREVIEW_MARKER_TTL_MS - 1000))
     render(<TryScreen />)
-    await screen.findByRole('button', { name: 'Start the diagnostic' })
+    await screen.findByRole('button', { name: 'Start UPCAT diagnostic' })
     expect(mockReset).toHaveBeenCalledTimes(1)
   })
 
   it("this tab's own fresh run is kept (so it can be merged at sign-up)", async () => {
     g.sessionStorage = fakeStorage(String(Date.now() - 60_000))
     render(<TryScreen />)
-    await screen.findByRole('button', { name: 'Start the diagnostic' })
+    await screen.findByRole('button', { name: 'Start UPCAT diagnostic' })
     expect(mockReset).not.toHaveBeenCalled()
   })
 
-  it('has one primary action: Start the diagnostic', async () => {
+  it('has one primary action: Start UPCAT diagnostic', async () => {
     const { countPrimaryActions } = require('../../test-utils/primaryActions')
     g.sessionStorage = fakeStorage(null)
     const { UNSAFE_root } = render(<TryScreen />)
-    await screen.findByRole('button', { name: 'Start the diagnostic' })
+    await screen.findByRole('button', { name: 'Start UPCAT diagnostic' })
     expect(countPrimaryActions(UNSAFE_root)).toBe(1)
   })
 })

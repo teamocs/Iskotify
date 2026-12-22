@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, type Ref } from 'react'
 import {
   Pressable, StyleSheet, type GestureResponderEvent, type NativeSyntheticEvent, type PressableProps, type StyleProp,
-  type TargetedEvent, type ViewStyle,
+  type TargetedEvent, type View, type ViewStyle,
 } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { motion } from '../../theme/tokens'
@@ -22,6 +22,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
 export interface PressableScaleState { pressed: boolean; hovered: boolean; focused: boolean }
 
 export interface PressableScaleProps extends Omit<PressableProps, 'style'> {
+  ref?: Ref<View>
   /** A style, or a function of the press/hover/focus state (like Pressable's). */
   style?: StyleProp<ViewStyle> | ((state: PressableScaleState) => StyleProp<ViewStyle>)
 }

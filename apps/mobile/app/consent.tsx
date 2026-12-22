@@ -12,6 +12,7 @@ import { ConsentControls, type ConsentFormValue } from '../components/consent/Co
 import { recordConsent } from '../services/consent'
 import { applyAnalyticsConsent } from '../services/analyticsConsent'
 import { consentFormReason } from '../utils/consent'
+import { openingPage } from '../utils/afterSignIn'
 
 /**
  * One-time, full-screen "We've updated our Terms and Privacy Policy" for
@@ -38,7 +39,7 @@ export default function ConsentUpdateScreen() {
     try {
       await recordConsent(db, { ageBand: form.ageBand })
       await applyAnalyticsConsent(db)
-      router.replace('/(tabs)')
+      router.replace(openingPage())
     } catch (e) {
       console.warn('[consent] could not save consent:', e)
       setError("Couldn't save your choice. Please try again.")
