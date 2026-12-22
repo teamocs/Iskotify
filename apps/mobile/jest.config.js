@@ -57,6 +57,7 @@ module.exports = {
         '^expo-glass-effect$': '<rootDir>/__mocks__/expoGlassEffectMock.js',
         '^expo-blur$': '<rootDir>/__mocks__/expoBlurMock.js',
         '^expo-haptics$': '<rootDir>/__mocks__/expoHapticsMock.js',
+        '^@react-native-async-storage/async-storage$': '<rootDir>/__mocks__/asyncStorageMock.js',
         '^expo-linear-gradient$': '<rootDir>/__mocks__/expoLinearGradientMock.js',
       },
     },

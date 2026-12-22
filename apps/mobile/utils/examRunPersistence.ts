@@ -45,6 +45,9 @@ export function thawRun<R extends { endTime: number | null; updatedAt: number }>
   return run.endTime == null ? run : { ...run, endTime: now + (run.endTime - run.updatedAt) }
 }
 
+/** The limit a drill without a clock runs on: far off, so its study time can still be read from it. */
+export const NO_CLOCK_LIMIT_MS = 24 * 3_600_000
+
 /** Clock time a practice run has used: what counts as study time, however long the breaks were. */
 export function clockUsedMs(limitMs: number, endTime: number | null, now: number): number {
   return Math.max(0, Math.min(limitMs, limitMs - ((endTime ?? now) - now)))

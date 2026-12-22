@@ -48,6 +48,8 @@ import { QuickStartRow } from '../../components/practice/QuickStartRow'
 import { Sheet } from '../../components/ui/Sheet'
 import { DeckRow } from '../../components/practice/DeckRow'
 import { PracticeSearchSheet, NewDeckSheet, type SearchEntry } from '../../components/practice/PracticeSheets'
+import { AnswerStyleControl } from '../../components/practice/AnswerStyleControl'
+import { useAnswerStyle } from '../../hooks/useAnswerStyle'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { confirmAction } from '../../utils/confirmAction'
 
@@ -188,6 +190,7 @@ export default function PracticeScreen() {
   const contentSlug = focusExamSlug == null ? UPCAT_SLUG : isSchoolFocusSlug(focusExamSlug) ? 'general-cet' : focusExamSlug
 
   // Recent UPCAT accuracy per subtest: a weak one becomes the next step for a UPCAT student.
+  const [answerStyle, setAnswerStyle] = useAnswerStyle()
   const [subtestAccuracy, setSubtestAccuracy] = useState<SubtestAccuracyRow[] | null>(null)
   useEffect(() => {
     let cancelled = false
@@ -596,6 +599,9 @@ export default function PracticeScreen() {
 
       <PracticeSearchSheet visible={searchOpen} entries={searchEntries} onClose={() => setSearchOpen(false)} onOpen={go} />
       <Sheet visible={subtestOpen} title="Drill a UPCAT subtest" onClose={() => setSubtestOpen(false)}>
+        <View style={{ paddingBottom: spacing.xl }}>
+          <AnswerStyleControl value={answerStyle} onChange={setAnswerStyle} timed />
+        </View>
         <RowGroup>
           {SUBTESTS.map(st => (
             <ListRow key={st} title={st} onPress={() => { setSubtestOpen(false); go(upcatSubtestHref(st)) }} />

@@ -225,7 +225,7 @@ export function InsetRow({
               disabled={disabled}
               accessible={false}
               focusable={false}
-              {...({ tabIndex: -1 } as object)}
+              {...({ tabIndex: -1, activeThumbColor: t.surface } as object)} // web only: the on-knob is teal by default
               thumbColor={t.surface}
               trackColor={{ false: t.inputBorder, true: t.accent }}
               ios_backgroundColor={t.inputBorder}

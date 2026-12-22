@@ -14,3 +14,13 @@ export function selection(): void {
     // no haptics on this device
   }
 }
+
+/** A correct answer, checked. The same rules as selection(). */
+export function success(): void {
+  if (Platform.OS === 'web') return
+  try {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
+  } catch {
+    // no haptics on this device
+  }
+}

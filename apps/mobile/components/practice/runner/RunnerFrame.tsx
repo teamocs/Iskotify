@@ -28,6 +28,14 @@ interface Props {
   question: React.ReactNode
   /** The answer choices (OptionList). */
   options: React.ReactNode
+  /**
+   * Answers as you go: what shows under the choices once a pick is checked
+   * (AnswerFeedback). The choices then follow the question directly, so they
+   * stay where they are when the explanation arrives.
+   */
+  feedback?: React.ReactNode
+  /** The cue's words when part of the page is out of sight (default More below). */
+  moreLabel?: string
   /** Footer actions (RunnerActions) — laid out inside the reading column. */
   actions: React.ReactNode
   /** Question navigator side panel; shown on expanded widths only. */
@@ -54,7 +62,7 @@ interface Props {
  * - footer actions inside the same column, never stretched across a wide window.
  */
 export function RunnerFrame({
-  pageKey, header, question, options, actions, navPanel, columnTestID = 'runner-reading-column', children,
+  pageKey, header, question, options, feedback, moreLabel = 'More below', actions, navPanel, columnTestID = 'runner-reading-column', children,
 }: Props) {
   const { theme: t } = useTheme()
   const bp = useBreakpoint()
@@ -107,7 +115,8 @@ export function RunnerFrame({
               <View testID={columnTestID} style={[column, { flexGrow: 1 }]}>
                 <PageTransition pageKey={pageKey} direction={page.direction} style={{ flexGrow: 1 }}>
                   {question}
-                  <View style={{ marginTop: expanded ? 0 : 'auto', paddingTop: spacing.xl }}>{options}</View>
+                  <View style={{ marginTop: expanded || feedback ? 0 : 'auto', paddingTop: spacing.xl }}>{options}</View>
+                  {feedback ? <View style={{ paddingTop: spacing.lg }}>{feedback}</View> : null}
                 </PageTransition>
               </View>
             </ScrollView>
@@ -118,8 +127,8 @@ export function RunnerFrame({
                 <PressableScale
                   onPress={() => scroller.current?.scrollTo({ y: metrics.current.y + metrics.current.view * 0.7, animated: true })}
                   accessibilityRole="button"
-                  accessibilityLabel="More below"
-                  accessibilityHint="Scrolls down to the rest of the question and its choices"
+                  accessibilityLabel={moreLabel}
+                  accessibilityHint="Scrolls down to the rest of the page"
                   style={({ focused }) => [
                     { minHeight: 44, justifyContent: 'center', borderRadius: radius.capsule },
                     focusRing(t.focusRing, focused),
@@ -132,7 +141,7 @@ export function RunnerFrame({
                       backgroundColor: t.surface, borderWidth: 1, borderColor: t.inputBorder,
                     }}
                   >
-                    <Text role="footnote" chrome style={weight('600')}>More below</Text>
+                    <Text role="footnote" chrome style={weight('600')}>{moreLabel}</Text>
                     <View {...decorative}>
                       <Lineicons icon={ChevronDownOutlined} size={14} color={t.textPrimary} />
                     </View>

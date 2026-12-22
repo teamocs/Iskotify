@@ -44,6 +44,7 @@ export default function DeckQuizScreen() {
   // never-seen cards first (history only improves the mix, never blocks it).
   const seenRef = useRef<Map<string, number>>(new Map())
   const [phase, setPhase] = useState<Phase>('loading')
+  const [instant, setInstant] = useState(true)
   const [examQuestions, setExamQuestions] = useState<ReturnType<typeof buildQuizQuestions>>([])
   // Task H: due-today option — flashcardId → dueAt for cards in this deck that are due now.
   const [dueAtById, setDueAtById] = useState<Record<string, number>>({})
@@ -153,6 +154,7 @@ export default function DeckQuizScreen() {
         questions={examQuestions}
         listingSlug={listingSlug}
         deckId={deckId}
+        instant={instant}
         onExit={() => router.back()}
       />
     )
@@ -171,7 +173,8 @@ export default function DeckQuizScreen() {
 
   // ── Phase: chooser ────────────────────────────────────────────────────────────
 
-  function choose(mode: 'quick' | 'full' | 'due') {
+  function choose(mode: 'quick' | 'full' | 'due', showAnswers: boolean) {
+    setInstant(showAnswers)
     if (mode === 'due') {
       // Same deduped due set the chooser's count was taken from.
       setStackCards(toStackCards(dueQuestions, cardRowsRef.current))
