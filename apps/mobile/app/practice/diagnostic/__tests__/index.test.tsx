@@ -84,6 +84,9 @@ jest.mock('../../../../hooks/useExamRunPersistence', () => ({
 let mockGuest: { mode: 'checking' | 'member' | 'guest' | 'held'; catalogReady: boolean } = { mode: 'member', catalogReady: true }
 jest.mock('../../../../hooks/useGuestMode', () => ({ useGuestMode: () => mockGuest }))
 
+// The question bank this device holds (hooks/useFirstDownload.ts): synced, nothing more to fetch.
+jest.mock('../../../../services/questionBank', () => ({ readQuestionBank: async () => ({ size: 0, syncedAt: 1 }) }))
+
 let mockBankRows: any[] = []
 // Return a STABLE db reference (like the real Context-provided client) so the
 // screen's load effect (deps: [db, subjectParam]) doesn't refire on every

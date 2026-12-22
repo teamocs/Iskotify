@@ -104,6 +104,9 @@ let mockPassageRows: any[] = []
 // A single stable `db` object (NOT a fresh literal per call) — the screen's
 // load effect depends on [db, subtestParam], so a fresh object per useDb()
 // call would refire the fetch on every re-render and never settle in 'exam'.
+const mockBank = jest.fn(async () => ({ size: 0, syncedAt: 1 }))
+jest.mock('../../../../services/questionBank', () => ({ readQuestionBank: () => mockBank() }))
+
 jest.mock('../../../../hooks/useDb', () => {
   // A value that is BOTH directly awaitable (thenable) and chains `.where()` —
   // mirrors real drizzle's query builder, since the SUT awaits
@@ -134,6 +137,7 @@ describe('UpcatExam', () => {
   let alertSpy: jest.SpyInstance
 
   beforeEach(() => {
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 1 })
     jest.useRealTimers()
     mockBp = 'compact'
     mockAnswerStyle = 'at-end'
@@ -574,6 +578,22 @@ describe('UpcatExam', () => {
       expect(await screen.findByText('No questions for this subtest yet')).toBeTruthy()
       fireEvent.press(screen.getByRole('button', { name: 'Back to UPCAT practice' }))
       expect(mockReplace).toHaveBeenCalledWith('/practice/upcat')
+    })
+
+    it('a full mock that arrives while the student waits starts on their tap, not by itself', async () => {
+      const { invalidate } = require('../../../../services/queryCache')
+      mockSearchParams = { subtest: 'all' }
+      mockBank.mockResolvedValue({ size: 0, syncedAt: 0 })
+      render(<UpcatExam />)
+      expect(await screen.findByText('Getting the questions ready')).toBeTruthy()
+
+      mockQuestionRows = TWO
+      mockBank.mockResolvedValue({ size: 2, syncedAt: 1 })
+      await act(async () => invalidate(''))
+      expect(await screen.findByText('Your mock exam is ready')).toBeTruthy()
+      expect(screen.queryByText('Question 1 of 2')).toBeNull()
+      fireEvent.press(screen.getByRole('button', { name: 'Start' }))
+      expect(await screen.findByText('Question 1 of 2')).toBeTruthy()
     })
 
     it('a failed question load offers a retry (not the "no questions" page), and Try again reloads', async () => {

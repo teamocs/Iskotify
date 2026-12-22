@@ -51,6 +51,10 @@ const emptyPracticeData = {
   refresh: jest.fn(),
 }
 
+// The question bank this device holds (hooks/useFirstDownload.ts). Default: synced, nothing more to fetch.
+const mockBank = jest.fn(async () => ({ size: 0, syncedAt: 1 }))
+jest.mock('../../../../services/questionBank', () => ({ readQuestionBank: () => mockBank() }))
+
 describe('PracticeReviewScreen', () => {
   afterEach(async () => {
     // Drain the listing-title effect so React doesn't warn between tests.
@@ -58,6 +62,7 @@ describe('PracticeReviewScreen', () => {
   })
 
   beforeEach(() => {
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 1 })
     mockUsePracticeData.mockReset()
     mockUsePracticeData.mockReturnValue(emptyPracticeData)
   })
@@ -107,6 +112,15 @@ describe('PracticeReviewScreen', () => {
     expect(screen.getByText('No review topics yet')).toBeTruthy()
     // The topic is not in scope, so it must not render.
     expect(screen.queryByText('Linear Equations')).toBeNull()
+  })
+
+  it('a failed read is not shown as "no topics": it offers Try again', async () => {
+    const refresh = jest.fn(async () => {})
+    mockUsePracticeData.mockReturnValue({ ...emptyPracticeData, loaded: true, failed: true, refresh })
+    render(<PracticeReviewScreen />)
+    fireEvent.press(await screen.findByRole('button', { name: 'Try again' }))
+    expect(refresh).toHaveBeenCalled()
+    expect(screen.queryByText('No review topics yet')).toBeNull()
   })
 
   // ── Redesign M3 ────────────────────────────────────────────────────────────

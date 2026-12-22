@@ -54,6 +54,10 @@ jest.mock('../../../services/practiceSignals', () => ({
   hasReviewContent: (...a: unknown[]) => mockHasReview(...a),
 }))
 
+// The question bank this device holds (hooks/useFirstDownload.ts). Default: synced, nothing more to fetch.
+const mockBank = jest.fn(async () => ({ size: 0, syncedAt: 1 }))
+jest.mock('../../../services/questionBank', () => ({ readQuestionBank: () => mockBank() }))
+
 const SCHOOL = {
   id: 'up-diliman', name: 'University of the Philippines Diliman', acronym: 'UPD',
   region: 'NCR', province: 'Metro Manila', city: 'Quezon City', type: 'State University', isSuc: true, isLuc: false,
@@ -95,6 +99,7 @@ const showSegment = (name: 'Overview' | 'Courses' | 'Admissions') =>
 describe('SchoolProfileScreen', () => {
   const realOS = Platform.OS
   beforeEach(() => {
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 1 })
     jest.clearAllMocks()
     failFirst = false
     mockFocus.inFocus = false
@@ -322,6 +327,15 @@ describe('SchoolProfileScreen', () => {
   })
 
   // ── States ──────────────────────────────────────────────────────────────────
+
+  it('a school that has not downloaded yet says so, not that it is missing', async () => {
+    const { useDb } = require('../../../hooks/useDb')
+    useDb.mockReturnValue(makeDb(null, null))
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 0 })
+    render(<SchoolProfileScreen />)
+    expect(await screen.findByText('Getting this school ready')).toBeTruthy()
+    expect(screen.queryByText("We couldn't find this school")).toBeNull()
+  })
 
   it('a missing school leads back to Explore: native closes the sheet, web replaces the page', async () => {
     const { useDb } = require('../../../hooks/useDb')

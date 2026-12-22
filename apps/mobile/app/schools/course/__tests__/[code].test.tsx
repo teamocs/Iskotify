@@ -25,6 +25,10 @@ jest.mock('../../../../hooks/useDb', () => ({ useDb: jest.fn() }))
 //   3. ai:       select().from().where().limit() (only if careerCourseId)
 // ---------------------------------------------------------------------------
 
+// The question bank this device holds (hooks/useFirstDownload.ts). Default: synced, nothing more to fetch.
+const mockBank = jest.fn(async () => ({ size: 0, syncedAt: 1 }))
+jest.mock('../../../../services/questionBank', () => ({ readQuestionBank: () => mockBank() }))
+
 function makeDb(taxRows: any[], rankRows: any[], aiRows: any[] = []) {
   let call = 0
   const select = jest.fn(() => {
@@ -56,6 +60,7 @@ const TAX = [{ courseTab: 'CPA', careerCourseId: null, label: 'Accountancy' }]
 
 describe('CourseSchoolsScreen ([code]) — progressive rendering + cache', () => {
   beforeEach(() => {
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 1 })
     jest.clearAllMocks()
     const { _clearForTests } = require('../../../../services/queryCache')
     _clearForTests()
@@ -97,5 +102,29 @@ describe('CourseSchoolsScreen ([code]) — progressive rendering + cache', () =>
     render(<CourseSchoolsScreen />)
     await waitFor(() => expect(screen.getByText('School 1')).toBeTruthy())
     expect(db.select.mock.calls.length).toBe(callsAfterFirst)
+  })
+
+  it('a failed read offers Try again, which loads the rankings', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const { useDb } = require('../../../../hooks/useDb')
+    const db = makeDb(TAX, seedRanks(3))
+    const select = db.select.getMockImplementation()!
+    let broken = true
+    db.select.mockImplementation(() => { if (broken) throw new Error('disk'); return select() })
+    useDb.mockReturnValue(db)
+    render(<CourseSchoolsScreen />)
+    expect(await screen.findByText("Couldn't load these rankings")).toBeTruthy()
+    broken = false
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('School 1')).toBeTruthy()
+  })
+
+  it('before the first download it says the rankings are on their way', async () => {
+    const { useDb } = require('../../../../hooks/useDb')
+    useDb.mockReturnValue(makeDb([], []))
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 0 })
+    render(<CourseSchoolsScreen />)
+    expect(await screen.findByText('Getting these rankings ready')).toBeTruthy()
+    expect(screen.queryByText('No ranking data for this course yet.')).toBeNull()
   })
 })

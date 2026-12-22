@@ -48,6 +48,15 @@ jest.mock('./hooks/usePlatformCapabilities', () => {
 // (iOS redesign P1a: PressableScale and the coming springs.)
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'))
 
+// Tests render with react-test-renderer. RN's own 2 MB renderer is only reached
+// when an Animated value with the native driver starts (the Skeleton pulse) and
+// looks up its view; compiling it then froze a test for over 5s on CI. React
+// Native accepts "no view" under test.
+jest.mock('react-native/Libraries/Renderer/shims/ReactNative', () => ({
+  __esModule: true,
+  default: { findNodeHandle: () => null },
+}))
+
 jest.mock('react-native-keyboard-controller', () => {
   const RN = require('react-native')
   return {

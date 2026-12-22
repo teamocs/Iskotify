@@ -32,6 +32,7 @@ import { Sheet } from '../../components/ui/Sheet'
 import { Button } from '../../components/ui/Button'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ErrorState } from '../../components/ui/ErrorState'
 import { decorative, focusRing } from '../../components/ui/a11y'
 import { PressableScale } from '../../components/ui/Pressable'
 import { Text } from '../../components/ui/Text'
@@ -194,6 +195,8 @@ export default function NoteEditorScreen() {
   const [reminderAt, setReminderAt] = useState<number | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [missing, setMissing] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // The edit still waiting for the debounce; written at once when the screen closes.
   const editingRef = useRef(false)
@@ -217,10 +220,15 @@ export default function NoteEditorScreen() {
         setCheckItems(parseChecklistItems(row.content))
       }
       setLoaded(true)
+    }).catch(e => {
+      console.warn('[notes] load failed:', e)
+      if (!cancelled) setFailed(true)
     })
-    void assignedLabelIds(id).then(ids => { if (!cancelled) setAssignedIds(ids) })
+    assignedLabelIds(id)
+      .then(ids => { if (!cancelled) setAssignedIds(ids) })
+      .catch(e => console.warn('[notes] labels failed:', e))
     return () => { cancelled = true }
-  }, [id, db, assignedLabelIds])
+  }, [id, db, assignedLabelIds, attempt])
 
   // Auto-save debounced 500ms
   const save = useCallback(async (t2: string, c2: string, ci: ChecklistItem[], clr: NoteColor) => {
@@ -353,6 +361,19 @@ export default function NoteEditorScreen() {
           body="It may have been deleted forever from the trash."
           actionLabel="Back to notes"
           onAction={() => router.replace('/notes' as never)}
+        />
+      </Screen>
+    )
+  }
+
+  if (failed) {
+    return (
+      <Screen header={header}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <ErrorState
+          title="Couldn't open this note"
+          body="Something went wrong reading it on this device. Your note is still saved."
+          onRetry={() => { setFailed(false); setAttempt(n => n + 1) }}
         />
       </Screen>
     )

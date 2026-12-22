@@ -3,6 +3,7 @@ import { View, Text } from 'react-native'
 import { useLocalSearchParams, router } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { useDb } from '../../../hooks/useDb'
+import { useFirstDownload } from '../../../hooks/useFirstDownload'
 import { listings as listingsTable } from '../../../db/schema'
 import { usePracticeData, type TopicRow } from '../../../hooks/usePracticeData'
 import { groupTopicsBySubject } from '../../../utils/groupTopicsBySubject'
@@ -16,7 +17,7 @@ import { Button } from '../../../components/ui/Button'
 import { PageTitle } from '../../../components/ui/PageTitle'
 import { heading } from '../../../components/ui/a11y'
 import { DetailTopBar } from '../../../components/explore/DetailTopBar'
-import { SessionEmpty, SessionLoading } from '../../../components/practice/SessionStates'
+import { SessionDownloading, SessionEmpty, SessionError, SessionLoading } from '../../../components/practice/SessionStates'
 import { useBreakpoint } from '../../../hooks/useBreakpoint'
 import { useTheme } from '../../../theme/ThemeContext'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
@@ -47,29 +48,54 @@ function TopicCard({ row }: { row: TopicRow }) {
   )
 }
 
+function avgAccuracy(items: Array<{ accuracy?: number | null }>): number {
+  const practiced = items.filter(i => i.accuracy != null) as Array<{ accuracy: number }>
+  if (practiced.length === 0) return 0
+  return Math.round(practiced.reduce((sum, i) => sum + i.accuracy, 0) / practiced.length)
+}
+
+/** The exam's name. Looked up again when `arrived` changes: on a first visit the listing downloads with the topics. */
+function useListingTitle(slug: string, arrived: unknown): string {
+  const db = useDb()
+  const [title, setTitle] = useState('')
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      const rows = await db.select({ title: listingsTable.title }).from(listingsTable).where(eq(listingsTable.slug, slug)).limit(1)
+      if (alive) setTitle(rows[0]?.title ?? slug)
+    })().catch(e => {
+      console.warn('[practice/review] title lookup failed:', e)
+      if (alive) setTitle(slug)
+    })
+    return () => { alive = false }
+  }, [db, slug, arrived])
+  return title
+}
+
+/** Loaded, with no topic to show: say whether that is an error, a download still running, or really none. */
+function NoTopics({ failed, download, onRetry }: { failed: boolean; download: ReturnType<typeof useFirstDownload>; onRetry: () => void }) {
+  if (failed) return <SessionError title="Couldn't load the review topics" onRetry={onRetry} />
+  if (download === 'checking') return <SessionLoading label="Loading review topics" />
+  if (download === 'downloading') return <SessionDownloading />
+  return (
+    <SessionEmpty
+      title="No review topics yet"
+      body="No review topics for this exam yet. Try a mock exam, or check back after syncing."
+    />
+  )
+}
+
 // ── Screen: exam subjects → topics → review ─────────────────────────────────────
 // "Take a Review" destination. Shows ONLY this exam's subjects/topics; tapping a
 // topic launches that topic's per-topic review (the existing /practice/[topicId] route).
 
 export default function PracticeReviewScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>()
-  const db = useDb()
   const { theme: t } = useTheme()
-  const { subjects, topicRows, topicIdsByListingSlug, loaded } = usePracticeData()
+  const { subjects, topicRows, topicIdsByListingSlug, loaded, failed, refresh } = usePracticeData()
   const twoUp = useBreakpoint() === 'expanded'
 
-  const [listingTitle, setListingTitle] = useState('')
-
-
-  useEffect(() => {
-    let alive = true
-    void (async () => {
-      const rows = await db.select({ title: listingsTable.title }).from(listingsTable).where(eq(listingsTable.slug, slug)).limit(1)
-      if (!alive) return
-      setListingTitle(rows[0]?.title ?? slug)
-    })()
-    return () => { alive = false }
-  }, [db, slug])
+  const listingTitle = useListingTitle(slug, topicRows)
 
   // Scope to THIS exam: keep only topic rows whose id is tagged to this listing.
   const examTopicRows = useMemo(() => {
@@ -84,11 +110,6 @@ export default function PracticeReviewScreen() {
 
   // Group the FILTERED rows by subject — same shape practice.tsx uses, scoped to one slug.
   const subjectGroups = useMemo(() => {
-    function avgAccuracy(items: Array<{ accuracy?: number | null }>): number {
-      const practiced = items.filter(i => i.accuracy != null) as Array<{ accuracy: number }>
-      if (practiced.length === 0) return 0
-      return Math.round(practiced.reduce((sum, i) => sum + i.accuracy, 0) / practiced.length)
-    }
     return groupTopicsBySubject(
       {
         topics: examTopicRows.map(r => ({
@@ -116,16 +137,11 @@ export default function PracticeReviewScreen() {
     return practised[0] ?? examTopicRows[0] ?? null
   }, [examTopicRows])
 
-  if (!loaded) return <SessionLoading label="Loading review topics" />
+  const none = loaded && examTopicRows.length === 0
+  const download = useFirstDownload(none && !failed, () => { void refresh() })
 
-  if (examTopicRows.length === 0) {
-    return (
-      <SessionEmpty
-        title="No review topics yet"
-        body="No review topics for this exam yet. Try a mock exam, or check back after syncing."
-      />
-    )
-  }
+  if (!loaded) return <SessionLoading label="Loading review topics" />
+  if (none) return <NoTopics failed={failed} download={download} onRetry={() => { void refresh() }} />
 
   const hero = nextTopic ? (
     <Card elevated testID="review-next-step" style={{ padding: spacing.xl, gap: spacing.md }}>

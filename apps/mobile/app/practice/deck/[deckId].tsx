@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { useLocalSearchParams, router } from 'expo-router'
 import { and, inArray, eq } from 'drizzle-orm'
 import { useDb } from '../../../hooks/useDb'
+import { useFirstDownload } from '../../../hooks/useFirstDownload'
 import { savedDecks as savedDecksTable, flashcards as flashcardsTable } from '../../../db/schema'
 import { parseTopicIds } from '../../../hooks/useSavedDecks'
 import { buildQuizQuestions, safeParseOptions, type RawCard } from '../../../utils/mcDistractors'
@@ -13,11 +14,11 @@ import { lastSeenOrEmpty } from '../../../services/questionHistory'
 import { FlashcardExam } from '../../../components/practice/FlashcardExam'
 import { FlashcardStack, toStackCards, type StackCard } from '../../../components/practice/FlashcardStack'
 import { FlashcardModeChooser } from '../../../components/practice/SessionChooser'
-import { SessionEmpty, SessionLoading } from '../../../components/practice/SessionStates'
+import { SessionDownloading, SessionEmpty, SessionError, SessionLoading } from '../../../components/practice/SessionStates'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type Phase = 'loading' | 'chooser' | 'exam' | 'review' | 'empty'
+type Phase = 'loading' | 'chooser' | 'exam' | 'review' | 'empty' | 'error'
 
 type CardRow = Parameters<typeof toStackCards>[1][number]
 
@@ -44,6 +45,10 @@ export default function DeckQuizScreen() {
   // never-seen cards first (history only improves the mix, never blocks it).
   const seenRef = useRef<Map<string, number>>(new Map())
   const [phase, setPhase] = useState<Phase>('loading')
+  const [attempt, setAttempt] = useState(0)
+  const reload = () => { setPhase('loading'); setAttempt(n => n + 1) }
+  // Opened before the cards had downloaded: loads again when they arrive.
+  const download = useFirstDownload(phase === 'empty', reload)
   const [instant, setInstant] = useState(true)
   const [examQuestions, setExamQuestions] = useState<ReturnType<typeof buildQuizQuestions>>([])
   // Task H: due-today option — flashcardId → dueAt for cards in this deck that are due now.
@@ -128,13 +133,19 @@ export default function DeckQuizScreen() {
         console.warn('[practice/deck] due lookup failed:', e)
       }
     }
-    void load()
-  }, [db, deckId])
+    load().catch(e => {
+      console.warn('[practice/deck] load failed:', e)
+      setPhase('error')
+    })
+  }, [db, deckId, attempt])
 
   // ── Phase: loading / preparing / empty ─────────────────────────────────────
 
-  if (phase === 'loading') return <SessionLoading label="Loading deck" />
+  if (phase === 'loading' || (phase === 'empty' && download === 'checking')) return <SessionLoading label="Loading deck" />
 
+
+  if (phase === 'error') return <SessionError onRetry={reload} />
+  if (phase === 'empty' && download === 'downloading') return <SessionDownloading />
 
   if (phase === 'empty') {
     return (

@@ -9,6 +9,7 @@ import {
   GraduationCap1Outlined, HourglassOutlined, FileQuestionOutlined, CheckCircle1Outlined, Globe1Outlined,
 } from '@lineiconshq/free-icons'
 import { useDb } from '../../hooks/useDb'
+import { useFirstDownload } from '../../hooks/useFirstDownload'
 import { useFocusListings } from '../../hooks/useFocusListings'
 import { useBreakpoint, columnCount } from '../../hooks/useBreakpoint'
 import { listings as listingsTable, resultWatches } from '../../db/schema'
@@ -24,6 +25,7 @@ import { PressableScale } from '../../components/ui/Pressable'
 import { SectionHeader } from '../../components/ui/SectionHeader'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { StillDownloading } from '../../components/StillDownloading'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { Text } from '../../components/ui/Text'
 import { decorative, focusRing } from '../../components/ui/a11y'
@@ -226,6 +228,8 @@ export default function ListingDetailScreen() {
     return () => { alive = false }
   }, [db, slug, attempt])
 
+  const download = useFirstDownload(status === 'missing', () => setAttempt(a => a + 1))
+
   const toggleResultWatch = useCallback(async () => {
     if (!listing) return
     if (watchingResults) {
@@ -247,8 +251,10 @@ export default function ListingDetailScreen() {
       <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
         <DetailTopBar fallbackHref={fallbackHref} />
         <ScreenScroll tabBarInset={false}>
-          {status === 'loading' ? <DetailSkeleton /> : status === 'error' ? (
+          {status === 'loading' || (status === 'missing' && download === 'checking') ? <DetailSkeleton /> : status === 'error' ? (
             <ErrorState title="Couldn't load this listing" onRetry={() => setAttempt(a => a + 1)} />
+          ) : download === 'downloading' ? (
+            <StillDownloading title="Getting this listing ready" actionLabel="Back to Explore" onAction={() => router.replace('/explore')} />
           ) : (
             <EmptyState
               icon={<Lineicons icon={FileQuestionOutlined} size={26} color={t.textSecondary} />}

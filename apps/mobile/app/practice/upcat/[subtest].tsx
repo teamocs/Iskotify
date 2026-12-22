@@ -3,6 +3,7 @@ import { View, Text } from 'react-native'
 import { useLocalSearchParams, router } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { useDb } from '../../../hooks/useDb'
+import { useFirstDownload } from '../../../hooks/useFirstDownload'
 import { upcatQuestions, upcatPassages } from '../../../db/schema'
 import { useRecordSession } from '../../../hooks/useRecordSession'
 import { useRecordAttempts } from '../../../hooks/useRecordAttempts'
@@ -22,7 +23,7 @@ import { ExamReviewSheet } from '../../../components/practice/ExamReviewSheet'
 import { ResultsScoreCard } from '../../../components/practice/ResultsScoreCard'
 import { ExamFocusHeader } from '../../../components/practice/ExamFocusHeader'
 import { QuestionNavPanel } from '../../../components/practice/QuestionNavPanel'
-import { SessionLoading, SessionEmpty, SessionError } from '../../../components/practice/SessionStates'
+import { SessionDownloading, SessionLoading, SessionEmpty, SessionError, SessionReady } from '../../../components/practice/SessionStates'
 import { useReviewReveal } from '../../../components/practice/useReviewReveal'
 import { RunnerFrame } from '../../../components/practice/runner/RunnerFrame'
 import { RunnerActions } from '../../../components/practice/runner/RunnerActions'
@@ -285,7 +286,9 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           return
         }
 
-        await buildFreshExam()
+        // The mock's clock runs even when the student is away, so it never starts unseen.
+        if (waitedRef.current && isMock && parsed.length > 0) send('READY')
+        else await buildFreshExam()
       } catch (err) {
         // A read failure is not an empty bank: offer a retry rather than the
         // "no questions" page (and never hang on loading).
@@ -295,6 +298,11 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, subtestParam, mode, loadAttempt, isMistakes])
+
+  // Opened before the questions had downloaded: loads again when they arrive.
+  const waitedRef = useRef(false)
+  const nothingToServe = run.status === 'unavailable' && !cap && !isMistakes
+  const download = useFirstDownload(nothingToServe, () => { waitedRef.current = true; send('LOAD'); setLoadAttempt(n => n + 1) })
 
   /** Fix 1: rebuild the exact previously-sampled question set from the saved
    *  run's question ids, restoring answers/position/timer. A run whose time
@@ -609,6 +617,10 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     )
   }
 
+  if (run.status === 'prestart' && !savedRunRef.current) {
+    return <SessionReady title="Your mock exam is ready" fallbackHref={homeHref} onStart={() => { void buildFreshExam() }} />
+  }
+
   if (run.status === 'prestart') {
     const resumeRun = savedRunNow() ?? { endTime: null, checked: null }
     return (
@@ -641,6 +653,8 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   }
 
   // Nothing to run: the sample came out empty.
+  if (nothingToServe && download === 'checking') return <SessionLoading label="Loading drill" fallbackHref="/practice/upcat" />
+  if (nothingToServe && download === 'downloading') return <SessionDownloading fallbackHref="/practice/upcat" actionLabel="Back to UPCAT practice" />
   if (run.status === 'unavailable') {
     if (isMistakes && mistakesOutOfScope) {
       return (

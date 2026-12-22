@@ -14,6 +14,8 @@ import { aria } from '../../../../test-utils/aria'
 
 const mockRouterBack = jest.fn()
 const mockRouterReplace = jest.fn()
+// The question bank this device holds (hooks/useFirstDownload.ts): synced, nothing more to fetch.
+jest.mock('../../../../services/questionBank', () => ({ readQuestionBank: async () => ({ size: 0, syncedAt: 1 }) }))
 jest.mock('expo-router', () => ({
   router: { push: () => {}, replace: (...a: unknown[]) => mockRouterReplace(...a), back: (...a: unknown[]) => mockRouterBack(...a), canGoBack: () => true },
   useLocalSearchParams: () => ({ slug: 'test-mock' }),

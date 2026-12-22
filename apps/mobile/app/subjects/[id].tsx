@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import { useLocalSearchParams, router } from 'expo-router'
 import { eq, and } from 'drizzle-orm'
 import { useDb } from '../../hooks/useDb'
+import { useFirstDownload } from '../../hooks/useFirstDownload'
 import { subjects as subjectsTable, topics as topicsTable } from '../../db/schema'
 import { useTheme } from '../../theme/ThemeContext'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
@@ -17,6 +18,7 @@ import { StatNumber } from '../../components/ui/StatNumber'
 import { DetailTopBar } from '../../components/explore/DetailTopBar'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { StillDownloading } from '../../components/StillDownloading'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { decorative, focusRing, heading } from '../../components/ui/a11y'
@@ -180,6 +182,9 @@ export default function SubjectDetailsScreen() {
     return () => { alive = false }
   }, [db, id, attempt])
 
+  const noTopics = state.status === 'ready' && state.data.rows.length === 0
+  const download = useFirstDownload(noTopics, () => setAttempt(a => a + 1))
+
   const accent = useMemo(() => subjectColor(id ?? '').accent, [id])
 
   // ── No-id (redirecting) ──────────────────────────────────────────────────
@@ -187,7 +192,7 @@ export default function SubjectDetailsScreen() {
 
   const header = <DetailTopBar bare fallbackHref="/practice" />
 
-  if (state.status === 'loading') {
+  if (state.status === 'loading' || (noTopics && download === 'checking')) {
     return (
       <Screen header={header} width="wide">
         <View accessible accessibilityLabel="Loading topics" aria-busy style={{ gap: spacing.sm, paddingTop: spacing.md }}>
@@ -202,6 +207,14 @@ export default function SubjectDetailsScreen() {
     return (
       <Screen header={header}>
         <ErrorState title="Couldn't load this subject" onRetry={() => { _invalidateSubject(id); setAttempt(n => n + 1) }} />
+      </Screen>
+    )
+  }
+
+  if (noTopics && download === 'downloading') {
+    return (
+      <Screen header={header}>
+        <StillDownloading title="Getting this subject ready" />
       </Screen>
     )
   }
@@ -232,7 +245,7 @@ export default function SubjectDetailsScreen() {
         <EmptyState
           icon={<Lineicons icon={Books2Outlined} size={24} color={t.textSecondary} />}
           title="No topics in this subject yet."
-          body="Topics appear here once their questions download to this device."
+          body="New topics appear here after your next sync."
         />
       </Screen>
     )

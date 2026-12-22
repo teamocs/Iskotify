@@ -4,6 +4,7 @@ import { useLocalSearchParams, router } from 'expo-router'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { ChevronLeftOutlined } from '@lineiconshq/free-icons'
 import { useDb } from '../../../hooks/useDb'
+import { useFirstDownload } from '../../../hooks/useFirstDownload'
 import { subscribe } from '../../../services/queryCache'
 import { useRecordSession } from '../../../hooks/useRecordSession'
 import { useRecordAttempts } from '../../../hooks/useRecordAttempts'
@@ -45,6 +46,7 @@ import { StatNumber } from '../../../components/ui/StatNumber'
 import { SectionHeader } from '../../../components/ui/SectionHeader'
 import { Skeleton } from '../../../components/ui/Skeleton'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { SessionDownloading } from '../../../components/practice/SessionStates'
 import { ErrorState } from '../../../components/ui/ErrorState'
 import { FadeIn } from '../../../components/ui/FadeIn'
 import { OpenChevron } from '../../../components/ui/OpenChevron'
@@ -577,9 +579,9 @@ export default function BlueprintExam() {
     setResumeStale(false)
   }
 
-  // Web: if the screen loaded before the fire-and-forget catalog sync delivered
-  // blueprints/questions, it would be stuck on 'empty'. Re-load when the practice
-  // cache refreshes (post-sync), but only while still empty — never mid-exam.
+  // Opened before the exam had downloaded: loads again when it arrives.
+  const download = useFirstDownload(run.status === 'unavailable', () => { void loadExam() })
+  // A refreshed practice cache is also a good moment to retry a failed load. Never mid-exam.
   useEffect(() => {
     const unsub = subscribe('practice:', () => { if (!examLoadedRef.current) void loadExam() })
     return unsub
@@ -830,7 +832,7 @@ export default function BlueprintExam() {
   // a fixed options zone, a fixed footer, and — on expanded widths only — the
   // question navigator as a side panel.
 
-  if (run.status === 'loading') {
+  if (run.status === 'loading' || (run.status === 'unavailable' && download === 'checking')) {
     return (
       <Screen header={<View style={{ paddingTop: spacing.sm }}><BackButton /></View>}>
         <View accessible accessibilityLabel="Loading mock exam" aria-busy style={{ gap: spacing.md, paddingTop: spacing.md }}>
@@ -858,6 +860,8 @@ export default function BlueprintExam() {
       </Screen>
     )
   }
+
+  if (run.status === 'unavailable' && download === 'downloading') return <SessionDownloading fallbackHref={EXAM_HOME} actionLabel="Back to mock exams" />
 
   if (run.status === 'unavailable') {
     return (

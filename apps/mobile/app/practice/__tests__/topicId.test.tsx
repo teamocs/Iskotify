@@ -97,6 +97,16 @@ describe('[topicId] chooser — Due today (Task H)', () => {
     mockLastSeen = new Map()
   })
 
+  it('a failed read says so and Try again loads the topic', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const good = makeDb([makeCardRow('c1')])
+    let calls = 0
+    mockDbInstance = { select: () => { if (calls++ === 0) throw new Error('disk'); return good.select() } }
+    render(<QuizScreen />)
+    fireEvent.press(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Full')).toBeTruthy()
+  })
+
   it('does not show a "Due today" option when nothing in this topic is due', async () => {
     mockDbInstance = makeDb([makeCardRow('c1'), makeCardRow('c2')])
     render(<QuizScreen />)

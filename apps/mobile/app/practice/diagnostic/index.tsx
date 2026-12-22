@@ -3,6 +3,7 @@ import { View, Text } from 'react-native'
 import { useLocalSearchParams, router } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { useDb } from '../../../hooks/useDb'
+import { useFirstDownload } from '../../../hooks/useFirstDownload'
 import { hasReviewContent } from '../../../services/practiceSignals'
 import { upcatQuestions } from '../../../db/schema'
 import { useRecordSession } from '../../../hooks/useRecordSession'
@@ -20,7 +21,7 @@ import { OptionList } from '../../../components/practice/OptionList'
 import { ResultsScoreCard } from '../../../components/practice/ResultsScoreCard'
 import { ExamFocusHeader } from '../../../components/practice/ExamFocusHeader'
 import { QuestionNavPanel } from '../../../components/practice/QuestionNavPanel'
-import { SessionLoading, SessionEmpty, SessionError } from '../../../components/practice/SessionStates'
+import { SessionDownloading, SessionLoading, SessionEmpty, SessionError } from '../../../components/practice/SessionStates'
 import { RunnerFrame } from '../../../components/practice/runner/RunnerFrame'
 import { RunnerActions } from '../../../components/practice/runner/RunnerActions'
 import { RunnerReview } from '../../../components/practice/runner/RunnerReview'
@@ -121,6 +122,10 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
   const leaving = running && run.sub === 'leaving'
   // Bumped by "Try again" after a failed question load to re-run the load effect.
   const [loadAttempt, setLoadAttempt] = useState(0)
+  // Opened before the questions had downloaded: loads again when they arrive,
+  // and then waits at the start page, so the clock never starts unseen.
+  const waitedRef = useRef(false)
+  const download = useFirstDownload(run.status === 'unavailable', () => { waitedRef.current = true; send('LOAD'); setLoadAttempt(n => n + 1) })
   const [questions, setQuestions] = useState<PreAssessQuestion[]>([])
   const [idx, setIdx] = useState(0)
   const [answers, setAnswers] = useState<Record<number, number>>({})
@@ -283,7 +288,7 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
             send('READY')
             return
           }
-          buildFreshExam(begin)
+          buildFreshExam(begin && !waitedRef.current)
           return
         }
         setExamLabel('')
@@ -318,7 +323,7 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
           return
         }
 
-        buildFreshExam(begin)
+        buildFreshExam(begin && !waitedRef.current)
       } catch (err) {
         // A read failure is not an empty bank: offer a retry rather than the
         // "no questions" page (and never hang on loading).
@@ -545,7 +550,7 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
   // Same frame as app/practice/exam/[slug].tsx: pages (<Screen>) around the
   // run, a focus-mode runner (RunnerFrame) during it. One maroon action per phase.
 
-  if (run.status === 'loading') {
+  if (run.status === 'loading' || (run.status === 'unavailable' && target?.kind !== 'unavailable' && download === 'checking')) {
     return <SessionLoading label="Loading diagnostic" fallbackHref={homeHref} />
   }
 
@@ -559,6 +564,10 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
   }
 
   // Nothing to run because the sample came out empty (the bank is still syncing).
+  if (run.status === 'unavailable' && download === 'downloading') {
+    return <SessionDownloading guest={guest} fallbackHref={homeHref} actionLabel={guest ? 'Back to start' : 'Back to Home'} />
+  }
+
   if (run.status === 'unavailable' && target?.kind !== 'unavailable') {
     return (
       <SessionEmpty

@@ -65,6 +65,16 @@ describe('DueReviewScreen (Task H)', () => {
     mockGetDueFlashcards.mockReset()
   })
 
+  it('a failed read says so and Try again loads the cards', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    mockGetDueFlashcards.mockRejectedValueOnce(new Error('disk'))
+    mockGetDueFlashcards.mockResolvedValue([])
+    mockDbInstance = makeDb([])
+    render(<DueReviewScreen />)
+    fireEvent.press(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('All caught up')).toBeTruthy()
+  })
+
   it('shows the "all caught up" empty state when nothing is due', async () => {
     mockGetDueFlashcards.mockResolvedValue([])
     mockDbInstance = makeDb([])
