@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // The Drive sync reads these from disk (lib/kb/bundledFigures.ts).
+  outputFileTracingIncludes: { "/api/kb/**": ["./content/question-figures/**"] },
   // Anti-clickjacking + sniffing hardening on every route. Deliberately no
   // script-src CSP (Next inlines scripts). The analytics page frames PostHog
   // (outbound); frame-ancestors only restricts who may frame *us*.

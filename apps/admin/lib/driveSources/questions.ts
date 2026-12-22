@@ -4,6 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { syncDriveFolder, type DriveGateway, type MediaStore, type SyncOptions, type SyncSummary } from '../kb/syncDriveFolder'
+import { withBundledFigures } from '../kb/bundledFigures'
 import type { SyncSource } from './sources'
 
 export const emptySummary = (): SyncSummary => ({ imported: [], skipped: [], needsMapping: [], errors: [], unchanged: 0, remaining: 0, aiMapped: 0 })
@@ -32,10 +33,11 @@ export async function syncQuestionSources(
   opts: Omit<SyncOptions, 'rootId'>,
 ): Promise<SyncSummary> {
   const out = emptySummary()
+  const withFigures = withBundledFigures(drive)
   const failures: { source: SyncSource; err: unknown }[] = []
   for (const source of sources) {
     try {
-      merge(out, await syncDriveFolder(db, drive, media, { ...opts, rootId: source.folderId }))
+      merge(out, await syncDriveFolder(db, withFigures, media, { ...opts, rootId: source.folderId }))
     } catch (err) {
       failures.push({ source, err })
     }
