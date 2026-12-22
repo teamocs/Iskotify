@@ -1,7 +1,7 @@
 import React from 'react'
 import { AccessibilityInfo } from 'react-native'
-import { render, screen } from '@testing-library/react-native'
-import { TimerCapsule, fmtClock } from '../runner/RunnerTopBar'
+import { act, fireEvent, render, screen } from '@testing-library/react-native'
+import { TimerCapsule, RunnerTopBar, TIME_NOTE_MS, fmtClock } from '../runner/RunnerTopBar'
 
 // iOS redesign P4 review: the timer capsule is a role="timer" with tabular
 // figures, and it SPEAKS low time exactly once at 5 minutes and once at
@@ -43,8 +43,65 @@ describe('TimerCapsule low-time announcements', () => {
     expect(announce).toHaveBeenCalledTimes(1)
   })
 
+  it('a clock that jumps past both marks (device asleep) speaks only the one that is true now', () => {
+    const { rerender } = render(<TimerCapsule label="Time left" secs={400} emphasis />)
+    rerender(<TimerCapsule label="Time left" secs={20} emphasis />)
+    expect(announce).toHaveBeenCalledTimes(1)
+    expect(announce).toHaveBeenCalledWith('Time left: 1 minute')
+  })
+
+  it('the next section\'s clock warns again at its own marks', () => {
+    const { rerender } = render(<TimerCapsule label="Section time left" secs={301} emphasis />)
+    rerender(<TimerCapsule label="Section time left" secs={300} emphasis />)
+    rerender(<TimerCapsule label="Section time left" secs={600} emphasis />)
+    rerender(<TimerCapsule label="Section time left" secs={300} emphasis />)
+    expect(announce).toHaveBeenCalledTimes(2)
+  })
+
   it('is a role="timer" with a spoken clock', () => {
     render(<TimerCapsule label="Section time left" secs={125} emphasis />)
     expect(screen.getByRole('timer').props.accessibilityLabel).toBe(`Section time left: ${fmtClock(125)}`)
+  })
+})
+
+// UX audit F15: the 5-minute notice used to be for screen readers only.
+describe('TimerCapsule low-time note', () => {
+  beforeEach(() => { jest.useFakeTimers(); jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {}) })
+  afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks() })
+
+  it('shows "5 minutes left" for a few seconds as the clock crosses the mark', () => {
+    const { rerender } = render(<TimerCapsule label="Time left" secs={301} emphasis />)
+    expect(screen.queryByText('5 minutes left')).toBeNull()
+    rerender(<TimerCapsule label="Time left" secs={300} emphasis />)
+    expect(screen.getByText('5 minutes left')).toBeTruthy()
+    rerender(<TimerCapsule label="Time left" secs={298} emphasis />)
+    expect(screen.getByText('5 minutes left')).toBeTruthy()
+    act(() => { jest.advanceTimersByTime(TIME_NOTE_MS) })
+    expect(screen.queryByText('5 minutes left')).toBeNull()
+  })
+
+  it('shows "1 minute left" at the last mark, and nothing on a timer resumed below it', () => {
+    const { rerender } = render(<TimerCapsule label="Time left" secs={61} emphasis />)
+    rerender(<TimerCapsule label="Time left" secs={60} emphasis />)
+    expect(screen.getByText('1 minute left')).toBeTruthy()
+    screen.unmount()
+    render(<TimerCapsule label="Time left" secs={40} emphasis />)
+    expect(screen.queryByText('1 minute left')).toBeNull()
+  })
+})
+
+// UX audit F16: the flag marks a question to come back to; Report moved under the question.
+describe('RunnerTopBar mark for review', () => {
+  const bar = (marked: boolean, onMark = jest.fn()) => (
+    <RunnerTopBar title="Math" position={1} total={4} answered={0} onLeave={jest.fn()} onMark={onMark} marked={marked} />
+  )
+  it('names what a tap will do', () => {
+    const onMark = jest.fn()
+    const { rerender } = render(bar(false, onMark))
+    fireEvent.press(screen.getByRole('button', { name: 'Mark for review' }))
+    expect(onMark).toHaveBeenCalledTimes(1)
+    rerender(bar(true, onMark))
+    fireEvent.press(screen.getByRole('button', { name: 'Remove review mark' }))
+    expect(onMark).toHaveBeenCalledTimes(2)
   })
 })

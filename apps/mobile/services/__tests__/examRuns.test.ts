@@ -50,6 +50,14 @@ describe('examRuns persistence service', () => {
     })
   })
 
+  it('round-trips the questions marked for review; a run without any loads as none', async () => {
+    const db = makeDb()
+    await saveExamRun(db, state({ marked: [1] }))
+    expect((await loadExamRun(db, 'exam:upcat'))?.marked).toEqual([1])
+    await saveExamRun(db, state())
+    expect((await loadExamRun(db, 'exam:upcat'))?.marked).toEqual([])
+  })
+
   it('re-saving the same runKey overwrites rather than duplicating (upsert)', async () => {
     const db = makeDb()
     await saveExamRun(db, state({ idx: 0, answers: {} }))

@@ -26,6 +26,7 @@ import { useTheme } from '../../theme/ThemeContext'
 import { usePreventLeave } from '../../hooks/usePreventLeave'
 import { confirmAction } from '../../utils/confirmAction'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
+import { useReviewMarks } from '../../hooks/useReviewMarks'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { FileQuestionOutlined } from '@lineiconshq/free-icons'
 import { spacing } from '../../theme/tokens'
@@ -60,6 +61,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
   const [phase, setPhase] = useState<Phase>('exam')
   const [idx, setIdx] = useState(0)
   const [answers, setAnswers] = useState<Record<number, number>>({})
+  const { marked, toggleMark, resetMarks } = useReviewMarks()
   const [reported, setReported] = useState<Record<number, boolean>>({})
   // Which question index the report modal is open for (null = closed).
   const [reportIdx, setReportIdx] = useState<number | null>(null)
@@ -274,6 +276,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
                 setAnswers({})
                 setIdx(0)
                 setReported({})
+                resetMarks()
                 review.reset()
                 setPhase('exam')
                 // New attempt on the same mounted instance: fresh sessionKey +
@@ -304,12 +307,12 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
   const q = questions[idx]!
   const sel = answers[idx]
   const answeredIdxs = new Set(Object.keys(answers).map(Number))
-  const flaggedIdxs = new Set(Object.keys(reported).map(Number))
   const isLast = idx === questions.length - 1
   const jump = (i: number) => { if (!submitting) setIdx(i) }
 
   return (
     <RunnerFrame
+      pageKey={idx}
       header={
         <PracticeFocusHeader
           title={title}
@@ -318,8 +321,8 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
           answered={answeredIdxs.size}
           onLeave={unsaved ? confirmLeave : onExit}
           leaveLabel="Exit exam"
-          onFlag={() => setReportIdx(idx)}
-          flagged={!!reported[idx]}
+          onMark={() => { if (!submitting) toggleMark(idx) }}
+          marked={marked.has(idx)}
         />
       }
       question={
@@ -329,6 +332,8 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
           imageAlt={q.imageAlt}
           imageWidth={q.imageWidth}
           imageHeight={q.imageHeight}
+          reported={!!reported[idx]}
+          onReport={() => setReportIdx(idx)}
         />
       }
       options={
@@ -365,7 +370,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
           total={questions.length}
           currentIdx={idx}
           answeredIdxs={answeredIdxs}
-          flaggedIdxs={flaggedIdxs}
+          markedIdxs={marked}
           onJump={jump}
         />
       }
@@ -375,7 +380,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
         total={questions.length}
         currentIdx={idx}
         answeredIdxs={answeredIdxs}
-        flaggedIdxs={flaggedIdxs}
+        markedIdxs={marked}
         onJump={jump}
         onClose={() => setReviewOpen(false)}
         onSubmit={() => { setReviewOpen(false); void submit() }}

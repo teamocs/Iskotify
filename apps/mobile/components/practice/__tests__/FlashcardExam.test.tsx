@@ -438,8 +438,8 @@ describe('FlashcardExam', () => {
       reason: 'Wrong answer',
     })
 
-    // P4: the top bar's flag turns into an inert "Reported" for this question
-    expect(screen.getByRole('button', { name: 'Reported' })).toBeTruthy()
+    // The row under the question turns into an inert "Reported"
+    expect(screen.getByText('Reported')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Report this question' })).toBeNull()
   })
 
@@ -484,6 +484,15 @@ describe('FlashcardExam', () => {
     // P4: one primary "Review N answers" (the wrong and skipped ones), a tinted retake.
     expect(screen.getByText('Review 1 answer')).toBeTruthy()
     expect(screen.getByText('Retake exam')).toBeTruthy()
+  })
+
+  it('the flag marks a question for review: the overview says so, and it reports nothing', async () => {
+    const { submitQuestionReport } = require('../../../services/questionReports')
+    render(<FlashcardExam {...DEFAULT_PROPS} />)
+    fireEvent.press(screen.getByRole('button', { name: 'Mark for review' }))
+    fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
+    expect(await screen.findByLabelText('Question 1, unanswered, marked for review, current question')).toBeTruthy()
+    expect(submitQuestionReport).not.toHaveBeenCalled()
   })
 
   it('7. cancelling the report modal does not submit and keeps the report button', async () => {

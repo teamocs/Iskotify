@@ -702,6 +702,7 @@ export const examRuns = sqliteTable('exam_runs', {
   questionIds: text('question_ids').notNull().default('[]'),
   sectionNames: text('section_names').notNull().default('[]'),
   answers: text('answers').notNull().default('{}'),
+  marked: text('marked').notNull().default('[]'), // indexes marked for review
   idx: integer('idx').notNull().default(0),
   sectionIdx: integer('section_idx').notNull().default(0),
   floorIdx: integer('floor_idx').notNull().default(0),

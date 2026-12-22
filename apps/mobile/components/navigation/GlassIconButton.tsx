@@ -19,6 +19,8 @@ export interface GlassIconButtonProps {
   /** Android API 31+: the BlurTargetView behind the button (see <Glass>). */
   blurTarget?: RefObject<View | null>
   testID?: string
+  /** Defaults to textPrimary; a set state may tint it (the name must say so too). */
+  iconColor?: string
   /** Inert and dimmed (e.g. Previous on the first question); exposed as aria-disabled. */
   disabled?: boolean
 }
@@ -30,7 +32,7 @@ const { visual: VISUAL, hit: HIT } = layout.headerButton
  * icon in textPrimary (it can float over maroon content; see glass tokens).
  */
 export function GlassIconButton({
-  icon, accessibilityLabel, onPress, accessibilityHint, accessibilityValue, blurTarget, testID, disabled = false,
+  icon, accessibilityLabel, onPress, accessibilityHint, accessibilityValue, blurTarget, testID, iconColor, disabled = false,
 }: GlassIconButtonProps) {
   const { theme: t } = useTheme()
   return (
@@ -57,7 +59,7 @@ export function GlassIconButton({
     >
       <Glass variant="button" blurTarget={blurTarget} style={{ width: VISUAL, height: VISUAL, alignItems: 'center', justifyContent: 'center' }}>
         <View {...decorative}>
-          <Lineicons icon={icon} size={20} color={t.textPrimary} />
+          <Lineicons icon={icon} size={20} color={iconColor ?? t.textPrimary} />
         </View>
       </Glass>
     </Pressable>

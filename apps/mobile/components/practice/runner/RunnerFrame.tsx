@@ -1,16 +1,27 @@
-import type { Ref } from 'react'
-import { View, ScrollView, useWindowDimensions, type ViewStyle } from 'react-native'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { View, ScrollView, type ViewStyle } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { Lineicons } from '@lineiconshq/react-native-lineicons'
+import { ChevronDownOutlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../../theme/ThemeContext'
-import { spacing } from '../../../theme/tokens'
+import { radius, spacing, weight } from '../../../theme/tokens'
 import { useBreakpoint, pagePadding, contentMaxWidth } from '../../../hooks/useBreakpoint'
 import { WebTopSpacer } from '../../ui/WebTopSpacer'
 import { Glass } from '../../ui/Glass'
+import { PageTransition } from '../../ui/PageTransition'
+import { PressableScale } from '../../ui/Pressable'
+import { Text } from '../../ui/Text'
+import { decorative, focusRing } from '../../ui/a11y'
 
 /** The reading column: the question never runs wider than a readable measure. */
 export const RUNNER_READING = contentMaxWidth('reading')
 
+/** Less than this out of sight is only padding, not worth a cue. */
+const MORE_BELOW_SLACK = 24
+
 interface Props {
+  /** The question on screen (its index): a new one slides in and starts at the top. */
+  pageKey: number
   /** The one slim focus header (ExamFocusHeader / PracticeFocusHeader). */
   header: React.ReactNode
   /** Passage + question (QuestionCard). */
@@ -21,8 +32,6 @@ interface Props {
   actions: React.ReactNode
   /** Question navigator side panel; shown on expanded widths only. */
   navPanel?: React.ReactNode
-  /** The question pane, so the screen can reset its scroll when the question changes. */
-  scrollRef?: Ref<ScrollView>
   /** testID of the reading column (default runner-reading-column). */
   columnTestID?: string
   /** Overlays: review sheet, report modal. */
@@ -31,32 +40,52 @@ interface Props {
 
 /**
  * The focus-mode frame every question runner shares (mock exam, UPCAT
- * subtest, diagnostic, flashcard quiz) — the same layout as
- * app/practice/exam/[slug].tsx:
+ * subtest, diagnostic, flashcard quiz):
  * - a translucent glass top bar (RunnerTopBar) and a glass bottom bar, so a
  *   question reads as a full-screen modal;
- * - the question in a centred reading column capped at 720;
- * - expanded (>= 1024): options follow the question inside that column, and
- *   the question navigator sits beside it as a side panel;
- * - phones/tablets: options in a fixed zone under the question pane (capped
- *   at 42% of the window so the question keeps the majority of the screen,
- *   and the choices never jump between questions); the navigator lives in the
- *   review sheet opened from the header;
+ * - the question and its choices in ONE scrolling column capped at 720. On
+ *   phones and tablets the choices rest at the bottom, in thumb reach, while
+ *   everything fits, and simply follow the question when it does not. A
+ *   "More below" cue shows whenever part of the page is out of sight, so a
+ *   choice is never hidden without a sign (UX audit F12);
+ * - expanded (>= 1024): the choices follow the question directly, and the
+ *   question navigator sits beside the column as a side panel; elsewhere the
+ *   navigator lives in the review sheet;
  * - footer actions inside the same column, never stretched across a wide window.
  */
 export function RunnerFrame({
-  header, question, options, actions, navPanel, scrollRef, columnTestID = 'runner-reading-column', children,
+  pageKey, header, question, options, actions, navPanel, columnTestID = 'runner-reading-column', children,
 }: Props) {
   const { theme: t } = useTheme()
   const bp = useBreakpoint()
   const expanded = bp === 'expanded'
-  const { height: winH } = useWindowDimensions()
   const column: ViewStyle = {
     width: '100%',
     maxWidth: RUNNER_READING,
     alignSelf: 'center',
     paddingHorizontal: pagePadding(bp),
   }
+
+  // Which way the student moved, for the slide.
+  const [page, setPage] = useState<{ key: number; direction: 1 | -1 }>({ key: pageKey, direction: 1 })
+  if (page.key !== pageKey) setPage({ key: pageKey, direction: pageKey > page.key ? 1 : -1 })
+
+  const scroller = useRef<ScrollView>(null)
+  const metrics = useRef({ view: 0, content: 0, y: 0 })
+  const [moreBelow, setMoreBelow] = useState(false)
+  const measure = (patch: Partial<typeof metrics.current>) => {
+    const m = Object.assign(metrics.current, patch)
+    setMoreBelow(m.view > 0 && m.content - m.view - m.y > MORE_BELOW_SLACK)
+  }
+
+  // A new question starts at the top; the first one is already there.
+  const shownKey = useRef(pageKey)
+  useLayoutEffect(() => {
+    if (shownKey.current === pageKey) return
+    shownKey.current = pageKey
+    scroller.current?.scrollTo({ y: 0, animated: false })
+    measure({ y: 0 })
+  }, [pageKey])
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
@@ -65,27 +94,53 @@ export function RunnerFrame({
 
       <View style={{ flex: 1, flexDirection: 'row' }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <ScrollView
-            ref={scrollRef}
-            style={{ flex: 1 }}
-            contentContainerStyle={{ paddingTop: spacing.xl, paddingBottom: spacing.lg }}
-            showsVerticalScrollIndicator={false}
-          >
-            <View testID={columnTestID} style={column}>
-              {question}
-              {expanded ? <View style={{ marginTop: spacing.xl }}>{options}</View> : null}
-            </View>
-          </ScrollView>
-
-          {expanded ? null : (
+          <View style={{ flex: 1 }}>
             <ScrollView
-              style={{ flexGrow: 0, maxHeight: winH * 0.42 }}
-              contentContainerStyle={{ paddingVertical: spacing.sm }}
-              showsVerticalScrollIndicator={false}
+              ref={scroller}
+              style={{ flex: 1 }}
+              contentContainerStyle={{ flexGrow: 1, paddingTop: spacing.xl, paddingBottom: spacing.lg }}
+              onLayout={e => measure({ view: e.nativeEvent.layout.height })}
+              onContentSizeChange={(_w, h) => measure({ content: h })}
+              onScroll={e => measure({ y: e.nativeEvent.contentOffset.y })}
+              scrollEventThrottle={16}
             >
-              <View style={column}>{options}</View>
+              <View testID={columnTestID} style={[column, { flexGrow: 1 }]}>
+                <PageTransition pageKey={pageKey} direction={page.direction} style={{ flexGrow: 1 }}>
+                  {question}
+                  <View style={{ marginTop: expanded ? 0 : 'auto', paddingTop: spacing.xl }}>{options}</View>
+                </PageTransition>
+              </View>
             </ScrollView>
-          )}
+
+            {moreBelow ? (
+              // Only as wide as the pill, so it never covers the choices beside it.
+              <View testID="runner-more-below" style={{ position: 'absolute', bottom: 0, alignSelf: 'center' }}>
+                <PressableScale
+                  onPress={() => scroller.current?.scrollTo({ y: metrics.current.y + metrics.current.view * 0.7, animated: true })}
+                  accessibilityRole="button"
+                  accessibilityLabel="More below"
+                  accessibilityHint="Scrolls down to the rest of the question and its choices"
+                  style={({ focused }) => [
+                    { minHeight: 44, justifyContent: 'center', borderRadius: radius.capsule },
+                    focusRing(t.focusRing, focused),
+                  ]}
+                >
+                  <View
+                    style={{
+                      flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 32,
+                      paddingHorizontal: spacing.md, borderRadius: radius.capsule,
+                      backgroundColor: t.surface, borderWidth: 1, borderColor: t.inputBorder,
+                    }}
+                  >
+                    <Text role="footnote" chrome style={weight('600')}>More below</Text>
+                    <View {...decorative}>
+                      <Lineicons icon={ChevronDownOutlined} size={14} color={t.textPrimary} />
+                    </View>
+                  </View>
+                </PressableScale>
+              </View>
+            ) : null}
+          </View>
 
           {/* The bottom glass bar: Previous · Questions · the one primary action. */}
           <Glass variant="header" testID="runner-bottom-bar" style={{ borderTopWidth: 1, borderTopColor: t.divider }}>

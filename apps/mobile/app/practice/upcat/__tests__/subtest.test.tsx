@@ -386,6 +386,7 @@ describe('UpcatExam', () => {
     render(<UpcatExam />)
     await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
     fireEvent.press(screen.getByText('2'))
+    fireEvent.press(screen.getByRole('button', { name: 'Mark for review' }))
 
     await waitFor(() => expect(mockSaveRun).toHaveBeenCalled(), { timeout: 10_000 })
     const lastCall = mockSaveRun.mock.calls[mockSaveRun.mock.calls.length - 1]![0]
@@ -394,6 +395,7 @@ describe('UpcatExam', () => {
       kind: 'upcat',
       answers: { 0: 1 },
       questionIds: ['Q1'],
+      marked: [0],
     })
   })
 
@@ -446,6 +448,7 @@ describe('UpcatExam', () => {
       runKey: 'upcat:Mathematics:full', kind: 'upcat', slug: 'Mathematics', mode: 'full',
       questionIds: ['Q1', 'Q2', 'Q3'], sectionNames: ['Mathematics', 'Mathematics', 'Mathematics'],
       answers: { 0: 1, 1: 2, 2: 3 }, // Q1 -> '2', Q2 -> vanishes, Q3 -> '12'
+      marked: [2], // Q3
       idx: 2, sectionIdx: 0, floorIdx: 0,
       endTime: Date.now() + 60_000, sectionEndTime: null, startedAt: Date.now(), updatedAt: Date.now(),
     })
@@ -457,6 +460,7 @@ describe('UpcatExam', () => {
     // idx 2 pointed at Q3; after compaction ([Q1, Q3]) Q3 sits at index 1.
     await waitFor(() => expect(screen.getByText('5+5?')).toBeTruthy())
     expect(screen.getByRole('radio', { name: '12', checked: true })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remove review mark' })).toBeTruthy()
 
     fireEvent.press(screen.getByRole('button', { name: 'Previous question' }))
     await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())

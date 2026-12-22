@@ -1,6 +1,10 @@
 import React from 'react'
 import { render, screen, fireEvent, within } from '@testing-library/react-native'
 import { OptionList } from '../OptionList'
+import { PressableScale } from '../../ui/Pressable'
+import { selection } from '../../../lib/haptics'
+
+jest.mock('../../../lib/haptics', () => ({ selection: jest.fn() }))
 
 const OPTIONS = ['Manila', 'Cebu', 'Davao', 'Makati']
 
@@ -56,7 +60,7 @@ describe('OptionList', () => {
   it('passes the checked state as aria-checked, not accessibilityState', () => {
     render(<OptionList options={OPTIONS} selectedIndex={1} onSelect={jest.fn()} />)
     const radios = screen.UNSAFE_getAllByProps({ accessibilityRole: 'radio' })
-      .filter(n => typeof n.props.onPress === 'function') // the Pressable, not its host View
+      .filter(n => n.type === PressableScale) // the control, not the views inside it
     expect(radios).toHaveLength(4)
     radios.forEach((r, i) => {
       expect(r.props['aria-checked']).toBe(i === 1)
@@ -154,5 +158,18 @@ describe('OptionList', () => {
     render(<OptionList options={OPTIONS} selectedIndex={0} onSelect={onSelect} reveal={{ correctIndex: 0 }} />)
     fireEvent.press(screen.getByText('Cebu'))
     expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('gives one light tick when the pick changes, none for tapping it again or a locked choice', () => {
+    const tick = selection as jest.Mock
+    tick.mockClear()
+    const { rerender } = render(<OptionList options={OPTIONS} selectedIndex={0} onSelect={jest.fn()} />)
+    fireEvent.press(screen.getByText('Manila'))
+    expect(tick).not.toHaveBeenCalled()
+    fireEvent.press(screen.getByText('Cebu'))
+    expect(tick).toHaveBeenCalledTimes(1)
+    rerender(<OptionList options={OPTIONS} selectedIndex={0} onSelect={jest.fn()} disabled />)
+    fireEvent.press(screen.getByText('Davao'))
+    expect(tick).toHaveBeenCalledTimes(1)
   })
 })

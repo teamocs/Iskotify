@@ -8,7 +8,7 @@ interface Props {
   total: number
   currentIdx: number
   answeredIdxs: Set<number>
-  flaggedIdxs?: Set<number>
+  markedIdxs?: ReadonlySet<number>
   floorIdx?: number
   /** First index of a later, not-yet-open section (section-locked exams). */
   ceilIdx?: number
@@ -25,7 +25,7 @@ interface Props {
  * lives in the review sheet so the question keeps the screen.
  */
 export function QuestionNavPanel({
-  total, currentIdx, answeredIdxs, flaggedIdxs, floorIdx = 0, ceilIdx, onJump, sections, onJumpSection, width = 264,
+  total, currentIdx, answeredIdxs, markedIdxs, floorIdx = 0, ceilIdx, onJump, sections, onJumpSection, width = 264,
 }: Props) {
   const { theme: t } = useTheme()
   const answered = answeredIdxs.size
@@ -51,7 +51,7 @@ export function QuestionNavPanel({
           total={total}
           currentIdx={currentIdx}
           answeredIdxs={answeredIdxs}
-          flaggedIdxs={flaggedIdxs}
+          markedIdxs={markedIdxs}
           floorIdx={floorIdx}
           ceilIdx={ceilIdx}
           onPressCell={i => { if (i >= floorIdx && (ceilIdx === undefined || i < ceilIdx)) onJump(i) }}

@@ -13,8 +13,8 @@ interface ExamReviewSheetProps {
   total: number
   currentIdx: number
   answeredIdxs: Set<number>
-  /** Reported/flagged question indexes — optional (not every runner has reporting). */
-  flaggedIdxs?: Set<number>
+  /** Questions the student marked for review. */
+  markedIdxs?: ReadonlySet<number>
   onJump: (idx: number) => void
   onClose: () => void
   onSubmit: () => void
@@ -32,7 +32,7 @@ interface ExamReviewSheetProps {
 /**
  * Fix 2 (exam safety) — replaces the last-question "Review" button that used
  * to call submit() directly. Lists every question's answered/unanswered/
- * flagged state, lets the student jump to any of them, and gates the actual
+ * marked state, lets the student jump to any of them, and gates the actual
  * submit behind an explicit confirmation that names the unanswered count.
  * Shared by every timed runner (mock exam, UPCAT subtest, diagnostic,
  * flashcard quiz) so "never submits directly" holds everywhere at once.
@@ -45,15 +45,15 @@ interface ExamReviewSheetProps {
  * crossfade under Reduce Motion). Submit stays in the sticky footer.
  */
 export function ExamReviewSheet({
-  visible, total, currentIdx, answeredIdxs, flaggedIdxs, onJump, onClose, onSubmit,
+  visible, total, currentIdx, answeredIdxs, markedIdxs, onJump, onClose, onSubmit,
   sections, onJumpSection, floorIdx = 0, ceilIdx, submitBlockedMessage,
 }: ExamReviewSheetProps) {
   const { theme: t } = useTheme()
 
   const unansweredCount = total - answeredIdxs.size
-  const summary = unansweredCount === 0
-    ? 'All questions answered.'
-    : `${unansweredCount} unanswered.`
+  const markedCount = markedIdxs?.size ?? 0
+  const summary = (unansweredCount === 0 ? 'All questions answered.' : `${unansweredCount} unanswered.`)
+    + (markedCount > 0 ? ` ${markedCount} marked for review.` : '')
 
   function requestSubmit() {
     if (submitBlockedMessage) return
@@ -94,7 +94,7 @@ export function ExamReviewSheet({
           total={total}
           currentIdx={currentIdx}
           answeredIdxs={answeredIdxs}
-          flaggedIdxs={flaggedIdxs}
+          markedIdxs={markedIdxs}
           floorIdx={floorIdx}
           ceilIdx={ceilIdx}
           onPressCell={i => { onJump(i); onClose() }}

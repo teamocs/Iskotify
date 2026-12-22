@@ -1,9 +1,11 @@
-import { View, Pressable } from 'react-native'
+import { View } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { CheckCircle1Outlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing, weight } from '../../theme/tokens'
-import { decorative, focusRing, type WebPressableState } from '../ui/a11y'
+import { selection } from '../../lib/haptics'
+import { decorative, focusRing } from '../ui/a11y'
+import { PressableScale } from '../ui/Pressable'
 import { Text } from '../ui/Text'
 import { AnimatedCheck } from './AnimatedCheck'
 
@@ -61,14 +63,17 @@ export function OptionList({ options, selectedIndex, onSelect, disabled = false,
         const discFill = isCorrect ? t.success : isWrongPick ? t.danger : selected ? t.accent : t.surface2
         const discInk = isCorrect || isWrongPick || selected ? t.textInverse : t.textSecondary
         return (
-          <Pressable
+          <PressableScale
             key={oi}
             accessibilityRole="radio"
             aria-checked={selected}
             aria-disabled={locked}
-            onPress={() => { if (!locked) onSelect(oi) }}
-            style={(state) => {
-              const { pressed, focused } = state as WebPressableState
+            onPress={() => {
+              if (locked) return
+              if (!selected) selection()
+              onSelect(oi)
+            }}
+            style={({ pressed, focused }) => {
               return [
                 {
                   minHeight: 56,
@@ -116,7 +121,7 @@ export function OptionList({ options, selectedIndex, onSelect, disabled = false,
                 <Lineicons icon={CheckCircle1Outlined} size={22} color={t.accentText} />
               </View>
             ) : null}
-          </Pressable>
+          </PressableScale>
         )
       })}
     </View>

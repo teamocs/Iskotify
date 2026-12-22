@@ -135,7 +135,7 @@ describe('BlueprintExam: Batch B', () => {
       mockLoadRun.mockResolvedValue({
         runKey: 'exam:test-mock', kind: 'exam', slug: 'test-mock', mode: 'full',
         questionIds: ['A2', 'A1', 'B2', 'B1'], sectionNames: ['Math', 'Math', 'Science', 'Science'],
-        answers: {}, idx: 0, sectionIdx: 0, floorIdx: 0,
+        answers: {}, idx: 0, sectionIdx: 0, floorIdx: 0, marked: [2],
         endTime: Date.now() + 14 * 60_000, sectionEndTime: expiredAt, startedAt: Date.now() - 6 * 60_000, updatedAt: Date.now(),
       })
       render(<BlueprintExam />)
@@ -146,8 +146,47 @@ describe('BlueprintExam: Batch B', () => {
         const last = mockSaveRun.mock.calls[mockSaveRun.mock.calls.length - 1]![0]
         expect(last.sectionIdx).toBe(1)
         expect(last.sectionEndTime).toBe(expiredAt + 10 * 60_000)
+        expect(last.marked).toEqual([2]) // the review mark came back too
       })
+      expect(screen.getByText('Time’s up for Math')).toBeTruthy()
     })
+  })
+
+  // ── UX audit F15: a section never times out silently ─────────────────────
+  describe('F15: when a section runs out of time', () => {
+    it('says which section ended and what is next, over the review sheet, with the next clock running', async () => {
+      await startFull()
+      fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
+      expect(await screen.findByText('Review your answers')).toBeTruthy()
+      act(() => { jest.advanceTimersByTime(5 * 60_000) })
+      expect(await screen.findByText('Time’s up for Math')).toBeTruthy()
+      expect(screen.getByText(/^Next: Science, 2 questions in 10 minutes\. Its clock is running\./)).toBeTruthy()
+      act(() => { jest.advanceTimersByTime(500) }) // the review sheet finishes its exit
+      expect(screen.queryByText('Review your answers')).toBeNull()
+      fireEvent.press(screen.getByRole('button', { name: 'Continue to Science' }))
+      act(() => { jest.advanceTimersByTime(500) })
+      expect(screen.queryByText('Time’s up for Math')).toBeNull()
+      expect(screen.getByText('B2?')).toBeTruthy()
+    })
+
+    it('finishing a section yourself shows no such notice', async () => {
+      await startFull()
+      fireEvent.press(screen.getByText('Skip'))
+      await waitFor(() => expect(screen.getByText('A1?')).toBeTruthy())
+      fireEvent.press(screen.getByText('Finish section'))
+      await confirmLast()
+      await waitFor(() => expect(screen.getByText('B2?')).toBeTruthy())
+      expect(screen.queryByText(/^Time’s up/)).toBeNull()
+    })
+  })
+
+  // ── F16: marks ───────────────────────────────────────────────────────────
+  it('F16: marking a question is saved with the run and shown in the overview', async () => {
+    await startFull()
+    fireEvent.press(screen.getByRole('button', { name: 'Mark for review' }))
+    await waitFor(() => expect(mockSaveRun.mock.calls.at(-1)![0].marked).toEqual([0]))
+    fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
+    expect(await screen.findByLabelText('Question 1, unanswered, marked for review, current question')).toBeTruthy()
   })
 
   // ── B4: honest prestart ──────────────────────────────────────────────────

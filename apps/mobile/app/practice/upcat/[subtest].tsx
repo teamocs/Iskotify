@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { View, Text, ScrollView } from 'react-native'
+import { View, Text } from 'react-native'
 import { useLocalSearchParams, router } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { useDb } from '../../../hooks/useDb'
@@ -38,9 +38,10 @@ import { useBreakpoint } from '../../../hooks/useBreakpoint'
 import { usePreventLeave } from '../../../hooks/usePreventLeave'
 import { useBeforeUnloadWarning } from '../../../hooks/useBeforeUnloadWarning'
 import { useExamRunPersistence } from '../../../hooks/useExamRunPersistence'
+import { useReviewMarks } from '../../../hooks/useReviewMarks'
 import { confirmAction } from '../../../utils/confirmAction'
 import { upcatDrillKind } from '../../../utils/sessionKind'
-import { runKeyFor, reorderByIds, remapIndexedById, remapSingleIndex, isRunExpired } from '../../../utils/examRunPersistence'
+import { runKeyFor, reorderByIds, remapIndexedById, remapIndexes, remapSingleIndex, isRunExpired } from '../../../utils/examRunPersistence'
 import { practiceAllowanceNow, fullMockAllowedNow } from '../../../services/premiumGate'
 import { usePremium } from '../../../hooks/usePremium'
 import { trimToAllowance } from '../../../utils/premiumLimits'
@@ -87,6 +88,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   const [questions, setQuestions] = useState<ExamQuestion[]>([])
   const [idx, setIdx] = useState(0)
   const [answers, setAnswers] = useState<Record<number, number>>({})
+  const { marked, toggleMark, resetMarks } = useReviewMarks()
   // Question-report state: which indexes were reported + which index the modal is open for.
   const [reported, setReported] = useState<Record<number, boolean>>({})
   const [reportIdx, setReportIdx] = useState<number | null>(null)
@@ -118,19 +120,12 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   const [endTime, setEndTime] = useState<number | null>(null)
   const [remaining, setRemaining] = useState(0)
   const submitRef = useRef<() => void>(() => {})
-  // Question pane (middle scroll zone) — reset to top whenever the question changes
-  // so scroll offset never carries over between questions.
-  const qPaneRef = useRef<ScrollView>(null)
   // Fix 3: "Review mistakes" (the results screen's primary action) opens every
   // review section at once, as in the mock exam runner.
   const review = useReviewReveal()
   // P3 Full Access: which free limit stopped a new run (never set with the paywall flag off).
   const [cap, setCap] = useState<'practice' | 'mock' | null>(null)
   const { unlimited: premiumUnlimited } = usePremium()
-
-  useEffect(() => {
-    qPaneRef.current?.scrollTo({ y: 0, animated: false })
-  }, [idx])
 
   // Per-question timing (Task D) — see app/practice/exam/[slug].tsx for the
   // same pattern: starts once the run starts, then accumulates elapsed ms per
@@ -304,6 +299,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     // indices no longer point at the same questions.
     const newIds = built.map(q => q.questionId)
     setAnswers(remapIndexedById(run.questionIds, newIds, run.answers))
+    resetMarks(remapIndexes(run.questionIds, newIds, run.marked ?? []))
     const restoredIdx = remapSingleIndex(run.questionIds, newIds, run.idx)
     setIdx(restoredIdx)
     setEndTime(run.endTime)
@@ -342,6 +338,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
       questionIds: questions.map(q => q.questionId),
       sectionNames: questions.map(q => q.subtest),
       answers,
+      marked: [...marked],
       idx,
       sectionIdx: 0,
       floorIdx: 0,
@@ -349,7 +346,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
       sectionEndTime: null,
       startedAt,
     }).catch(err => console.warn('[practice/upcat/[subtest]] saveRun failed:', err))
-  }, [running, runKey, subtestParam, mode, questions, answers, idx, endTime, startedAt, saveRun])
+  }, [running, runKey, subtestParam, mode, questions, answers, marked, idx, endTime, startedAt, saveRun])
 
   // Fix 1: leave-confirmation while running. If the timer submitted while the dialog
   // was open, CONFIRM_LEAVE is refused and nothing guards leaving any more: just go.
@@ -683,13 +680,12 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   const q = questions[idx]!
   const sel = answers[idx]
   const answeredIdxs = new Set(Object.keys(answers).map(Number))
-  const flaggedIdxs = new Set(Object.keys(reported).map(Number))
   const isLast = idx === questions.length - 1
   const jump = (i: number) => { if (!submitting) setIdx(i) }
 
   return (
     <RunnerFrame
-      scrollRef={qPaneRef}
+      pageKey={idx}
       header={
         <ExamFocusHeader
           title={isMistakes
@@ -700,8 +696,8 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           answered={answeredIdxs.size}
           remaining={remaining}
           onLeave={leave}
-          onFlag={() => setReportIdx(idx)}
-          flagged={!!reported[idx]}
+          onMark={() => { if (!submitting) toggleMark(idx) }}
+          marked={marked.has(idx)}
         />
       }
       question={
@@ -712,6 +708,8 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           imageAlt={q.imageAlt}
           imageWidth={q.imageWidth}
           imageHeight={q.imageHeight}
+          reported={!!reported[idx]}
+          onReport={() => setReportIdx(idx)}
         />
       }
       options={
@@ -741,7 +739,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           total={questions.length}
           currentIdx={idx}
           answeredIdxs={answeredIdxs}
-          flaggedIdxs={flaggedIdxs}
+          markedIdxs={marked}
           onJump={jump}
         />
       }
@@ -751,7 +749,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
         total={questions.length}
         currentIdx={idx}
         answeredIdxs={answeredIdxs}
-        flaggedIdxs={flaggedIdxs}
+        markedIdxs={marked}
         onJump={jump}
         onClose={() => send('CLOSE_REVIEW')}
         onSubmit={() => { void submit() }}
