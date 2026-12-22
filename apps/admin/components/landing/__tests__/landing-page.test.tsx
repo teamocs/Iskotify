@@ -28,7 +28,7 @@ vi.mock('next/link', () => ({
 const LISTING = {
   id: 'l1', title: 'Sample Scholarship', slug: 'sample', type: 'scholarship', status: 'active',
   provider: 'Sample Provider', region: 'National', grant_amount: null, coverage: 'Tuition',
-  deadline: '2026-12-01', exam_date: null, external_url: 'https://example.org',
+  deadline: '2099-12-01', exam_date: null, external_url: 'https://example.org',
 }
 vi.mock('@iskotify/utils', () => ({
   createServerClient: () => ({
