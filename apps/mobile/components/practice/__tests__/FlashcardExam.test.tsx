@@ -177,7 +177,7 @@ describe('FlashcardExam', () => {
     await reviewAndConfirmSubmit()
 
     // Results screen: score 3/3 = 100%
-    expect(screen.getByText('100%')).toBeTruthy()
+    expect(await screen.findByText('100%')).toBeTruthy()
     expect(screen.getByText('3 of 3')).toBeTruthy()
     expect(mockRecordSession).toHaveBeenCalledWith(
       expect.objectContaining({ score: 3, total: 3, listingSlug: 'test-listing' }),
@@ -246,7 +246,7 @@ describe('FlashcardExam', () => {
     await reviewAndConfirmSubmit()
 
     // Submit still completed — results screen rendered, recordSession still fired.
-    expect(screen.getByText('100%')).toBeTruthy()
+    expect(await screen.findByText('100%')).toBeTruthy()
     expect(mockRecordSession).toHaveBeenCalled()
 
     // Let the rejected recordSrs promise settle and be swallowed.
@@ -330,7 +330,7 @@ describe('FlashcardExam', () => {
 
     await reviewAndConfirmSubmit()
 
-    expect(screen.getByText('100%')).toBeTruthy()
+    expect(await screen.findByText('100%')).toBeTruthy()
     expect(warnSpy).toHaveBeenCalledWith('[FlashcardExam] recordAttempts failed:', expect.any(Error))
 
     warnSpy.mockRestore()
@@ -656,7 +656,7 @@ describe('FlashcardExam — logic audit A6', () => {
     fireEvent.press(screen.getByText('Next'))
     fireEvent.press(screen.getByText('Blue'))
     await reviewAndConfirmSubmit()
-    expect(screen.getByText('100%')).toBeTruthy()
+    expect(await screen.findByText('100%')).toBeTruthy()
     expect(warnSpy).toHaveBeenCalledWith('[FlashcardExam] recordProgress failed:', expect.any(Error))
     expect(mockRecordSession).toHaveBeenCalled()
     warnSpy.mockRestore()
@@ -673,7 +673,7 @@ describe('FlashcardExam — logic audit A6', () => {
     fireEvent.press(screen.getByText('Blue'))
     await reviewAndConfirmSubmit()
     await new Promise(r => setTimeout(r, 0))
-    expect(screen.getByText('100%')).toBeTruthy()
+    expect(await screen.findByText('100%')).toBeTruthy()
     expect(warnSpy).toHaveBeenCalledWith('[FlashcardExam] recordSession failed:', expect.any(Error))
     warnSpy.mockRestore()
   })

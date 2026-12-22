@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { View, Text, Pressable, type ViewProps } from 'react-native'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { ChevronDownOutlined, ChevronUpOutlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../../theme/ThemeContext'
 import { radius, spacing, iosTextStyle } from '../../../theme/tokens'
-import { decorative, focusRing, type WebPressableState } from '../../ui/a11y'
+import { FadeIn } from '../../ui/FadeIn'
+import { OpenChevron } from '../../ui/OpenChevron'
+import { focusRing, type WebPressableState } from '../../ui/a11y'
 import { SectionHeader } from '../../ui/SectionHeader'
 import { ReviewCard, type ReviewCardProps } from '../ReviewCard'
 import { groupReviewBySection } from '../../../utils/examBuilder'
@@ -72,21 +72,21 @@ export function RunnerReview({ items, answers, expandAll = false, onLayout }: Pr
                   <Text style={iosTextStyle('headline', t.textPrimary)} maxFontSizeMultiplier={1.6}>{sec.sectionName}</Text>
                   <Text style={iosTextStyle('caption', t.textSecondary)} maxFontSizeMultiplier={1.6}>{reviewLine}</Text>
                 </View>
-                <View {...decorative}>
-                  <Lineicons icon={isOpen ? ChevronUpOutlined : ChevronDownOutlined} size={18} color={t.textSecondary} />
-                </View>
+                <OpenChevron open={isOpen} />
               </Pressable>
               {isOpen ? (
-                <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.md }}>
-                  {sec.questionRefs.map(ref => {
-                    const item = items[ref.flatIndex]
-                    if (!item) return null
-                    const { id, sectionName: _section, ...card } = item
-                    return (
-                      <ReviewCard key={id} {...card} index={ref.flatIndex + 1} selectedIndex={answers[ref.flatIndex]} />
-                    )
-                  })}
-                </View>
+                <FadeIn>
+                  <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.md }}>
+                    {sec.questionRefs.map(ref => {
+                      const item = items[ref.flatIndex]
+                      if (!item) return null
+                      const { id, sectionName: _section, ...card } = item
+                      return (
+                        <ReviewCard key={id} {...card} index={ref.flatIndex + 1} selectedIndex={answers[ref.flatIndex]} />
+                      )
+                    })}
+                  </View>
+                </FadeIn>
               ) : null}
             </View>
           )

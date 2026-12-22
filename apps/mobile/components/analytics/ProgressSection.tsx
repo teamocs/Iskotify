@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { View } from 'react-native'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { ChevronDownOutlined, ChevronUpOutlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { layout, spacing } from '../../theme/tokens'
 import { Card } from '../ui/Card'
 import { Text } from '../ui/Text'
 import { PressableScale } from '../ui/Pressable'
-import { decorative, focusRing } from '../ui/a11y'
+import { FadeIn } from '../ui/FadeIn'
+import { OpenChevron } from '../ui/OpenChevron'
+import { focusRing } from '../ui/a11y'
 
 interface Props {
   title: string
@@ -57,9 +57,7 @@ export function ProgressSection({ title, summary, collapsible = false, defaultOp
             ]}
           >
             {heading}
-            <View {...decorative}>
-              <Lineicons icon={open ? ChevronUpOutlined : ChevronDownOutlined} size={18} color={t.textSecondary} />
-            </View>
+            <OpenChevron open={open} />
           </PressableScale>
         </View>
       ) : (
@@ -69,7 +67,7 @@ export function ProgressSection({ title, summary, collapsible = false, defaultOp
       )}
       {open ? (
         <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, paddingTop: collapsible ? 0 : spacing.xs }}>
-          {children}
+          {collapsible ? <FadeIn>{children}</FadeIn> : children}
         </View>
       ) : null}
     </Card>

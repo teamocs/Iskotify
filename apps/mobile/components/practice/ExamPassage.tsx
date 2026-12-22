@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { View, Text, Pressable, ScrollView, Modal } from 'react-native'
 import { useSafeInsets } from '../../hooks/useSafeInsets'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { ChevronDownOutlined, ChevronUpOutlined, ExpandArrow1Outlined, XmarkOutlined } from '@lineiconshq/free-icons'
+import { ExpandArrow1Outlined, XmarkOutlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing, iosTextStyle, weight } from '../../theme/tokens'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { OpenChevron } from '../ui/OpenChevron'
 import { decorative, focusRing, type WebPressableState } from '../ui/a11y'
 
 /**
@@ -49,9 +50,7 @@ export function ExamPassage({ passage }: { passage: string }) {
           aria-expanded={expanded}
           style={(s) => { const { pressed, focused } = s as WebPressableState; return control(pressed, focused) }}
         >
-          <View {...decorative}>
-            <Lineicons icon={expanded ? ChevronUpOutlined : ChevronDownOutlined} size={16} color={t.textSecondary} />
-          </View>
+          <OpenChevron open={expanded} size={16} />
           <Text style={{ ...iosTextStyle('footnote', t.textSecondary), ...weight('600') }} maxFontSizeMultiplier={1.4}>{expanded ? 'Hide' : 'Show'}</Text>
         </Pressable>
         <Pressable

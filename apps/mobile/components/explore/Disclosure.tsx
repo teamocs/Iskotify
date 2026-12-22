@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { View } from 'react-native'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { ChevronDownOutlined, ChevronUpOutlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { spacing } from '../../theme/tokens'
 import { PressableScale } from '../ui/Pressable'
 import { Text } from '../ui/Text'
-import { decorative, focusRing } from '../ui/a11y'
+import { FadeIn } from '../ui/FadeIn'
+import { OpenChevron } from '../ui/OpenChevron'
+import { focusRing } from '../ui/a11y'
 
 interface Props {
   title: string
@@ -19,8 +19,8 @@ interface Props {
 /**
  * Collapsible section for secondary detail (About, Benefits…). A header
  * button (at least 56pt) that announces its expanded state; the chevron is
- * drawn and silent. No height animation: the body appears instantly, which
- * also respects Reduce Motion without a branch.
+ * drawn and silent. No height animation: the body takes its space at once and
+ * fades in.
  */
 export function Disclosure({ title, preview, defaultExpanded = false, children }: Props) {
   const { theme: t } = useTheme()
@@ -51,11 +51,9 @@ export function Disclosure({ title, preview, defaultExpanded = false, children }
             <Text role="footnote" color={t.textSecondary} numberOfLines={1}>{preview}</Text>
           ) : null}
         </View>
-        <View {...decorative}>
-          <Lineicons icon={expanded ? ChevronUpOutlined : ChevronDownOutlined} size={18} color={t.textSecondary} />
-        </View>
+        <OpenChevron open={expanded} />
       </PressableScale>
-      {expanded ? <View style={{ paddingBottom: spacing.lg }}>{children}</View> : null}
+      {expanded ? <FadeIn><View style={{ paddingBottom: spacing.lg }}>{children}</View></FadeIn> : null}
     </View>
   )
 }

@@ -2,6 +2,7 @@ import { View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing, weight } from '../../theme/tokens'
+import { useCountIn } from '../../hooks/useCountIn'
 import { Text } from '../ui/Text'
 
 interface ResultsScoreCardProps {
@@ -23,6 +24,44 @@ interface ResultsScoreCardProps {
 const RING = 168
 const STROKE = 12
 
+/** The ring filling while the percent counts up to it, once. The spoken label is the real score from the start. */
+function ScoreRing({ pct, correct, total }: { pct: number; correct: number; total: number }) {
+  const { theme: t } = useTheme()
+  const shown = useCountIn()
+  const r = (RING - STROKE) / 2
+  const circumference = 2 * Math.PI * r
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      role="img"
+      accessibilityLabel={`Score: ${pct}%, ${correct} of ${total} correct`}
+      style={{ minWidth: RING, minHeight: RING, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Svg width={RING} height={RING} style={{ position: 'absolute' }}>
+        <Circle cx={RING / 2} cy={RING / 2} r={r} stroke={t.surface2} strokeWidth={STROKE} fill="none" />
+        <Circle
+          cx={RING / 2}
+          cy={RING / 2}
+          r={r}
+          stroke={t.accent}
+          strokeWidth={STROKE}
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={circumference * (1 - (pct * shown) / 100)}
+          strokeLinecap="round"
+          fill="none"
+          rotation={-90}
+          origin={`${RING / 2}, ${RING / 2}`}
+        />
+      </Svg>
+      <Text role="largeTitle" style={{ fontVariant: ['tabular-nums'] }} maxFontSizeMultiplier={1.4}>{Math.round(pct * shown)}%</Text>
+      <Text role="subheadline" color={t.textSecondary} style={{ fontVariant: ['tabular-nums'] }} maxFontSizeMultiplier={1.4}>
+        {correct} of {total}
+      </Text>
+    </View>
+  )
+}
+
 /**
  * The results score (iOS redesign P4; Fix 3 exam safety). One neutral card
  * whatever the score: an accent ring (an image named "Score: 72%, 18 of 25
@@ -33,8 +72,6 @@ const STROKE = 12
 export function ResultsScoreCard({ pct, correct, total, wrong, skipped, headline }: ResultsScoreCardProps) {
   const { theme: t } = useTheme()
   const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0))
-  const r = (RING - STROKE) / 2
-  const circumference = 2 * Math.PI * r
   const strip = wrong !== undefined || skipped !== undefined
     ? [
         { label: 'Correct', value: correct },
@@ -57,34 +94,7 @@ export function ResultsScoreCard({ pct, correct, total, wrong, skipped, headline
         gap: spacing.md,
       }}
     >
-      <View
-        accessible
-        accessibilityRole="image"
-        role="img"
-        accessibilityLabel={`Score: ${clamped}%, ${correct} of ${total} correct`}
-        style={{ minWidth: RING, minHeight: RING, alignItems: 'center', justifyContent: 'center' }}
-      >
-        <Svg width={RING} height={RING} style={{ position: 'absolute' }}>
-          <Circle cx={RING / 2} cy={RING / 2} r={r} stroke={t.surface2} strokeWidth={STROKE} fill="none" />
-          <Circle
-            cx={RING / 2}
-            cy={RING / 2}
-            r={r}
-            stroke={t.accent}
-            strokeWidth={STROKE}
-            strokeDasharray={`${circumference} ${circumference}`}
-            strokeDashoffset={circumference * (1 - clamped / 100)}
-            strokeLinecap="round"
-            fill="none"
-            rotation={-90}
-            origin={`${RING / 2}, ${RING / 2}`}
-          />
-        </Svg>
-        <Text role="largeTitle" style={{ fontVariant: ['tabular-nums'] }} maxFontSizeMultiplier={1.4}>{clamped}%</Text>
-        <Text role="subheadline" color={t.textSecondary} style={{ fontVariant: ['tabular-nums'] }} maxFontSizeMultiplier={1.4}>
-          {correct} of {total}
-        </Text>
-      </View>
+      <ScoreRing pct={clamped} correct={correct} total={total} />
       {headline ? (
         <Text role="headline" style={{ textAlign: 'center' }} maxFontSizeMultiplier={1.6}>{headline}</Text>
       ) : null}

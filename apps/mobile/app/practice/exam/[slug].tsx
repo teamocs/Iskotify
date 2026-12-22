@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { useLocalSearchParams, router } from 'expo-router'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { ChevronDownOutlined, ChevronUpOutlined, ChevronLeftOutlined } from '@lineiconshq/free-icons'
+import { ChevronLeftOutlined } from '@lineiconshq/free-icons'
 import { useDb } from '../../../hooks/useDb'
 import { subscribe } from '../../../services/queryCache'
 import { useRecordSession } from '../../../hooks/useRecordSession'
@@ -46,7 +46,9 @@ import { SectionHeader } from '../../../components/ui/SectionHeader'
 import { Skeleton } from '../../../components/ui/Skeleton'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { ErrorState } from '../../../components/ui/ErrorState'
-import { decorative, focusRing, type WebPressableState } from '../../../components/ui/a11y'
+import { FadeIn } from '../../../components/ui/FadeIn'
+import { OpenChevron } from '../../../components/ui/OpenChevron'
+import { focusRing, type WebPressableState } from '../../../components/ui/a11y'
 import { useTheme } from '../../../theme/ThemeContext'
 import { spacing, radius, iosTextStyle } from '../../../theme/tokens'
 import { useBreakpoint } from '../../../hooks/useBreakpoint'
@@ -200,35 +202,35 @@ function ReviewAccordion({ reviewSections, questions, answers, initiallyExpanded
                   {reviewLine}
                 </Text>
               </View>
-              <View {...decorative}>
-                <Lineicons icon={isOpen ? ChevronUpOutlined : ChevronDownOutlined} size={18} color={t.textSecondary} />
-              </View>
+              <OpenChevron open={isOpen} />
             </Pressable>
             {isOpen ? (
-              <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.md }}>
-                {sec.questionRefs.map(ref => {
-                  const fq = questions[ref.flatIndex]
-                  if (!fq) return null
-                  const q = fq.q
-                  return (
-                    <ReviewCard
-                      key={q.questionId}
-                      index={ref.flatIndex + 1}
-                      questionText={q.questionText}
-                      options={q.options}
-                      correctIndex={q.correctIndex}
-                      selectedIndex={answers[ref.flatIndex]}
-                      explanation={q.explanation}
-                      optionExplanations={q.optionExplanations}
-                      strategyTip={q.strategyTip}
-                      imageUrl={q.imageUrl}
-                      imageAlt={q.imageAlt}
-                      imageWidth={q.imageWidth}
-                      imageHeight={q.imageHeight}
-                    />
-                  )
-                })}
-              </View>
+              <FadeIn>
+                <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.md }}>
+                  {sec.questionRefs.map(ref => {
+                    const fq = questions[ref.flatIndex]
+                    if (!fq) return null
+                    const q = fq.q
+                    return (
+                      <ReviewCard
+                        key={q.questionId}
+                        index={ref.flatIndex + 1}
+                        questionText={q.questionText}
+                        options={q.options}
+                        correctIndex={q.correctIndex}
+                        selectedIndex={answers[ref.flatIndex]}
+                        explanation={q.explanation}
+                        optionExplanations={q.optionExplanations}
+                        strategyTip={q.strategyTip}
+                        imageUrl={q.imageUrl}
+                        imageAlt={q.imageAlt}
+                        imageWidth={q.imageWidth}
+                        imageHeight={q.imageHeight}
+                      />
+                    )
+                  })}
+                </View>
+              </FadeIn>
             ) : null}
           </View>
         )
