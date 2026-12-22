@@ -7,7 +7,7 @@ import { spacing, radius, iosTextStyle, weight } from '../../theme/tokens'
 import { useBreakpoint, columnCount } from '../../hooks/useBreakpoint'
 import { useAdmissionEstimate } from '../../hooks/useAdmissionEstimate'
 import { MIN_ANSWERS, type SubtestKey } from '../../utils/subtestReadiness'
-import { campusAccessibilityLabel, type CampusStatus } from '../../utils/admissionEstimate'
+import { CAMPUS_STATUS_LABEL, campusAccessibilityLabel, type CampusStatus } from '../../utils/admissionEstimate'
 import { Screen } from '../../components/ui/Screen'
 import { TwoColumn } from '../../components/ui/TwoColumn'
 import { PageTitle } from '../../components/ui/PageTitle'
@@ -17,7 +17,7 @@ import { Skeleton } from '../../components/ui/Skeleton'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { decorative, heading } from '../../components/ui/a11y'
-import { DetailTopBar } from '../../components/explore/DetailTopBar'
+import { DetailTopBar, goBackOr } from '../../components/explore/DetailTopBar'
 import {
   ScoreDisclaimerModal,
   ScoreDisclaimerNotice,
@@ -239,7 +239,7 @@ export default function EstimatorScreen() {
           {groupedCampuses.map(({ group, rows }) => (
             <View key={group} style={{ marginTop: spacing.md }}>
               <Text {...heading(3)} style={{ ...iosTextStyle('footnote', t.textSecondary), ...weight('600') }} maxFontSizeMultiplier={2}>
-                {group}
+                {CAMPUS_STATUS_LABEL[group]}
               </Text>
               {rows.map((row, idx) => (
                 <View
@@ -306,6 +306,7 @@ export default function EstimatorScreen() {
       <ScoreDisclaimerModal
         visible={status === 'disclaimer'}
         onAcknowledge={() => void acknowledgeDisclaimer()}
+        onLeave={() => goBackOr('/practice')}
       />
       <PageTitle
         title="Estimated Admission Score"

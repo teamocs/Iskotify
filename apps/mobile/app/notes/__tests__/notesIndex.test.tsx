@@ -48,7 +48,6 @@ const mockHook = {
   loading: false,
   error: false,
   reload: jest.fn(),
-  createNote: jest.fn(async () => 'new-id'),
   archiveNote: jest.fn(async () => {}),
   deleteNote: jest.fn(async () => {}),
   updateNote: jest.fn(async () => {}),
@@ -66,6 +65,10 @@ beforeEach(() => {
   mockPush.mockReset()
   mockConfirm.mockReset()
 })
+
+const aria = (el: any, key: string) => {
+  for (let n = el; n; n = n.parent) if (n.props?.[key] !== undefined) return n.props[key]
+}
 
 describe('Notes list', () => {
   it('has one page heading "Notes" and a named back button', () => {
@@ -187,9 +190,26 @@ describe('Notes list', () => {
   it('creates a note of the chosen type and opens it', async () => {
     render(<NotesScreen />)
     fireEvent.press(screen.getByRole('button', { name: 'New note' }))
-    await act(async () => { fireEvent.press(screen.getByRole('button', { name: /Checklist/ })) })
-    expect(mockHook.createNote).toHaveBeenCalledWith('checklist')
-    expect(mockPush).toHaveBeenCalledWith('/notes/new-id')
+    fireEvent.press(screen.getByRole('button', { name: /Checklist/ }))
+    expect(mockPush).toHaveBeenCalledWith(expect.stringMatching(/^\/notes\/note_\w+\?type=checklist$/))
+  })
+
+  it('Select starts selection without a long press, with the actions off until a note is chosen', () => {
+    render(<NotesScreen />)
+    fireEvent.press(screen.getByRole('button', { name: 'Select notes' }))
+    expect(aria(screen.getByRole('button', { name: 'Pin' }), 'aria-disabled')).toBe(true)
+    fireEvent.press(screen.getByRole('checkbox', { name: /Requirements/, checked: false }))
+    expect(screen.getByText('1 selected')).toBeTruthy()
+    expect(aria(screen.getByRole('button', { name: 'Pin' }), 'aria-disabled')).toBe(false)
+    fireEvent.press(screen.getByRole('button', { name: 'Clear selection' }))
+    expect(screen.getByRole('button', { name: 'Select notes' })).toBeTruthy()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('offers no Select when there is nothing to select', () => {
+    mockHook.notes = []
+    render(<NotesScreen />)
+    expect(screen.queryByRole('button', { name: 'Select notes' })).toBeNull()
   })
 
   it('selection mode: long press selects (cards become checkboxes, aria-checked), bar offers named Pin / Archive / Move to trash', async () => {

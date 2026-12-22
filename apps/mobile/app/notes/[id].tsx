@@ -19,9 +19,10 @@ import { useTheme } from '../../theme/ThemeContext'
 import { iosTextStyle, radius, spacing, weight } from '../../theme/tokens'
 import { useDb } from '../../hooks/useDb'
 import { schedulePushUserData } from '../../services/pushScheduler'
+import { invalidate } from '../../services/queryCache'
 import { useNoteLabels } from '../../hooks/useNoteLabels'
 import { useSafeInsets } from '../../hooks/useSafeInsets'
-import { parseChecklistItems, type NoteColor, type NoteType, type ChecklistItem } from '../../hooks/useNotes'
+import { insertNote, parseChecklistItems, type NoteColor, type NoteType, type ChecklistItem } from '../../hooks/useNotes'
 import { notes as notesTable } from '../../db/schema'
 import { remindersSupported } from '../../utils/remindersSupported'
 import { syncNoteReminders } from '../../services/noteReminders'
@@ -178,7 +179,8 @@ function LabelCheckRow({ name, checked, last, onPress }: {
 // ── Main component ───────────────────────────────────────────────────────────
 
 export default function NoteEditorScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>()
+  // `type` comes with a new note: it is not in the database until its first edit.
+  const { id, type: newType } = useLocalSearchParams<{ id: string; type?: string }>()
   const { theme: t } = useTheme()
   const insets = useSafeInsets()
   const db = useDb()
@@ -201,6 +203,9 @@ export default function NoteEditorScreen() {
   // The edit still waiting for the debounce; written at once when the screen closes.
   const editingRef = useRef(false)
   const unsavedRef = useRef<(() => Promise<void>) | null>(null)
+  // Set while a new note is still unwritten; `written` is the insert once it starts.
+  const unwrittenRef = useRef<NoteType | null>(null)
+  const writtenRef = useRef<Promise<void> | null>(null)
   const reminderOpts = useMemo(() => getReminderOptions(), [])
 
   // Load note on mount
@@ -210,7 +215,13 @@ export default function NoteEditorScreen() {
     void db.select().from(notesTable).where(eq(notesTable.id, id)).limit(1).then(rows => {
       if (cancelled) return
       const row = rows[0]
-      if (!row) { setMissing(true); return }
+      if (!row) {
+        if (newType !== 'text' && newType !== 'checklist') { setMissing(true); return }
+        unwrittenRef.current = newType
+        setType(newType)
+        setLoaded(true)
+        return
+      }
       setTitle(row.title)
       setContent(row.content)
       setType(row.type as NoteType)
@@ -228,17 +239,34 @@ export default function NoteEditorScreen() {
       .then(ids => { if (!cancelled) setAssignedIds(ids) })
       .catch(e => console.warn('[notes] labels failed:', e))
     return () => { cancelled = true }
-  }, [id, db, assignedLabelIds, attempt])
+  }, [id, db, assignedLabelIds, attempt, newType])
+
+  /** Resolves once the note is in the database, writing it first if it is new. */
+  const ensureWritten = useCallback(async () => {
+    const fresh = unwrittenRef.current
+    if (fresh && id) {
+      unwrittenRef.current = null
+      writtenRef.current = insertNote(db, id, fresh).catch(e => {
+        unwrittenRef.current = fresh // the next edit tries again
+        throw e
+      })
+    }
+    await writtenRef.current
+  }, [db, id])
 
   // Auto-save debounced 500ms
   const save = useCallback(async (t2: string, c2: string, ci: ChecklistItem[], clr: NoteColor) => {
     if (!id || !loaded) return
+    const blank = !t2.trim() && !c2.trim() && !clr && !ci.some(item => item.text.trim())
+    if (blank && unwrittenRef.current) return
+    // No wait for a note that is already stored: the write on closing must start at once.
+    if (unwrittenRef.current || writtenRef.current) await ensureWritten()
     const finalContent = type === 'checklist' ? JSON.stringify(ci) : c2
     await db.update(notesTable)
       .set({ title: t2, content: finalContent, color: clr, updatedAt: Date.now() })
       .where(eq(notesTable.id, id))
     schedulePushUserData(db)
-  }, [id, loaded, type, db])
+  }, [id, loaded, type, db, ensureWritten])
 
   useEffect(() => {
     if (!loaded) return
@@ -247,9 +275,13 @@ export default function NoteEditorScreen() {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     unsavedRef.current = () => save(title, content, checkItems, color)
     saveTimerRef.current = setTimeout(() => {
+      const write = () => save(title, content, checkItems, color)
       unsavedRef.current = null
-      void save(title, content, checkItems, color)
-    }, 500)
+      write().catch(e => {
+        console.warn('[notes] save failed:', e)
+        unsavedRef.current ??= write // closing the note tries once more
+      })
+    }, unwrittenRef.current ? 0 : 500) // a new note joins the list with its first letter
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     }
@@ -318,6 +350,7 @@ export default function NoteEditorScreen() {
 
   const toggleLabelAssign = useCallback(async (labelId: string) => {
     if (!id) return
+    await ensureWritten()
     if (assignedIds.includes(labelId)) {
       await unassignLabel(id, labelId)
       setAssignedIds(prev => prev.filter(l => l !== labelId))
@@ -325,12 +358,13 @@ export default function NoteEditorScreen() {
       await assignLabel(id, labelId)
       setAssignedIds(prev => [...prev, labelId])
     }
-  }, [assignedIds, id, assignLabel, unassignLabel])
+  }, [assignedIds, id, assignLabel, unassignLabel, ensureWritten])
 
   const handleSetReminder = useCallback(async (ms: number | null) => {
     if (!id) return
     setReminderAt(ms)
     setShowReminderPicker(false)
+    await ensureWritten()
     await db.update(notesTable)
       .set({ reminderAt: ms, updatedAt: Date.now() })
       .where(eq(notesTable.id, id))
@@ -341,7 +375,8 @@ export default function NoteEditorScreen() {
     } else {
       await cancelNoteReminder(id)
     }
-  }, [id, db, title])
+    invalidate('home:') // Today and the calendar list reminders
+  }, [id, db, title, ensureWritten])
 
   const hasActiveReminder = reminderAt != null && reminderAt > Date.now()
   const unchecked = checkItems.filter(ci => !ci.isChecked)

@@ -9,7 +9,7 @@ import { renderHook, waitFor, act } from '@testing-library/react-native'
 import * as schema from '../../db/schema'
 import { CREATE_SQL, MIGRATIONS } from '../../db/client'
 import type { DrizzleClient } from '../../db/client'
-import { useNotes, pruneOldTrashedNotesDb } from '../useNotes'
+import { insertNote, useNotes, pruneOldTrashedNotesDb } from '../useNotes'
 import { useNoteLabels } from '../useNoteLabels'
 import { useSavedDecks } from '../useSavedDecks'
 import { useFocusListings } from '../useFocusListings'
@@ -47,7 +47,7 @@ const NOTE = `INSERT INTO notes (id, title, content, created_at, updated_at, is_
 
 describe('notes', () => {
   const cases: [string, (n: ReturnType<typeof useNotes>) => Promise<unknown>][] = [
-    ['createNote', n => n.createNote('text')],
+    ['insertNote', () => insertNote(mockDb, 'new', 'text')],
     ['updateNote', n => n.updateNote('n1', { title: 'x' })],
     ['deleteNote', n => n.deleteNote('n1')],
     ['archiveNote', n => n.archiveNote('n1')],

@@ -6,10 +6,11 @@ import { countPrimaryActions } from '../../../test-utils/primaryActions'
 import { scheduleNoteReminder } from '../../../services/notifications'
 
 const mockBack = jest.fn()
+let mockParams: { id: string; type?: string } = { id: 'n1' }
 jest.mock('expo-router', () => ({
   router: { back: (...a: unknown[]) => mockBack(...a), push: jest.fn(), replace: jest.fn(), canGoBack: () => true },
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ id: 'n1' }),
+  useLocalSearchParams: () => mockParams,
 }))
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: any) => children,
@@ -30,6 +31,8 @@ jest.mock('../../../services/notifications', () => ({
   cancelNoteReminder: jest.fn(async () => {}),
 }))
 
+jest.mock('../../../services/pushScheduler', () => ({ schedulePushUserData: jest.fn() }))
+
 const mockConfirm = jest.fn()
 jest.mock('../../../utils/confirmAction', () => ({
   confirmAction: (...a: unknown[]) => mockConfirm(...a),
@@ -45,8 +48,10 @@ jest.mock('../../../hooks/useNoteLabels', () => ({ useNoteLabels: () => mockLabe
 
 let mockRow: any
 const mockSet = jest.fn()
+const mockInsert = jest.fn()
 const mockDb = {
-  select: () => ({ from: () => ({ where: () => ({ limit: () => Promise.resolve([mockRow]) }) }) }),
+  select: () => ({ from: () => ({ where: () => ({ limit: () => Promise.resolve(mockRow ? [mockRow] : []) }) }) }),
+  insert: () => ({ values: (v: unknown) => { mockInsert(v); return { onConflictDoNothing: () => Promise.resolve() } } }),
   update: () => ({ set: (v: unknown) => { mockSet(v); return { where: () => Promise.resolve() } } }),
 }
 jest.mock('../../../hooks/useDb', () => ({ useDb: () => mockDb }))
@@ -59,6 +64,8 @@ async function renderLoaded() {
 beforeEach(() => {
   mockBp.value = 'compact'
   mockSet.mockReset()
+  mockInsert.mockReset()
+  mockParams = { id: 'n1' }
   mockConfirm.mockReset()
   mockBack.mockReset()
   mockRow = {
@@ -193,6 +200,57 @@ describe('Note editor autosave', () => {
     screen.unmount()
     expect(mockSet).toHaveBeenCalledTimes(1)
     expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ content: 'F = ma, always' }))
+  })
+
+  describe('a new note', () => {
+    beforeEach(() => {
+      mockRow = undefined
+      mockParams = { id: 'note_new', type: 'text' }
+    })
+
+    it('leaves nothing behind when it was only opened, or typed in and cleared', async () => {
+      const { unmount } = render(<NoteEditorScreen />)
+      await act(async () => {})
+      const title = screen.getByLabelText('Note title')
+      fireEvent.changeText(title, 'a')
+      fireEvent.changeText(title, '')
+      await act(async () => { unmount() })
+      expect(mockInsert).not.toHaveBeenCalled()
+      expect(mockSet).not.toHaveBeenCalled()
+    })
+
+    it('is written once, with its first edit', async () => {
+      const { unmount } = render(<NoteEditorScreen />)
+      await act(async () => {})
+      fireEvent.changeText(screen.getByLabelText('Note title'), 'Vectors')
+      await act(async () => { unmount() })
+      expect(mockInsert).toHaveBeenCalledTimes(1)
+      expect(mockInsert.mock.calls[0][0]).toMatchObject({ id: 'note_new', type: 'text' })
+      expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ title: 'Vectors' }))
+    })
+
+    it('tries again on closing when the first write failed', async () => {
+      jest.spyOn(console, 'warn').mockImplementation(() => {})
+      const insert = jest.spyOn(mockDb, 'insert').mockReturnValueOnce({
+        values: () => ({ onConflictDoNothing: () => Promise.reject(new Error('busy')) }),
+      } as never)
+      try {
+        const { unmount } = render(<NoteEditorScreen />)
+        await act(async () => {})
+        fireEvent.changeText(screen.getByLabelText('Note title'), 'Vectors')
+        await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+        expect(mockSet).not.toHaveBeenCalled()
+        await act(async () => { unmount() })
+        expect(mockInsert).toHaveBeenCalledTimes(1)
+        expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ title: 'Vectors' }))
+      } finally { insert.mockRestore() }
+    })
+
+    it('without a type, an id that is not there is still a missing note', async () => {
+      mockParams = { id: 'note_new' }
+      await renderLoaded()
+      expect(screen.getByText('This note is gone')).toBeTruthy()
+    })
   })
 
   it('writes nothing when the note was only opened', async () => {

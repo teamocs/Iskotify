@@ -51,6 +51,25 @@ export function makeNoteId(): string {
   return `note_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
 }
 
+/** Writes a blank note. The editor calls it with the first edit, so opening "New note" and leaving keeps nothing. */
+export async function insertNote(db: DrizzleClient, id: string, type: NoteType): Promise<void> {
+  const now = Date.now()
+  await db.insert(notesTable).values({
+    id,
+    title: '',
+    content: type === 'checklist' ? '[]' : '',
+    type,
+    color: null,
+    isPinned: false,
+    isArchived: false,
+    isTrashed: false,
+    trashedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  }).onConflictDoNothing()
+  schedulePushUserData(db)
+}
+
 export function parseChecklistItems(content: string): ChecklistItem[] {
   try {
     const parsed = JSON.parse(content)
@@ -92,7 +111,6 @@ export interface UseNotes {
   error: boolean
   /** Run the load again (retry after an error). */
   reload: () => void
-  createNote: (type: NoteType) => Promise<string>
   updateNote: (id: string, patch: Partial<Pick<Note, 'title' | 'content' | 'color' | 'isPinned'>>) => Promise<void>
   deleteNote: (id: string) => Promise<void>
   archiveNote: (id: string) => Promise<void>
@@ -144,26 +162,6 @@ export function useNotes(filter: 'active' | 'archived' | 'trashed' = 'active'): 
   }, [load]))
 
   const reload = useCallback(() => load(() => false), [load])
-
-  const createNote = useCallback(async (type: NoteType): Promise<string> => {
-    const id = makeNoteId()
-    const now = Date.now()
-    await db.insert(notesTable).values({
-      id,
-      title: '',
-      content: type === 'checklist' ? '[]' : '',
-      type,
-      color: null,
-      isPinned: false,
-      isArchived: false,
-      isTrashed: false,
-      trashedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    })
-    schedulePushUserData(db)
-    return id
-  }, [db])
 
   const updateNote = useCallback(async (
     id: string,
@@ -267,7 +265,6 @@ export function useNotes(filter: 'active' | 'archived' | 'trashed' = 'active'): 
     loading,
     error,
     reload,
-    createNote,
     updateNote,
     deleteNote,
     archiveNote,

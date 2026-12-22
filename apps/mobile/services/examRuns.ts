@@ -5,7 +5,7 @@
 import { eq } from 'drizzle-orm'
 import { examRuns } from '../db/schema'
 import { scheduleWebPersist } from '../db/webPersist'
-import { safeParseJson } from '../utils/examRunPersistence'
+import { isRunExpired, safeParseJson } from '../utils/examRunPersistence'
 import type { DrizzleClient } from '../db/client'
 
 export interface ExamRunState {
@@ -82,6 +82,21 @@ export async function loadExamRun(db: DrizzleClient, runKey: string): Promise<Lo
     startedAt: row.startedAt,
     updatedAt: row.updatedAt,
   }
+}
+
+export interface UnfinishedExam { answered: number; total: number; expired: boolean }
+
+/** Every mock exam left unfinished, by exam slug. */
+export async function listUnfinishedExams(db: DrizzleClient, now: number): Promise<Map<string, UnfinishedExam>> {
+  const rows = await db.select().from(examRuns).where(eq(examRuns.kind, 'exam'))
+  const out = new Map<string, UnfinishedExam>()
+  for (const row of rows) {
+    const total = safeParseJson<string[]>(row.questionIds, []).length
+    if (total === 0) continue
+    const answered = Object.keys(safeParseJson<Record<number, number>>(row.answers, {})).length
+    out.set(row.slug, { answered, total, expired: isRunExpired(row, now) })
+  }
+  return out
 }
 
 /** Deletes the saved run — called on submit (finished, nothing to resume)

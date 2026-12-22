@@ -107,8 +107,18 @@ export function estimateAdmissionScore(input: EstimateInput, cutoffs: CutoffRow[
 }
 
 /**
+ * What each group is called on screen. "Unlikely" reads as a verdict on the
+ * student; this says where the cutoff sits against today's estimate.
+ */
+export const CAMPUS_STATUS_LABEL: Record<CampusStatus, string> = {
+  Likely: 'Likely',
+  Possible: 'Possible',
+  Unlikely: 'Beyond your current estimate',
+}
+
+/**
  * A11y (review finding): the per-campus status was only announced via the
- * Likely/Possible/Unlikely group header, so a screen-reader user landing
+ * group header, so a screen-reader user landing
  * directly on a row heard nothing about its outcome. This combines every
  * fact the row's own text renders (campus/program, status, cutoff, year,
  * "estimate") into one accessibilityLabel for the row itself.
@@ -117,5 +127,5 @@ export function campusAccessibilityLabel(row: CampusResult): string {
   const name = row.program ? `${row.campus} – ${row.program}` : row.campus
   const yearPart = row.year != null ? ` (${row.year})` : ''
   const estimatePart = row.isEstimate ? ', estimate' : ''
-  return `${name}, ${row.status}, cutoff ${row.cutoff.toFixed(2)}${yearPart}${estimatePart}`
+  return `${name}, ${CAMPUS_STATUS_LABEL[row.status]}, cutoff ${row.cutoff.toFixed(2)}${yearPart}${estimatePart}`
 }

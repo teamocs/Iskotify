@@ -6,6 +6,7 @@
 import {
   schedulePushUserData, flushPendingPush, cancelPendingPush, registerPusher, PUSH_DEBOUNCE_MS, _resetPushSchedulerForTests,
 } from '../pushScheduler'
+import { registerWebPersist } from '../../db/webPersist'
 
 const DB = {} as never
 
@@ -160,4 +161,12 @@ describe('flushPendingPush reports whether the edit landed', () => {
     expect(await flushPendingPush()).toBe(true)
     warn.mockRestore()
   })
+})
+
+it('keeps every edit in this browser as well (web)', () => {
+  const persist = jest.fn()
+  registerWebPersist(persist)
+  schedulePushUserData(DB)
+  expect(persist).toHaveBeenCalledTimes(1)
+  registerWebPersist(() => {})
 })

@@ -24,9 +24,12 @@ import { Skeleton } from '../ui/Skeleton'
 import { EmptyState } from '../ui/EmptyState'
 import { ErrorState } from '../ui/ErrorState'
 import { CalendarStrip } from '../calendar/CalendarStrip'
+import { StillDownloading } from '../StillDownloading'
 import { DateActionSheet } from '../calendar/DateActionSheet'
 import { MonthSheet } from '../calendar/MonthSheet'
 import { spacing } from '../../theme/tokens'
+import { invalidate } from '../../services/queryCache'
+import { useFirstDownload } from '../../hooks/useFirstDownload'
 import { useHomeStats } from '../../hooks/useHomeStats'
 import { requestNotificationPermissions, scheduleNoteReminder, cancelNoteReminder } from '../../services/notifications'
 import type { QuickReminderPayload } from '../calendar/QuickReminderForm'
@@ -147,6 +150,20 @@ function NewsSkeleton() {
   )
 }
 
+function NewsColumn({ status, download, items, onOpen, onRetry }: {
+  status: 'loading' | 'ready' | 'error'
+  /** 'settled' once there is news to show, or there really is none. */
+  download: ReturnType<typeof useFirstDownload>
+  items: FeedItem[]
+  onOpen: (item: FeedItem) => void
+  onRetry: () => void
+}) {
+  if (status === 'error') return <ErrorState title="Couldn't load admissions news" onRetry={onRetry} />
+  if (status === 'loading' || download === 'checking') return <NewsSkeleton />
+  if (download === 'downloading') return <StillDownloading title="Getting admissions news ready" />
+  return <AdmissionsNews items={items} onOpen={onOpen} />
+}
+
 // ── Explore › News & dates ─────────────────────────────────────────────────────
 
 /**
@@ -163,7 +180,10 @@ export function NewsFeed({ refreshKey = 0 }: { refreshKey?: number } = {}) {
   const [selected, setSelected] = useState<FeedItem | null>(null)
 
   // Calendar state
-  const [activeDayMs, setActiveDayMs] = useState<number | null>(null)
+  // The day stays put while its sheet slides away.
+  const [dayMs, setDayMs] = useState(0)
+  const [dayOpen, setDayOpen] = useState(false)
+  const openDay = useCallback((ms: number) => { setDayMs(ms); setDayOpen(true) }, [])
   const [showMonth, setShowMonth] = useState(false)
   const { importantDayIndices, practiceDayIndices, noteReminders, refresh } = useHomeStats()
   const importantDays = useMemo(() => new Set(importantDayIndices), [importantDayIndices])
@@ -194,8 +214,8 @@ export function NewsFeed({ refreshKey = 0 }: { refreshKey?: number } = {}) {
     } catch (err) {
       console.warn('[news/reminder] schedule failed:', err)
     }
-    setActiveDayMs(null)
-    void refresh()
+    setDayOpen(false)
+    invalidate('home:') // the calendar's marks come from this cache
     return id
   }
 
@@ -214,16 +234,16 @@ export function NewsFeed({ refreshKey = 0 }: { refreshKey?: number } = {}) {
       .where(eq(notesTable.id, noteId))
     schedulePushUserData(db)
     try { await cancelNoteReminder(noteId) } catch { /* already cancelled */ }
-    void refresh()
+    invalidate('home:') // the calendar's marks come from this cache
   }
 
   function handleOpenNoteEditor(noteId: string) {
-    setActiveDayMs(null)
+    setDayOpen(false)
     router.push(`/notes/${noteId}`)
   }
 
   function handleOpenListing(slug: string) {
-    setActiveDayMs(null)
+    setDayOpen(false)
     router.push(`/listings/${slug}`)
   }
 
@@ -275,6 +295,10 @@ export function NewsFeed({ refreshKey = 0 }: { refreshKey?: number } = {}) {
     void Promise.all([loadFeed(), refresh()])
   }, [refreshKey, loadFeed, refresh])
 
+  // Opened before the first download finished: no news may only mean "not yet".
+  const empty = status === 'ready' && items.length === 0
+  const download = useFirstDownload(empty, () => { void loadFeed() })
+
   const retry = useCallback(() => {
     setStatus('loading')
     void loadFeed()
@@ -287,7 +311,7 @@ export function NewsFeed({ refreshKey = 0 }: { refreshKey?: number } = {}) {
           importantDays={importantDays}
           practiceDays={practiceDays}
           reminderDays={reminderDays}
-          onDayPress={setActiveDayMs}
+          onDayPress={openDay}
           onHeaderPress={() => setShowMonth(true)}
         />
       </View>
@@ -300,13 +324,13 @@ export function NewsFeed({ refreshKey = 0 }: { refreshKey?: number } = {}) {
           onPress={() => router.push('/results-tracker')}
         />
       </InsetGroup>
-      {status === 'ready' ? <UpcomingDates items={items} /> : null}
+      {status === 'ready' && (!empty || download === 'settled') ? <UpcomingDates items={items} /> : null}
     </View>
   )
 
-  const newsColumn = status === 'loading' ? <NewsSkeleton />
-    : status === 'error' ? <ErrorState title="Couldn't load admissions news" onRetry={retry} />
-    : <AdmissionsNews items={items} onOpen={setSelected} />
+  const newsColumn = (
+    <NewsColumn status={status} download={empty ? download : 'settled'} items={items} onOpen={setSelected} onRetry={retry} />
+  )
 
   return (
     <View style={{ flex: 1 }}>
@@ -324,9 +348,9 @@ export function NewsFeed({ refreshKey = 0 }: { refreshKey?: number } = {}) {
 
       {selected !== null ? <NewsDetailModal item={selected} onClose={() => setSelected(null)} /> : null}
       <DateActionSheet
-        visible={activeDayMs != null}
-        dayStartMs={activeDayMs ?? 0}
-        onClose={() => setActiveDayMs(null)}
+        visible={dayOpen}
+        dayStartMs={dayMs}
+        onClose={() => setDayOpen(false)}
         onSaveReminder={handleSaveReminder}
         onSaveAndOpenEditor={handleSaveAndOpenEditor}
         onOpenNoteEditor={handleOpenNoteEditor}
@@ -338,7 +362,7 @@ export function NewsFeed({ refreshKey = 0 }: { refreshKey?: number } = {}) {
         onClose={() => setShowMonth(false)}
         onDayPress={(ms) => {
           setShowMonth(false)
-          setActiveDayMs(ms)
+          openDay(ms)
         }}
         importantDays={importantDays}
         reminderDays={reminderDays}

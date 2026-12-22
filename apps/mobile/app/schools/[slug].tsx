@@ -13,6 +13,7 @@ import { useSafeInsets } from '../../hooks/useSafeInsets'
 import { tertiarySchools as schoolsTable, universityProfiles as profilesTable } from '../../db/schema'
 import { useTheme } from '../../theme/ThemeContext'
 import { useFocusListings } from '../../hooks/useFocusListings'
+import { confirmRemoveFocus } from '../../utils/confirmRemoveFocus'
 import { schoolFocusSlug } from '../../utils/focusSlug'
 import { examAcronymToListingSlug, isRealExamAcronym } from '../../utils/targetExams'
 import { listRunnableBlueprints } from '../../services/examBlueprints'
@@ -253,22 +254,22 @@ export default function SchoolProfileScreen() {
 
   const download = useFirstDownload(status === 'missing', () => setAttempt(a => a + 1))
 
-  // A school whose own exam has no content practises with the general entrance
-  // exam ('general-cet'): say "mock" only when that mock can run, else offer
-  // its topic review, else nothing (null while unknown).
+  // What this school's exam can be practised with: a mock when it can run, else
+  // topic review, else nothing (null while unknown). An exam with no content of
+  // its own practises with the general entrance exam ('general-cet').
   const examAcronym = profile?.entranceExamAcronym
-  const needsGeneral = !examAcronymToListingSlug(examAcronym) && isRealExamAcronym(examAcronym)
-  const [generalPractice, setGeneralPractice] = useState<'mock' | 'review' | 'none' | null>(null)
+  const practiceSlug = examAcronymToListingSlug(examAcronym) ?? (isRealExamAcronym(examAcronym) ? GENERAL_EXAM_SLUG : null)
+  const [practice, setPractice] = useState<'mock' | 'review' | 'none' | null>(null)
   useEffect(() => {
-    if (!needsGeneral) return
+    if (!practiceSlug) return
     let alive = true
-    Promise.all([listRunnableBlueprints(db), hasReviewContent(db, GENERAL_EXAM_SLUG)])
+    Promise.all([listRunnableBlueprints(db), hasReviewContent(db, practiceSlug)])
       .then(([runnable, review]) => {
-        if (alive) setGeneralPractice(runnable.some(b => b.slug === GENERAL_EXAM_SLUG) ? 'mock' : review ? 'review' : 'none')
+        if (alive) setPractice(runnable.some(b => b.slug === practiceSlug) ? 'mock' : review ? 'review' : 'none')
       })
-      .catch((e: unknown) => console.warn('[school] general practice lookup failed:', e))
+      .catch((e: unknown) => console.warn('[school] practice lookup failed:', e))
     return () => { alive = false }
-  }, [db, needsGeneral])
+  }, [db, practiceSlug])
 
   // The native sheet has its own top edge (the grabber); the web push keeps
   // the top safe area inside the hero band.
@@ -332,6 +333,7 @@ export default function SchoolProfileScreen() {
   const focusSlug = examSlug ?? (showGenericPractice ? schoolFocusSlug(slug) : null)
   const inFocus = focusSlug ? isInFocus(focusSlug) : false
   const focusPriority = focusSlug ? getPriority(focusSlug) : null
+  const canPractise = practice === 'mock' || practice === 'review'
 
   const share = () => {
     const site = profile?.websiteUrl ? `\nOfficial site: ${profile.websiteUrl}` : ''
@@ -348,18 +350,18 @@ export default function SchoolProfileScreen() {
         onPress={() => router.push(`/listings/${examSlug}`)}
       />
     </InsetGroup>
-  ) : generalPractice === 'mock' || generalPractice === 'review' ? (
+  ) : showGenericPractice && canPractise ? (
     <InsetGroup
       inset={false}
       footer="This school's exam isn't modelled on its own yet. General practice covers the core subjects: English, Math, Science and Reading."
     >
       <InsetRow
         icon={GraduationCap1Outlined}
-        title={generalPractice === 'mock' ? 'Practise with the general entrance mock' : 'Practise general entrance topics'}
+        title={practice === 'mock' ? 'Practise with the general entrance mock' : 'Practise general entrance topics'}
         onPress={() => router.push(`/practice/start/${focusSlug}`)}
       />
     </InsetGroup>
-  ) : generalPractice === 'none' ? (
+  ) : showGenericPractice && practice === 'none' ? (
     <Text role="footnote" color={t.textSecondary} style={{ paddingHorizontal: spacing.lg }}>Practice coming soon</Text>
   ) : null
 
@@ -531,7 +533,7 @@ export default function SchoolProfileScreen() {
         </View>
       </ScreenScroll>
 
-      {/* The screen's one primary action. */}
+      {/* The screen's one primary action: add it, then practise for it. */}
       {focusSlug ? (
         <Glass
           variant="header"
@@ -542,17 +544,42 @@ export default function SchoolProfileScreen() {
             borderTopWidth: 1, borderTopColor: t.divider,
           }}
         >
-          <Button
-            testID="primary-action"
-            label={inFocus ? `In my focus #${focusPriority}` : 'Add to my focus'}
-            accessibilityLabel={inFocus ? `In my focus #${focusPriority}. Remove from my focus` : 'Add to my focus'}
-            accessibilityHint={inFocus ? undefined : 'Pins it to Today with a countdown'}
-            shape="pill"
-            size="lg"
-            fullWidth
-            icon={<Lineicons icon={inFocus ? CheckCircle1Outlined : Bookmark1Outlined} size={18} color={t.textInverse} />}
-            onPress={() => (inFocus ? removeListing(focusSlug) : addListing(focusSlug))}
-          />
+          {inFocus ? (
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              {canPractise ? (
+                <Button
+                  testID="primary-action"
+                  label="Practise"
+                  accessibilityLabel="Practise for this exam"
+                  shape="pill"
+                  size="lg"
+                  onPress={() => router.push(`/practice/start/${focusSlug}`)}
+                  style={{ flex: 1 }}
+                />
+              ) : null}
+              <Button
+                label={`Focus #${focusPriority}`}
+                accessibilityLabel={`Focus #${focusPriority}. Remove from my focus`}
+                variant="secondary"
+                shape="pill"
+                size="lg"
+                icon={<Lineicons icon={CheckCircle1Outlined} size={18} color={t.accentText} />}
+                onPress={() => confirmRemoveFocus(() => removeListing(focusSlug))}
+                style={canPractise ? undefined : { flex: 1 }}
+              />
+            </View>
+          ) : (
+            <Button
+              testID="primary-action"
+              label="Add to my focus"
+              accessibilityHint="Pins it to Today with a countdown"
+              shape="pill"
+              size="lg"
+              fullWidth
+              icon={<Lineicons icon={Bookmark1Outlined} size={18} color={t.textInverse} />}
+              onPress={() => addListing(focusSlug)}
+            />
+          )}
         </Glass>
       ) : null}
     </>,

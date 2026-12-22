@@ -4,10 +4,12 @@ import { useTheme } from '../../theme/ThemeContext'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { ChevronLeftOutlined } from '@lineiconshq/free-icons'
 import { radius, spacing } from '../../theme/tokens'
+import { dayLabel } from '../../utils/dayMarks'
 import { localDayIndexOfDate } from '../../utils/localDay'
 import { Sheet } from '../ui/Sheet'
 import { Text } from '../ui/Text'
 import { decorative } from '../ui/a11y'
+import { DayDots, DayLegend } from './DayDots'
 
 const DAY_LETTERS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 const MAX_BACK_MONTHS = 24
@@ -80,7 +82,7 @@ export function MonthSheet({ visible, onClose, onDayPress, importantDays, remind
     nav: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.sm },
     arrowBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     todayPill: {
-      marginLeft: 'auto', minHeight: 32, justifyContent: 'center',
+      marginLeft: 'auto', minHeight: 44, justifyContent: 'center',
       backgroundColor: t.surface2, borderColor: t.border, borderWidth: 1, borderRadius: radius.capsule, paddingHorizontal: spacing.md,
     },
     weekdayRow: { flexDirection: 'row', marginBottom: spacing.xs },
@@ -88,11 +90,7 @@ export function MonthSheet({ visible, onClose, onDayPress, importantDays, remind
     gridRow: { flexDirection: 'row' },
     cell: { flex: 1, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', position: 'relative' },
     todayCircle: { backgroundColor: t.textPrimary, minWidth: 28, minHeight: 28, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center' },
-    dotsRow: { flexDirection: 'row', gap: 2, position: 'absolute', bottom: 4 },
-    dot: { width: 4, aspectRatio: 1, borderRadius: 2 },
-    dotExam: { backgroundColor: t.accentText },
-    dotReminder: { backgroundColor: t.warning },
-    dotPractice: { backgroundColor: '#60a5fa' },
+    dotsRow: { position: 'absolute', bottom: 4 },
   }), [t])
 
   const rows: MonthCell[][] = []
@@ -128,16 +126,18 @@ export function MonthSheet({ visible, onClose, onDayPress, importantDays, remind
         <View key={r} style={styles.gridRow}>
           {row.map(cell => {
             const isToday = cell.dayIndex === today.dayIndex
-            const hasExam = importantDays.has(cell.dayIndex)
-            const hasReminder = reminderDays.has(cell.dayIndex)
-            const hasPractice = practiceDays.has(cell.dayIndex)
+            const marks = {
+              exam: importantDays.has(cell.dayIndex),
+              reminder: reminderDays.has(cell.dayIndex),
+              practice: practiceDays.has(cell.dayIndex),
+            }
             const num = String(cell.date.getDate())
             return (
               <Pressable
                 key={cell.date.getTime()}
                 style={styles.cell}
                 onPress={() => onDayPress(cell.date.getTime())}
-                accessibilityLabel={`Day ${cell.date.getDate()}`}
+                accessibilityLabel={dayLabel(cell.date, isToday, marks)}
                 accessibilityRole="button"
               >
                 {isToday ? (
@@ -149,16 +149,13 @@ export function MonthSheet({ visible, onClose, onDayPress, importantDays, remind
                     {num}
                   </Text>
                 )}
-                <View style={styles.dotsRow} {...decorative}>
-                  {hasExam && <View style={[styles.dot, styles.dotExam]} />}
-                  {hasReminder && <View style={[styles.dot, styles.dotReminder]} />}
-                  {hasPractice && <View style={[styles.dot, styles.dotPractice]} />}
-                </View>
+                <View style={styles.dotsRow}><DayDots marks={marks} /></View>
               </Pressable>
             )
           })}
         </View>
       ))}
+      <DayLegend />
     </Sheet>
   )
 }

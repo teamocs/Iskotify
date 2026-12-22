@@ -1,4 +1,4 @@
-import { Modal, ScrollView, Text, View } from 'react-native'
+import { Modal, Platform, ScrollView, Text, View } from 'react-native'
 import { useTheme } from '../../theme/ThemeContext'
 import { spacing, iosTextStyle } from '../../theme/tokens'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
@@ -9,14 +9,16 @@ import { Button } from '../ui/Button'
 import { InfoBanner } from '../ui/InfoBanner'
 import { heading } from '../ui/a11y'
 
-// ─── Full-screen non-dismissable disclaimer gate ─────────────────────────────
+// ─── Full-screen disclaimer gate ─────────────────────────────────────────────
 // PRODUCT.md "Hard compliance": the EN/TL disclaimer must be accepted before
-// the first view of the Estimated Admission Score. The only way out is the
-// acknowledge button (onRequestClose is a no-op, there is no backdrop).
+// the first view of the Estimated Admission Score. Acknowledging opens it;
+// "Not now" and the system Back leave the estimator without showing it.
 
 interface ScoreDisclaimerModalProps {
   visible: boolean
   onAcknowledge: () => void
+  /** Leaves the estimator: nothing is acknowledged and no score is shown. */
+  onLeave: () => void
 }
 
 const EN_TEXT =
@@ -50,21 +52,24 @@ function LanguageSection({ title, body, lang }: { title: string; body: string; l
   )
 }
 
-export function ScoreDisclaimerModal({ visible, onAcknowledge }: ScoreDisclaimerModalProps) {
+export function ScoreDisclaimerModal({ visible, onAcknowledge, onLeave }: ScoreDisclaimerModalProps) {
   const { theme: t } = useTheme()
   const bp = useBreakpoint()
   // Phones keep the action pinned under the text (it was a sticky footer
   // before); wider windows put it at the end of the reading column.
   const sticky = bp === 'compact'
 
-  const acknowledge = (
-    <Button
-      label="I understand / Naiintindihan ko"
-      accessibilityLabel="I understand — acknowledge disclaimer"
-      onPress={onAcknowledge}
-      size="lg"
-      fullWidth={sticky}
-    />
+  const actions = (
+    <View style={{ gap: spacing.xs }}>
+      <Button
+        label="I understand / Naiintindihan ko"
+        accessibilityLabel="I understand — acknowledge disclaimer"
+        onPress={onAcknowledge}
+        size="lg"
+        fullWidth={sticky}
+      />
+      <Button label="Not now" variant="ghost" onPress={onLeave} fullWidth={sticky} />
+    </View>
   )
 
   return (
@@ -72,12 +77,12 @@ export function ScoreDisclaimerModal({ visible, onAcknowledge }: ScoreDisclaimer
       visible={visible}
       animationType="fade"
       transparent={false}
-      // onRequestClose is a no-op: back button / gesture cannot dismiss this modal
-      onRequestClose={() => {}}
+      onRequestClose={onLeave}
     >
       <Screen scroll={false} edges={['top', 'bottom']}>
         <ScrollView
-          style={{ flex: 1 }}
+          // Opening moves focus here on the web; the browser's black outline would frame the page.
+          style={[{ flex: 1 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingTop: spacing.xl, paddingBottom: spacing.xxl, gap: spacing.lg }}
         >
@@ -87,7 +92,7 @@ export function ScoreDisclaimerModal({ visible, onAcknowledge }: ScoreDisclaimer
           />
           <LanguageSection title="English" body={EN_TEXT} lang="en" />
           <LanguageSection title="Filipino" body={TL_TEXT} lang="fil" />
-          {sticky ? null : <View style={{ marginTop: spacing.sm }}>{acknowledge}</View>}
+          {sticky ? null : <View style={{ marginTop: spacing.sm }}>{actions}</View>}
         </ScrollView>
 
         {sticky ? (
@@ -101,7 +106,7 @@ export function ScoreDisclaimerModal({ visible, onAcknowledge }: ScoreDisclaimer
               backgroundColor: t.bg,
             }}
           >
-            {acknowledge}
+            {actions}
           </View>
         ) : null}
       </Screen>

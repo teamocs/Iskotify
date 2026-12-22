@@ -9,6 +9,7 @@ import {
   MapPin5Outlined,
   Pencil1Outlined,
   CheckSquare2Outlined,
+  CheckOutlined,
   PlusOutlined,
   Search1Outlined,
   Notebook1Outlined,
@@ -17,7 +18,7 @@ import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing } from '../../theme/tokens'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useSafeInsets } from '../../hooks/useSafeInsets'
-import { useNotes, type Note, type NoteType } from '../../hooks/useNotes'
+import { makeNoteId, useNotes, type Note, type NoteType } from '../../hooks/useNotes'
 import { confirmAction } from '../../utils/confirmAction'
 import { Screen } from '../../components/ui/Screen'
 import { Text } from '../../components/ui/Text'
@@ -46,11 +47,11 @@ export default function NotesScreen() {
   const bp = useBreakpoint()
   const insets = useSafeInsets()
   const phone = bp === 'compact'
-  const { notes, loading, error, reload, createNote, archiveNote, deleteNote, updateNote } = useNotes('active')
+  const { notes, loading, error, reload, archiveNote, deleteNote, updateNote } = useNotes('active')
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [chooserOpen, setChooserOpen] = useState(false)
-  const selecting = selected.size > 0
+  const [selecting, setSelecting] = useState(false)
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -61,11 +62,11 @@ export default function NotesScreen() {
   const pinned = filtered.filter(n => n.isPinned)
   const others = filtered.filter(n => !n.isPinned)
 
-  const handleCreate = useCallback(async (type: NoteType) => {
+  // The editor writes the note with its first edit, so backing out leaves nothing behind.
+  const handleCreate = useCallback((type: NoteType) => {
     setChooserOpen(false)
-    const id = await createNote(type)
-    router.push(`/notes/${id}` as never)
-  }, [createNote])
+    router.push(`/notes/${makeNoteId()}?type=${type}` as never)
+  }, [])
 
   const handlePress = useCallback((note: Note) => {
     if (selecting) {
@@ -81,10 +82,14 @@ export default function NotesScreen() {
   }, [selecting])
 
   const handleLongPress = useCallback((note: Note) => {
+    setSelecting(true)
     setSelected(prev => new Set(prev).add(note.id))
   }, [])
 
-  const clearSelection = useCallback(() => setSelected(new Set()), [])
+  const clearSelection = useCallback(() => {
+    setSelecting(false)
+    setSelected(new Set())
+  }, [])
 
   const bulkPin = useCallback(async () => {
     for (const id of selected) await updateNote(id, { isPinned: true })
@@ -133,13 +138,13 @@ export default function NotesScreen() {
       }}
     >
       <Text role="headline" accessibilityLiveRegion="polite" style={{ flexGrow: 1 }}>
-        {`${selected.size} selected`}
+        {selected.size === 0 ? 'Select notes' : `${selected.size} selected`}
       </Text>
-      <Button size="sm" variant="secondary" label="Pin" onPress={() => void bulkPin()}
+      <Button size="sm" variant="secondary" label="Pin" disabled={selected.size === 0} onPress={() => void bulkPin()}
         icon={<Lineicons icon={MapPin5Outlined} size={16} color={t.accentText} />} />
-      <Button size="sm" variant="secondary" label="Archive" onPress={() => void bulkArchive()}
+      <Button size="sm" variant="secondary" label="Archive" disabled={selected.size === 0} onPress={() => void bulkArchive()}
         icon={<Lineicons icon={BoxArchive1Outlined} size={16} color={t.accentText} />} />
-      <Button size="sm" variant="danger" label="Move to trash" onPress={bulkDelete}
+      <Button size="sm" variant="danger" label="Move to trash" disabled={selected.size === 0} onPress={bulkDelete}
         icon={<Lineicons icon={Trash3Outlined} size={16} color={t.dangerStrong} />} />
       <Button size="sm" variant="ghost" label="Cancel" onPress={clearSelection} accessibilityLabel="Clear selection" />
     </View>
@@ -228,6 +233,16 @@ export default function NotesScreen() {
               accessibilityLabel="Other note lists"
               style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginLeft: phone ? -spacing.md : 0 }}
             >
+              {filtered.length > 0 && !selecting ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  label="Select"
+                  accessibilityLabel="Select notes"
+                  onPress={() => setSelecting(true)}
+                  icon={<Lineicons icon={CheckOutlined} size={16} color={t.accentText} />}
+                />
+              ) : null}
               {NAV.map(item => (
                 <Button
                   key={item.href}
@@ -249,7 +264,7 @@ export default function NotesScreen() {
             // The phone's one primary action (DESIGN.md direction C).
             testID="primary-action"
             onPress={() => setChooserOpen(true)}
-            onLongPress={() => void handleCreate('text')}
+            onLongPress={() => handleCreate('text')}
             accessibilityRole="button"
             accessibilityLabel="New note"
             accessibilityHint="Long press to start a text note straight away."
@@ -276,14 +291,14 @@ export default function NotesScreen() {
               icon={Pencil1Outlined}
               title="Text note"
               subtitle="Write freely"
-              onPress={() => void handleCreate('text')}
+              onPress={() => handleCreate('text')}
               chevron={false}
             />
             <InsetRow
               icon={CheckSquare2Outlined}
               title="Checklist"
               subtitle="A to-do list you can tick off"
-              onPress={() => void handleCreate('checklist')}
+              onPress={() => handleCreate('checklist')}
               chevron={false}
             />
           </InsetGroup>

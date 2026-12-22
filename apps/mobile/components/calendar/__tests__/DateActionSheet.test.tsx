@@ -18,7 +18,7 @@ jest.mock('../../../hooks/useDateReminders', () => ({
 
 const { useDateReminders } = jest.requireMock('../../../hooks/useDateReminders') as { useDateReminders: jest.Mock }
 
-const dayStartMs = new Date(2026, 10, 16).getTime()
+const dayStartMs = new Date(2036, 10, 16).getTime()
 
 describe('DateActionSheet', () => {
   beforeEach(() => useDateReminders.mockReset())

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import type { DrizzleClient } from '../db/client'
+import { scheduleWebPersist } from '../db/webPersist'
 import { userSettings } from '../db/schema'
 
 // Debounced, SERIALIZED scheduler for the cloud-backup push, plus the DURABLE
@@ -110,6 +111,7 @@ export function localEditCount(): number {
 export function schedulePushUserData(db: DrizzleClient): void {
   edits++
   markDirty(db)
+  scheduleWebPersist() // on the web, keep the edit in this browser too
   if (!pusher) return
   pendingDb = db
   if (timer) clearTimeout(timer)

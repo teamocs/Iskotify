@@ -1,23 +1,20 @@
 /**
- * CalendarStrip — extracted from app/(tabs)/index.tsx.
- *
- * Self-contained week-strip calendar with prev/next week navigation,
- * dot indicators for practice days, reminders, and important exam dates,
- * and pill shortcuts to jump to today or the nearest upcoming exam.
- *
- * Helpers retained in index.tsx (greeting-side): phHour, timeGreeting.
- * Helpers duplicated/moved here: DAY_LETTERS (standalone constant).
- * index.tsx no longer imports or renders this component.
+ * A week at a time: dots for practice days, reminders and exam dates or
+ * deadlines, with a shortcut to today or to the nearest upcoming date.
  */
 
 import { useState, useMemo } from 'react'
 import { StyleSheet, View, Pressable } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { ChevronLeftOutlined, Flag1Outlined } from '@lineiconshq/free-icons'
+import { ChevronLeftOutlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
+import { radius, spacing } from '../../theme/tokens'
+import { dayLabel, type DayMarks } from '../../utils/dayMarks'
 import { localDayIndex } from '../../utils/localDay'
+import { Button } from '../ui/Button'
 import { Text } from '../ui/Text'
 import { decorative } from '../ui/a11y'
+import { DayDots, DayLegend } from './DayDots'
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
@@ -36,20 +33,16 @@ export function CalendarStrip({
 }) {
   const { theme: t } = useTheme()
   const cs = useMemo(() => StyleSheet.create({
-    container: { paddingVertical: 6 },
-    navRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, marginBottom: 8 },
-    navLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    pill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: t.surface2, borderWidth: 1, borderColor: t.border, borderRadius: 980, paddingHorizontal: 10, paddingVertical: 3 },
-    pillExam: { backgroundColor: 'rgba(252,165,165,0.12)', borderColor: 'rgba(252,165,165,0.30)' },
+    container: { paddingVertical: spacing.sm },
+    navRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: spacing.xs },
+    navLeft: { flexDirection: 'row', alignItems: 'center', marginLeft: -spacing.md },
+    arrow: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    month: { minHeight: 44, justifyContent: 'center' },
     row: { flexDirection: 'row', justifyContent: 'space-between' },
-    dayCol: { alignItems: 'center', gap: 3, flex: 1 },
-    circle: { width: 28, minHeight: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+    dayCol: { alignItems: 'center', gap: 3, flex: 1, minHeight: 56 },
+    circle: { minWidth: 28, minHeight: 28, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center' },
     circleToday: { backgroundColor: t.textPrimary },
     circleExam: { borderWidth: 1.5, borderColor: t.accentText },
-    dot: { width: 4, aspectRatio: 1, borderRadius: 2, backgroundColor: 'transparent' },
-    dotActive: { backgroundColor: '#60a5fa' },
-    dotReminder: { backgroundColor: t.warning },
-    dotExam: { backgroundColor: t.accentText },
   }), [t])
 
   const [weekOffset, setWeekOffset] = useState(0)
@@ -62,10 +55,10 @@ export function CalendarStrip({
     dayIndex: number
     dayLetter: string
     dayNum: number
+    /** Local midnight. */
+    date: Date
     isToday: boolean
-    hasExam: boolean
-    hasPractice: boolean
-    hasReminder: boolean
+    marks: DayMarks
   }> = []
   for (let offset = -3; offset <= 3; offset++) {
     const dayIndex = centerDay + offset
@@ -74,10 +67,10 @@ export function CalendarStrip({
       dayIndex,
       dayLetter: DAY_LETTERS[date.getUTCDay()] ?? 'S',
       dayNum: date.getUTCDate(),
+      // The index counts UTC days; the date it names is a local one.
+      date: new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
       isToday: dayIndex === todayDay,
-      hasExam: importantDays.has(dayIndex),
-      hasPractice: practiceDays.has(dayIndex),
-      hasReminder: reminderDays.has(dayIndex),
+      marks: { exam: importantDays.has(dayIndex), reminder: reminderDays.has(dayIndex), practice: practiceDays.has(dayIndex) },
     })
   }
 
@@ -106,24 +99,22 @@ export function CalendarStrip({
         <View style={cs.navLeft}>
           <Pressable
             onPress={() => setWeekOffset(w => w - 1)}
-            hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
             accessibilityRole="button"
             accessibilityLabel="Previous week"
-            style={({ pressed }) => pressed && { opacity: 0.7 }}
+            style={({ pressed }) => [cs.arrow, pressed && { opacity: 0.7 }]}
           >
             <View {...decorative}>
               <Lineicons icon={ChevronLeftOutlined} size={18} color={t.textSecondary} />
             </View>
           </Pressable>
-          <Pressable onPress={onHeaderPress} accessibilityRole="button" accessibilityLabel="Open full month calendar">
+          <Pressable onPress={onHeaderPress} accessibilityRole="button" accessibilityLabel={`${monthLabel}. Open full month calendar`} style={cs.month}>
             <Text role="subheadline" maxFontSizeMultiplier={1.4} style={{ fontWeight: '700', minWidth: 90, textAlign: 'center' }}>{monthLabel}</Text>
           </Pressable>
           <Pressable
             onPress={() => setWeekOffset(w => w + 1)}
-            hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
             accessibilityRole="button"
             accessibilityLabel="Next week"
-            style={({ pressed }) => pressed && { opacity: 0.7 }}
+            style={({ pressed }) => [cs.arrow, pressed && { opacity: 0.7 }]}
           >
             <View {...decorative} style={{ transform: [{ scaleX: -1 }] }}>
               <Lineicons icon={ChevronLeftOutlined} size={18} color={t.textSecondary} />
@@ -131,44 +122,30 @@ export function CalendarStrip({
           </Pressable>
         </View>
 
-        {showToday ? (
-          <Pressable
-            onPress={() => setWeekOffset(0)}
-            style={({ pressed }) => [cs.pill, pressed && { opacity: 0.7 }]}
-            accessibilityRole="button"
-          >
-            <Text role="caption" color={t.textSecondary} style={{ fontWeight: '600' }}>Today</Text>
-          </Pressable>
-        ) : null}
-        {showNextExam && examWeekOffset != null ? (
-          <Pressable
-            onPress={() => setWeekOffset(examWeekOffset)}
-            style={({ pressed }) => [cs.pill, cs.pillExam, pressed && { opacity: 0.7 }]}
-            accessibilityRole="button"
-          >
-            <View {...decorative}>
-              <Lineicons icon={Flag1Outlined} size={12} color={t.accentText} />
-            </View>
-            <Text role="caption" color={t.accentText} style={{ fontWeight: '600' }}>Exam</Text>
-          </Pressable>
-        ) : null}
+        <View style={{ marginLeft: 'auto' }}>
+          {showToday ? (
+            <Button size="sm" variant="ghost" label="Today" onPress={() => setWeekOffset(0)} />
+          ) : showNextExam && examWeekOffset ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              label="Next date"
+              accessibilityLabel="Next date. Go to your next exam or deadline"
+              onPress={() => setWeekOffset(examWeekOffset)}
+            />
+          ) : null}
+        </View>
       </View>
 
       {/* Days row */}
       <View style={cs.row}>
-        {days.map((d, i) => (
+        {days.map(d => (
           <Pressable
-            key={i}
+            key={d.dayIndex}
             style={cs.dayCol}
-            onPress={() => {
-              // Day index is UTC-based. Build local midnight from the UTC date components
-              // so DateActionSheet shows the same day the user tapped.
-              const utcD = new Date(d.dayIndex * 86_400_000)
-              const localMidnight = new Date(utcD.getUTCFullYear(), utcD.getUTCMonth(), utcD.getUTCDate()).getTime()
-              onDayPress(localMidnight)
-            }}
+            onPress={() => onDayPress(d.date.getTime())}
             accessibilityRole="button"
-            accessibilityLabel={`Day ${d.dayNum}`}
+            accessibilityLabel={dayLabel(d.date, d.isToday, d.marks)}
           >
             <Text role="caption" color={d.isToday ? t.accentText : t.textTertiary} maxFontSizeMultiplier={1.4} style={{ fontWeight: '600' }}>
               {d.dayLetter}
@@ -176,21 +153,17 @@ export function CalendarStrip({
             <View style={[
               cs.circle,
               d.isToday && cs.circleToday,
-              d.hasExam && !d.isToday && cs.circleExam,
+              d.marks.exam && !d.isToday && cs.circleExam,
             ]}>
               <Text role="caption" color={d.isToday ? t.bg : t.textSecondary} maxFontSizeMultiplier={1.4} style={{ fontWeight: '700' }}>
                 {String(d.dayNum)}
               </Text>
             </View>
-            <View style={[
-              cs.dot,
-              d.hasPractice && cs.dotActive,
-              d.hasReminder && cs.dotReminder,
-              d.hasExam && cs.dotExam,
-            ]} />
+            <DayDots marks={d.marks} />
           </Pressable>
         ))}
       </View>
+      <DayLegend />
     </View>
   )
 }

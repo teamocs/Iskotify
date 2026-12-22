@@ -4,12 +4,18 @@ import ExamPicker from '../index'
 
 const mockPush = jest.fn()
 const mockBack = jest.fn()
-jest.mock('expo-router', () => ({ router: { push: (...a: any[]) => mockPush(...a), back: (...a: any[]) => mockBack(...a) } }))
+jest.mock('expo-router', () => ({ router: { push: (...a: any[]) => mockPush(...a), back: (...a: any[]) => mockBack(...a) }, useFocusEffect: (cb: any) => require('react').useEffect(cb, [cb]) }))
+const mockUnfinished = jest.fn()
+jest.mock('../../../../services/examRuns', () => ({ listUnfinishedExams: (...a: any[]) => mockUnfinished(...a) }))
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }: any) => children }))
 jest.mock('../../../../hooks/useDb', () => {
   const db = {}
   return { useDb: () => db }
 })
+
+// The question bank this device holds (hooks/useFirstDownload.ts). Default: synced, nothing more to fetch.
+const mockBank = jest.fn(async () => ({ size: 0, syncedAt: 1 }))
+jest.mock('../../../../services/questionBank', () => ({ readQuestionBank: () => mockBank() }))
 
 const mockSlugs = jest.fn()
 const mockGet = jest.fn()
@@ -34,6 +40,7 @@ const ACET = { slug: 'acet', name: 'ACET', acronym: 'ACET', totalItems: 100, tot
 describe('Mock exams list (redesign M2)', () => {
   beforeEach(() => {
     mockPush.mockClear(); mockBack.mockClear()
+    mockUnfinished.mockReset().mockResolvedValue(new Map())
     mockSlugs.mockReset().mockResolvedValue(['upcat', 'acet'])
     mockGet.mockReset().mockImplementation(async (_db: unknown, slug: string) => (slug === 'upcat' ? UPCAT : ACET))
     mockBest.mockReset().mockResolvedValue([{ listingSlug: 'upcat', bestPct: 72 }])
@@ -66,6 +73,20 @@ describe('Mock exams list (redesign M2)', () => {
     const tree = JSON.stringify(screen.toJSON())
     // Status tints from the theme mock (success/warning/danger surfaces).
     for (const tint of ['rgba(74,222,128,0.16)', 'rgba(251,191,36,0.16)', 'rgba(248,113,113,0.16)']) expect(tree).not.toContain(tint)
+  })
+
+  it('shows an unfinished exam with how far it got, and one whose time ran out', async () => {
+    mockUnfinished.mockResolvedValue(new Map([
+      ['upcat', { answered: 12, total: 180, expired: false }],
+      ['acet', { answered: 3, total: 100, expired: true }],
+    ]))
+    render(<ExamPicker />)
+    await act(async () => {})
+    expect(screen.getByText('Resume, 12 of 180 answered')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^UPCAT, Resume, 12 of 180 answered/ })).toBeTruthy()
+    expect(screen.getByText('Time ran out, 3 of 100 answered')).toBeTruthy()
+    expect(screen.getByText('Started')).toBeTruthy()
+    expect(screen.queryByText('New')).toBeNull()
   })
 
   // Logic audit B: a published blueprint whose sections have no runnable questions
@@ -142,5 +163,21 @@ describe('Mock exams list (redesign M2)', () => {
     await act(async () => {})
     expect(screen.getByRole('button', { name: /^UPCAT/ })).toBeTruthy()
     warn.mockRestore()
+  })
+
+  it('opened before the first download finished: says so, then lists the exams when they arrive', async () => {
+    const cache = jest.requireActual('../../../../services/queryCache')
+    cache.invalidate('')
+    mockSlugs.mockResolvedValue([])
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 0 })
+    try {
+      render(<ExamPicker />)
+      expect(await screen.findByText('Getting the mock exams ready')).toBeTruthy()
+      expect(screen.queryByText('No mock exams yet')).toBeNull()
+      mockSlugs.mockResolvedValue(['upcat', 'acet'])
+      mockBank.mockResolvedValue({ size: 9, syncedAt: 5 })
+      await act(async () => { cache.invalidate('') })
+      expect(await screen.findByRole('button', { name: /^UPCAT, / })).toBeTruthy()
+    } finally { mockBank.mockResolvedValue({ size: 0, syncedAt: 1 }) }
   })
 })

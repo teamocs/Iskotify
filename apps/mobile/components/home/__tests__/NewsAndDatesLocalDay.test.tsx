@@ -3,7 +3,7 @@
  * local zone (Asia/Manila), not Math.ceil(ms-until / 24h).
  */
 import React from 'react'
-import { render, screen } from '@testing-library/react-native'
+import { render, screen, fireEvent } from '@testing-library/react-native'
 import { NewsAndDates } from '../NewsAndDates'
 
 process.env.TZ = 'Asia/Manila'
@@ -61,5 +61,28 @@ describe('NewsAndDates day badge', () => {
     expect(screen.getByText('In 3 days')).toBeTruthy()
     unmount()
     void DAY
+  })
+})
+
+describe('NewsAndDates links', () => {
+  it('admissions news about UPCAT opens the news, not the mock exam', () => {
+    const { router } = require('expo-router')
+    jest.useFakeTimers()
+    jest.setSystemTime(manila(1, 12, 0))
+    render(
+      <NewsAndDates
+        focusedListings={[]}
+        noteReminders={[]}
+        admissionItems={[{
+          id: 1, reportDate: '2026-10-01', severity: 'info', title: 'UPCAT results are out', body: '', eventDate: '2026-10-05',
+          eventType: 'results', schoolName: 'UP', actionRequired: null, sources: [],
+        } as never]}
+        hasAnyFocus
+        admissionsStatus="ready"
+        onRetry={jest.fn()}
+      />,
+    )
+    fireEvent.press(screen.getByRole('button', { name: /UPCAT results are out/ }))
+    expect(router.push).toHaveBeenCalledWith('/(tabs)/explore?section=news')
   })
 })
