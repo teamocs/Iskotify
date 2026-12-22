@@ -46,6 +46,7 @@ module.exports = {
         'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|react-navigation|@react-navigation/.*|react-native-svg|@lineiconshq)',
       ],
       setupFiles: ['./jest.setup.ts'],
+      setupFilesAfterEnv: ['./jest.waits.setup.ts'],
       moduleNameMapper: {
         '^@/(.*)$': '<rootDir>/$1',
         '\\.svg$': '<rootDir>/__mocks__/svgMock.js',
