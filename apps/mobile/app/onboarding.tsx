@@ -1,10 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
-import { View, Text, SectionList, ActivityIndicator, ScrollView, Platform, BackHandler } from 'react-native'
-// RN Image is fine for this bundled brand artwork.
-// react-doctor-disable-next-line react-doctor/rn-prefer-expo-image
-import { Image } from 'react-native'
+import { View, Text, SectionList, ActivityIndicator, ScrollView, StyleSheet, Platform, BackHandler } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { router, type Href } from 'expo-router'
+import { router } from 'expo-router'
 import { supabase } from '../services/supabase'
 import { syncOnLaunch, pushUserData } from '../services/sync'
 import { useDb } from '../hooks/useDb'
@@ -39,7 +36,11 @@ import { prefetchSessionImages } from '../utils/prefetchQuestionImages'
 import { canonicalizeRegion } from '../utils/region'
 import { hasOnboardingFocus } from '../utils/onboardingStatus'
 import { flushWebPersist } from '../db/webPersist'
-import { afterOnboardingHref } from '../components/walkthrough/tourFlow'
+import { OFFLINE_EXAMS } from '../data/offlineExams'
+import { StoryIntro } from '../components/story/StoryIntro'
+import { ExamTicketReveal } from '../components/story/ExamTicket'
+import { SyncKuya } from '../components/story/SyncKuya'
+import { examTickets } from '../components/story/examTickets'
 
 function parseJsonArray(s: string | null | undefined): string[] {
   try { const v = JSON.parse(s ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] }
@@ -53,6 +54,19 @@ function asArray(v: unknown): string[] {
 }
 
 const PRE_ASSESS_SUBTESTS = ['Mathematics', 'Science', 'Language Proficiency'] as const
+/** The quick check is a warm-up: never more than this. */
+const CHECK_LENGTH = 5
+/** One bundled question per subject, for before the bank has synced. */
+const BUNDLED_CHECK = PRE_ASSESS_QUESTIONS
+  .filter((q, i, all) => all.findIndex(o => o.subject === q.subject) === i)
+  .slice(0, CHECK_LENGTH)
+/** What "Decide later" follows: the general entrance practice every student can start on. */
+const GENERAL_SLUG = 'general-cet'
+
+const GATE_ESCAPE_MS = 5000
+
+/** The story's stages lie over the form and drain away to show it. */
+type StageState = 'off' | 'on' | 'leaving'
 
 interface ListingRow { id: string; slug: string; title: string; type: string; exam_date: string | null }
 
@@ -67,6 +81,10 @@ export default function OnboardingScreen() {
   // flashing the name question first.
   const [step, setStep] = useState<StepId>('consent')
   const [ready, setReady] = useState(false)
+  // The opening story plays for a brand-new student only, never on a resume.
+  const [intro, setIntro] = useState<StageState>('off')
+  // The exam ticket, straight after the goal is saved.
+  const [ticket, setTicket] = useState<StageState>('off')
 
   // Consent (the first step): nothing is pre-chosen for a new student.
   const [consentForm, setConsentForm] = useState<ConsentFormValue>({ ageBand: null, terms: false, guardian: false })
@@ -83,25 +101,38 @@ export default function OnboardingScreen() {
   const [examCatalog, setExamCatalog] = useState<ExamOption[]>([])
   const [examQuery, setExamQuery] = useState('')
   const [loadingExams, setLoadingExams] = useState(false)
+  // The catalog did not load: the bundled list stands in, with a Retry.
+  const [goalsFailed, setGoalsFailed] = useState(false)
+  const [goalsAttempt, setGoalsAttempt] = useState(0)
   const [selectedExams, setSelectedExams] = useState<ExamOption[]>([])
 
   // Pre-assessment questions (dynamic: from the exam-tagged bank when available)
-  const [preAssessQuestions, setPreAssessQuestions] = useState<PreAssessQuestion[]>(PRE_ASSESS_QUESTIONS)
+  const [preAssessQuestions, setPreAssessQuestions] = useState<PreAssessQuestion[]>(BUNDLED_CHECK)
 
   // Scholarships (shown with the exams on the goal step)
   const [listings, setListings] = useState<ListingRow[]>([])
+  // Exam listings carry the dates the ticket shows.
+  const [examDates, setExamDates] = useState<ListingRow[]>([])
   const [loadingListings, setLoadingListings] = useState(false)
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
 
   // Quick check
   const [assessIdx, setAssessIdx] = useState(0)
-  const [assessAnswers, setAssessAnswers] = useState<Array<{ q: PreAssessQuestion; correct: boolean }>>([])
+  // The option picked for each question so far; Back shows it again.
+  const [picks, setPicks] = useState<Record<number, number>>({})
   const [assessDone, setAssessDone] = useState(false)
 
   // Readiness gate — tracks background sync started when the goal is confirmed
   const [syncStatus, setSyncStatus] = useState<'idle' | 'running' | 'done' | 'error'>('idle')
   const [gateVisible, setGateVisible] = useState(false)
+  // A slow download never holds the student: after a few seconds they can go in.
+  const [gateSlow, setGateSlow] = useState(false)
+  useEffect(() => {
+    if (!gateVisible) return
+    const id = setTimeout(() => setGateSlow(true), GATE_ESCAPE_MS)
+    return () => clearTimeout(id)
+  }, [gateVisible])
 
   const aliveRef = useRef(true)
   useEffect(() => {
@@ -115,10 +146,6 @@ export default function OnboardingScreen() {
   // Furthest step completed, as persisted in user_settings.onboarding_step.
   // Only moves forward (see furthestStep), so Back + Continue never rewinds it.
   const furthestRef = useRef<string>('')
-
-  // When the guided tour was first shown (user_settings.tour_seen_at). Finishing
-  // opens it only while this is 0, so it appears once.
-  const tourSeenRef = useRef<number>(0)
 
   // Resume: prefill every saved answer (Google sign-in seeds the name; an
   // interrupted onboarding saved each answer as it went) and open on the step
@@ -139,12 +166,12 @@ export default function OnboardingScreen() {
           if (s.gradeLevel) setGradeLevel(s.gradeLevel)
           const restored = restoreAnswers(s, focusSlugs)
           setSelectedExams(restored.selectedExams)
-          setSelectedSlugs(restored.selectedSlugs)
+          // "Decide later" is not a pick: it has no row to untick.
+          setSelectedSlugs(restored.selectedSlugs.filter(slug => slug !== GENERAL_SLUG))
           if (isConsentCurrent(s)) {
             setConsentForm({ ageBand: s.ageBand as ConsentFormValue['ageBand'], terms: true, guardian: s.ageBand === 'minor' })
           }
           furthestRef.current = s.onboardingStep ?? ''
-          tourSeenRef.current = Number(s.tourSeenAt ?? 0)
         }
         hasFocusRef.current = hasOnboardingFocus({
           selectedListingSlug: s?.selectedListingSlug,
@@ -164,6 +191,7 @@ export default function OnboardingScreen() {
           return
         }
         setStep(resume)
+        if (resume === 'consent' && !s?.consentVersion && !s?.onboardingStep && focusSlugs.length === 0) setIntro('on')
         setReady(true)
       } catch (e) {
         console.warn('[onboarding] prefill error:', e)
@@ -203,15 +231,16 @@ export default function OnboardingScreen() {
     supabase
       .from('listings')
       .select('id,slug,title,type,exam_date')
-      .eq('type', 'scholarship')
+      .in('type', ['scholarship', 'exam'])
       .in('status', ['active', 'upcoming'])
       .order('title')
       .then(({ data, error }) => {
-        if (error) console.error('[onboarding] fetch scholarships:', error)
-        setListings(data ?? [])
+        if (error) console.error('[onboarding] fetch listings:', error)
+        setListings((data ?? []).filter(l => l.type === 'scholarship'))
+        setExamDates((data ?? []).filter(l => l.type === 'exam'))
         setLoadingListings(false)
       })
-  }, [step])
+  }, [step, goalsAttempt])
 
   // Build the searchable, region-ordered exam catalog when entering the goal
   // step. Fetched from Supabase because the catalog tables aren't synced into
@@ -220,6 +249,7 @@ export default function OnboardingScreen() {
   useEffect(() => {
     if (step !== 'goals' || examCatalog.length > 0) return
     setLoadingExams(true)
+    setGoalsFailed(false)
     void (async () => {
       try {
         const [profRes, schoolRes] = await Promise.all([
@@ -244,18 +274,21 @@ export default function OnboardingScreen() {
           rankInProvince: (s.rank_in_province as number) ?? null,
         }))
         const catalog = buildExamCatalog(profiles, schools)
+        // Offline, supabase-js answers with an error instead of throwing.
+        if (catalog.length === 0) { setGoalsFailed(true); return }
         setExamCatalog(catalog)
         // Exams restored on resume are stubs (id, name, acronym); swap in the
         // full catalog entries.
         setSelectedExams(prev => prev.map(e => catalog.find(c => c.schoolId === e.schoolId) ?? e))
       } catch (e) {
         console.warn('[onboarding] exam catalog load error:', e)
+        setGoalsFailed(true)
       } finally {
         setLoadingExams(false)
       }
     })()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step])
+  }, [step, goalsAttempt])
 
   // Build the quick check from the synced question bank when it is reached.
   useEffect(() => {
@@ -319,23 +352,24 @@ export default function OnboardingScreen() {
 
   // ── Your goal ────────────────────────────────────────────────────────────
 
-  async function confirmGoals() {
-    if (selectedExams.length === 0 && selectedSlugs.length === 0) return
+  async function confirmGoals(later = false) {
+    if (!later && selectedExams.length === 0 && selectedSlugs.length === 0) return
     setSaving(true)
     const now = Date.now()
     // Exams that map to a content-backed listing keep their slug; any other
     // picked school becomes a school-level focus ("school:<id>") so the choice
     // is never silently dropped — its practice resolves to general-cet.
+    const exams = later ? [] : selectedExams
     const examSlugs = Array.from(new Set(
-      selectedExams.map(examFocusSlug),
+      exams.map(examFocusSlug),
     ))
-    const focusSlugs = Array.from(new Set([...selectedSlugs, ...examSlugs]))
+    const focusSlugs = later ? [GENERAL_SLUG] : Array.from(new Set([...selectedSlugs, ...examSlugs]))
     // selectedListingSlug is consumed app-wide as a CONTENT slug — never store
     // a school: pseudo-slug; school-only selections fall back to general-cet.
     const primarySlug = focusSlugs.find(s => !isSchoolFocusSlug(s))
-      ?? (focusSlugs.length > 0 ? 'general-cet' : '')
+      ?? (focusSlugs.length > 0 ? GENERAL_SLUG : '')
     const targetExamsJson = JSON.stringify(
-      selectedExams.map(e => ({ schoolId: e.schoolId, schoolName: e.schoolName, examAcronym: e.examAcronym })),
+      exams.map(e => ({ schoolId: e.schoolId, schoolName: e.schoolName, examAcronym: e.examAcronym })),
     )
     // The school is not written here: it is asked on the scholarship profile,
     // and a resumed student's saved school must stay as it is.
@@ -377,7 +411,13 @@ export default function OnboardingScreen() {
     flushWebPersist()
     // ALWAYS advance; sync content in the background.
     setSaving(false)
-    go(nextStep('goals'))
+    if (later) {
+      setSelectedExams([])
+      setSelectedSlugs([])
+      go(nextStep('goals'))
+    } else {
+      setTicket('on')
+    }
     startContentSync('initial')
   }
 
@@ -399,8 +439,8 @@ export default function OnboardingScreen() {
         imageWidth: upcatQuestions.imageWidth,
         imageHeight: upcatQuestions.imageHeight,
       }).from(upcatQuestions).where(eq(upcatQuestions.status, 'published'))
-      const built = buildPreAssessFromUpcat(rows ?? [], [...PRE_ASSESS_SUBTESTS], 3)
-      if (built.length >= 3 && aliveRef.current && assessIdx === 0) {
+      const built = buildPreAssessFromUpcat(rows ?? [], [...PRE_ASSESS_SUBTESTS], 2).slice(0, CHECK_LENGTH)
+      if (built.length >= 3 && aliveRef.current && assessIdx === 0 && picks[0] === undefined) {
         setPreAssessQuestions(built)
         prefetchSessionImages(built) // fire-and-forget; never blocks the check
       }
@@ -409,16 +449,15 @@ export default function OnboardingScreen() {
     }
   }
 
-  function handleAssessAnswer(optionIdx: number) {
-    const q = preAssessQuestions[assessIdx]
-    if (!q) return
-    const correct = optionIdx === q.answerIndex
-    const newAnswers = [...assessAnswers, { q, correct }]
+  /** Every answered question with its result, in order. */
+  const answers = preAssessQuestions.flatMap((q, i) => picks[i] === undefined ? [] : [{ q, correct: picks[i] === q.answerIndex }])
 
+  function nextQuestion() {
+    if (picks[assessIdx] === undefined) return
     if (assessIdx === preAssessQuestions.length - 1) {
       const now = Date.now()
       const grouped = new Map<string, { correct: number; total: number }>()
-      for (const r of newAnswers) {
+      for (const r of answers) {
         const stats = grouped.get(r.q.subject) ?? { correct: 0, total: 0 }
         stats.total++
         if (r.correct) stats.correct++
@@ -449,17 +488,16 @@ export default function OnboardingScreen() {
       } catch (e) {
         console.warn('[onboarding] save assess error:', e)
       }
-      setAssessAnswers(newAnswers)
       setAssessDone(true)
     } else {
-      setAssessAnswers(newAnswers)
       setAssessIdx(i => i + 1)
     }
   }
 
-  // Finished: the guided tour the first time, Today after that.
+  // Finished: straight to Today and its first step. The story already showed
+  // what the app does; the full tour stays in Help.
   const leaveOnboarding = useCallback(() => {
-    router.replace(afterOnboardingHref(tourSeenRef.current) as Href)
+    router.replace('/(tabs)')
   }, [])
 
   // Auto-continue when sync finishes while the gate is showing.
@@ -483,18 +521,19 @@ export default function OnboardingScreen() {
   // Android Back steps back one question (the same place the on-screen Back
   // button goes) instead of leaving onboarding — it was replaced into the
   // stack, so the system Back used to close the app mid-flow. Where the screen
-  // has no Back (the first question, mid-check, the gate) the system handles it.
-  const backTarget: StepId | null = gateVisible || assessDone
+  // has no Back (consent, the results, the gate) the system handles it.
+  const goBack: (() => void) | null = gateVisible || assessDone || intro !== 'off'
     ? null
-    : step === 'check' ? (assessIdx === 0 ? prevStep('check') : null) : prevStep(step)
-  const backTargetRef = useRef(backTarget)
-  backTargetRef.current = backTarget
+    : ticket === 'on' ? () => setTicket('off')
+      : step === 'check' && assessIdx > 0 ? () => setAssessIdx(i => i - 1)
+        : prevStep(step) ? () => setStep(prevStep(step)!) : null
+  const goBackRef = useRef(goBack)
+  goBackRef.current = goBack
   useEffect(() => {
     if (Platform.OS === 'web') return
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      const to = backTargetRef.current
-      if (!to) return false
-      setStep(to)
+      if (!goBackRef.current) return false
+      goBackRef.current()
       return true
     })
     return () => sub.remove()
@@ -506,247 +545,301 @@ export default function OnboardingScreen() {
     return <View style={{ flex: 1, backgroundColor: t.bg }} />
   }
 
-  if (gateVisible) {
-    const isError = syncStatus === 'error'
-    return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-          <View style={{ alignItems: 'center', paddingHorizontal: spacing.xxl, width: '100%', maxWidth: 480, alignSelf: 'center' }}>
-            <Image
-              source={require('../assets/images/kuya-baw-logo.png')}
-              style={{ width: 112, height: 112, marginBottom: spacing.xxl }}
-              resizeMode="contain"
-              accessibilityIgnoresInvertColors
-              accessible={false}
+  // The screen itself. A stage (the opening story, the exam ticket) lies over
+  // it and drains away to show it.
+  function renderScreen() {
+    if (gateVisible) {
+      const isError = syncStatus === 'error'
+      return (
+        <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
+            <View style={{ alignItems: 'center', paddingHorizontal: spacing.xxl, width: '100%', maxWidth: 480, alignSelf: 'center' }}>
+              <SyncKuya ringing={!isError} />
+              <Text {...heading(1)} style={[iosTextStyle('largeTitle', t.textPrimary), { textAlign: 'center' }]}>
+                {isError ? "That didn't load" : 'Hang tight, almost there'}
+              </Text>
+              <Text
+                style={[iosTextStyle('body', t.textSecondary), { textAlign: 'center', marginTop: spacing.md, marginBottom: spacing.xxl }]}
+                accessibilityLiveRegion="polite"
+              >
+                {isError
+                  ? 'Please check your internet connection and try again.'
+                  : "We're preparing your reviewers, exams, and scholarship matches based on what you picked. First-time setup usually takes under a minute."}
+              </Text>
+              {isError ? (
+                <View style={{ width: '100%', gap: spacing.sm }}>
+                  <Button label="Try again" onPress={() => startContentSync('retry')} size="lg" fullWidth />
+                  <Button
+                    label="Continue anyway"
+                    variant="ghost"
+                    onPress={leaveOnboarding}
+                    accessibilityHint="Skips setup for now and finishes it next time you open the app"
+                    fullWidth
+                  />
+                  <Text style={[iosTextStyle('footnote', t.textSecondary), { textAlign: 'center' }]}>
+                    {"We'll finish getting things ready next time you open the app."}
+                  </Text>
+                </View>
+              ) : (
+                <View style={{ width: '100%', alignItems: 'center', gap: spacing.xl }}>
+                  <ActivityIndicator color={t.accentText} accessibilityLabel="Preparing your content" />
+                  {gateSlow ? (
+                    <Button label="Continue while it loads" variant="secondary" onPress={leaveOnboarding} fullWidth />
+                  ) : null}
+                </View>
+              )}
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      )
+    }
+
+    if (step === 'consent') {
+      const reason = consentFormReason(consentForm)
+      return (
+        <StepShell
+          step="consent"
+          title="Before we start"
+          description="Tell us your age and confirm you have read how we handle your information. You can read both first."
+          primaryLabel="Continue"
+          onPrimary={continueFromConsent}
+          primaryDisabled={!!reason}
+          primaryHint={reason ?? undefined}
+        >
+          <ConsentControls value={consentForm} onChange={setConsentForm} />
+        </StepShell>
+      )
+    }
+
+    if (step === 'about') {
+      return (
+        <StepShell
+          step="about"
+          title="Tell us about you"
+          description="Your name stays on this phone, and in your backup if you sign in. We pace your study plan to your grade."
+          onBack={() => go(prevStep('about'))}
+          primaryLabel="Continue"
+          onPrimary={continueFromAbout}
+          primaryDisabled={!fullName.trim() || !gradeLevel}
+        >
+          <View style={{ gap: spacing.xl }}>
+            <TextField
+              label="Full name"
+              required
+              value={fullName}
+              onChangeText={setFullName}
+              placeholder="e.g. Juan dela Cruz"
+              autoComplete="name"
+              textContentType="name"
+              autoCapitalize="words"
+              autoCorrect={false}
+              returnKeyType="done"
+              autoFocus={Platform.OS === 'web'}
             />
-            <Text {...heading(1)} style={[iosTextStyle('largeTitle', t.textPrimary), { textAlign: 'center' }]}>
-              {isError ? "That didn't load" : 'Hang tight, almost there'}
-            </Text>
-            <Text
-              style={[iosTextStyle('body', t.textSecondary), { textAlign: 'center', marginTop: spacing.md, marginBottom: spacing.xxl }]}
-              accessibilityLiveRegion="polite"
-            >
-              {isError
-                ? 'Please check your internet connection and try again.'
-                : "We're preparing your reviewers, exams, and scholarship matches based on what you picked. First-time setup usually takes under a minute."}
-            </Text>
-            {isError ? (
-              <View style={{ width: '100%', gap: spacing.sm }}>
-                <Button label="Try again" onPress={() => startContentSync('retry')} size="lg" fullWidth />
-                <Button
-                  label="Continue anyway"
-                  variant="ghost"
-                  onPress={leaveOnboarding}
-                  accessibilityHint="Skips setup for now and finishes it next time you open the app"
-                  fullWidth
-                />
-                <Text style={[iosTextStyle('footnote', t.textSecondary), { textAlign: 'center' }]}>
-                  {"We'll finish getting things ready next time you open the app."}
-                </Text>
-              </View>
-            ) : (
-              <ActivityIndicator color={t.accentText} size="large" accessibilityLabel="Preparing your content" />
-            )}
+            <View style={{ gap: spacing.sm }}>
+              <Text style={[iosTextStyle('footnote', t.textSecondary), { paddingHorizontal: spacing.lg }]} maxFontSizeMultiplier={2}>
+                Grade (Philippine K-12)
+              </Text>
+              <ChoiceGroup accessibilityRole="radiogroup" accessibilityLabel="Grade level">
+                {GRADES.map(g => (
+                  <ChoiceRow
+                    key={g}
+                    mode="radio"
+                    label={`Grade ${g}`}
+                    description={g >= 11 ? 'Senior high school' : 'Junior high school'}
+                    accessibilityLabel={`Grade ${g}`}
+                    selected={gradeLevel === g}
+                    onPress={() => setGradeLevel(g)}
+                  />
+                ))}
+              </ChoiceGroup>
+            </View>
           </View>
-        </ScrollView>
-      </SafeAreaView>
-    )
-  }
+        </StepShell>
+      )
+    }
 
-  if (step === 'consent') {
-    const reason = consentFormReason(consentForm)
-    return (
-      <StepShell
-        step="consent"
-        title="Before we start"
-        description="Tell us your age and confirm you have read how we handle your information. You can read both first."
-        primaryLabel="Continue"
-        onPrimary={continueFromConsent}
-        primaryDisabled={!!reason}
-        primaryHint={reason ?? undefined}
-      >
-        <ConsentControls value={consentForm} onChange={setConsentForm} />
-      </StepShell>
-    )
-  }
+    if (step === 'goals') {
+      const ordered = orderExams(examCatalog.length > 0 ? examCatalog : goalsFailed ? OFFLINE_EXAMS : [], schoolRegion)
+      const q = examQuery.trim()
+      const examItems = searchExams(ordered, q).slice(0, q ? 60 : 80)
+      const scholarshipItems = q
+        ? listings.filter(l => l.title.toLowerCase().includes(q.toLowerCase()))
+        : listings
+      type GoalItem = ExamOption | ListingRow
+      const sections: { key: string; title: string; data: GoalItem[] }[] = [
+        { key: 'exams', title: 'University entrance exams', data: examItems },
+        { key: 'sch', title: 'Scholarships', data: scholarshipItems },
+      ].filter(s => s.data.length > 0)
+      const selectedCount = selectedExams.length + selectedSlugs.length
+      const loadingGoals = loadingExams || loadingListings
 
-  if (step === 'about') {
-    return (
-      <StepShell
-        step="about"
-        title="Tell us about you"
-        description="Your name stays on this phone, and in your backup if you sign in. We pace your study plan to your grade."
-        onBack={() => go(prevStep('about'))}
-        primaryLabel="Continue"
-        onPrimary={continueFromAbout}
-        primaryDisabled={!fullName.trim() || !gradeLevel}
-      >
-        <View style={{ gap: spacing.xl }}>
-          <TextField
-            label="Full name"
-            required
-            value={fullName}
-            onChangeText={setFullName}
-            placeholder="e.g. Juan dela Cruz"
-            autoComplete="name"
-            textContentType="name"
-            autoCapitalize="words"
-            autoCorrect={false}
-            returnKeyType="done"
-            autoFocus={Platform.OS === 'web'}
+      return (
+        <StepShell
+          step="goals"
+          title="What are you preparing for?"
+          onSkip={() => void confirmGoals(true)}
+          skipLabel="Decide later"
+          description={`Pick one or more entrance exams or scholarships${schoolRegion ? `. Top national schools come first, then ${canonicalizeRegion(schoolRegion)}` : ''}.`}
+          onBack={() => go(prevStep('goals'))}
+          primaryLabel={saving ? 'Saving…' : `Continue${selectedCount > 0 ? ` (${selectedCount})` : ''}`}
+          onPrimary={() => void confirmGoals()}
+          primaryDisabled={selectedCount === 0}
+          primaryLoading={saving}
+          scroll={false}
+        >
+          <SearchField
+            value={examQuery}
+            onChangeText={setExamQuery}
+            placeholder="e.g. UPCAT, DOST, Ateneo"
+            accessibilityLabel="Search exams, universities or scholarships"
           />
-          <View style={{ gap: spacing.sm }}>
-            <Text style={[iosTextStyle('footnote', t.textSecondary), { paddingHorizontal: spacing.lg }]} maxFontSizeMultiplier={2}>
-              Grade (Philippine K-12)
-            </Text>
-            <ChoiceGroup accessibilityRole="radiogroup" accessibilityLabel="Grade level">
-              {GRADES.map(g => (
-                <ChoiceRow
-                  key={g}
-                  mode="radio"
-                  label={`Grade ${g}`}
-                  description={g >= 11 ? 'Senior high school' : 'Junior high school'}
-                  accessibilityLabel={`Grade ${g}`}
-                  selected={gradeLevel === g}
-                  onPress={() => setGradeLevel(g)}
-                />
-              ))}
-            </ChoiceGroup>
-          </View>
-        </View>
-      </StepShell>
-    )
-  }
-
-  if (step === 'goals') {
-    const ordered = orderExams(examCatalog, schoolRegion)
-    const q = examQuery.trim()
-    const examItems = searchExams(ordered, q).slice(0, q ? 60 : 80)
-    const scholarshipItems = q
-      ? listings.filter(l => l.title.toLowerCase().includes(q.toLowerCase()))
-      : listings
-    type GoalItem = ExamOption | ListingRow
-    const sections: { key: string; title: string; data: GoalItem[] }[] = [
-      { key: 'exams', title: 'University entrance exams', data: examItems },
-      { key: 'sch', title: 'Scholarships', data: scholarshipItems },
-    ].filter(s => s.data.length > 0)
-    const selectedCount = selectedExams.length + selectedSlugs.length
-    const loadingGoals = loadingExams || loadingListings
-
-    return (
-      <StepShell
-        step="goals"
-        title="What are you preparing for?"
-        description={`Pick one or more entrance exams or scholarships${schoolRegion ? `. Top national schools come first, then ${canonicalizeRegion(schoolRegion)}` : ''}.`}
-        onBack={() => go(prevStep('goals'))}
-        primaryLabel={saving ? 'Saving…' : `Continue${selectedCount > 0 ? ` (${selectedCount})` : ''}`}
-        onPrimary={() => void confirmGoals()}
-        primaryDisabled={selectedCount === 0}
-        primaryLoading={saving}
-        scroll={false}
-      >
-        <SearchField
-          value={examQuery}
-          onChangeText={setExamQuery}
-          placeholder="e.g. UPCAT, DOST, Ateneo"
-          accessibilityLabel="Search exams, universities or scholarships"
-        />
-        {loadingGoals ? (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <ActivityIndicator color={t.accentText} size="large" accessibilityLabel="Loading exams and scholarships" />
-          </View>
-        ) : (
-          <SectionList
-            sections={sections}
-            style={{ flex: 1 }}
-            keyExtractor={(item, i) => ('schoolId' in item ? item.schoolId : item.id) + ':' + i}
-            contentContainerStyle={{ paddingTop: spacing.sm, paddingBottom: spacing.xxl }}
-            keyboardShouldPersistTaps="handled"
-            stickySectionHeadersEnabled={false}
-            ListEmptyComponent={
-              <Text style={[iosTextStyle('body', t.textSecondary), { textAlign: 'center', paddingTop: spacing.xxl }]}>
-                {q ? `Nothing matches “${q}”. Try the school's short name, like UPLB.` : 'No exams to show yet. Check your connection.'}
+          {goalsFailed && !loadingGoals ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: spacing.sm }}>
+              <Text accessibilityLiveRegion="polite" style={[iosTextStyle('footnote', t.textSecondary), { flex: 1 }]} maxFontSizeMultiplier={2}>
+                Showing the main entrance exams. Connect to see every school and scholarship.
               </Text>
-            }
-            renderSectionHeader={({ section }) => (
-              <Text {...heading(2)} style={[iosTextStyle('headline', t.textPrimary), { marginTop: spacing.lg, marginBottom: spacing.xs }]}>
-                {section.title}
-              </Text>
-            )}
-            renderItem={({ item, section, index }) => {
-              const position = choicePosition(index, section.data.length)
-              if (section.key === 'exams') {
-                const ex = item as ExamOption
-                const sel = selectedExams.some(s => s.schoolId === ex.schoolId)
-                const meta = [ex.examAcronym, ex.region, ex.national ? 'Top in PH' : null].filter(Boolean).join(' · ')
+              <Button label="Retry" variant="ghost" size="sm" onPress={() => setGoalsAttempt(n => n + 1)} accessibilityLabel="Retry loading exams and scholarships" />
+            </View>
+          ) : null}
+          {loadingGoals ? (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <ActivityIndicator color={t.accentText} size="large" accessibilityLabel="Loading exams and scholarships" />
+            </View>
+          ) : (
+            <SectionList
+              sections={sections}
+              style={{ flex: 1 }}
+              keyExtractor={(item, i) => ('schoolId' in item ? item.schoolId : item.id) + ':' + i}
+              contentContainerStyle={{ paddingTop: spacing.sm, paddingBottom: spacing.xxl }}
+              keyboardShouldPersistTaps="handled"
+              stickySectionHeadersEnabled={false}
+              ListEmptyComponent={
+                <Text style={[iosTextStyle('body', t.textSecondary), { textAlign: 'center', paddingTop: spacing.xxl }]}>
+                  {q ? `Nothing matches “${q}”. Try the school's short name, like UPLB.` : 'No exams to show yet.'}
+                </Text>
+              }
+              renderSectionHeader={({ section }) => (
+                <Text {...heading(2)} style={[iosTextStyle('headline', t.textPrimary), { marginTop: spacing.lg, marginBottom: spacing.xs }]}>
+                  {section.title}
+                </Text>
+              )}
+              renderItem={({ item, section, index }) => {
+                const position = choicePosition(index, section.data.length)
+                if (section.key === 'exams') {
+                  const ex = item as ExamOption
+                  const sel = selectedExams.some(s => s.schoolId === ex.schoolId)
+                  const meta = [ex.examAcronym, ex.region, ex.national ? 'Top in PH' : null].filter(Boolean).join(' · ')
+                  return (
+                    <ChoiceRow
+                      mode="checkbox"
+                      position={position}
+                      label={ex.schoolName}
+                      description={meta}
+                      selected={sel}
+                      onPress={() => setSelectedExams(prev => sel ? prev.filter(s => s.schoolId !== ex.schoolId) : [...prev, ex])}
+                    />
+                  )
+                }
+                const lst = item as ListingRow
+                const sel = selectedSlugs.includes(lst.slug)
                 return (
                   <ChoiceRow
                     mode="checkbox"
                     position={position}
-                    label={ex.schoolName}
-                    description={meta}
+                    label={lst.title}
+                    description={lst.exam_date
+                      ? new Date(lst.exam_date).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' })
+                      : undefined}
                     selected={sel}
-                    onPress={() => setSelectedExams(prev => sel ? prev.filter(s => s.schoolId !== ex.schoolId) : [...prev, ex])}
+                    onPress={() => setSelectedSlugs(prev => sel ? prev.filter(s => s !== lst.slug) : [...prev, lst.slug])}
                   />
                 )
-              }
-              const lst = item as ListingRow
-              const sel = selectedSlugs.includes(lst.slug)
-              return (
-                <ChoiceRow
-                  mode="checkbox"
-                  position={position}
-                  label={lst.title}
-                  description={lst.exam_date
-                    ? new Date(lst.exam_date).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' })
-                    : undefined}
-                  selected={sel}
-                  onPress={() => setSelectedSlugs(prev => sel ? prev.filter(s => s !== lst.slug) : [...prev, lst.slug])}
-                />
-              )
-            }}
-          />
-        )}
+              }}
+            />
+          )}
+        </StepShell>
+      )
+    }
+
+    // ── Quick check ───────────────────────────────────────────────────────────
+
+    if (assessDone) {
+      const correct = answers.filter(r => r.correct).length
+      const subjects = Array.from(new Set(answers.map(r => r.q.subject)))
+      const bySubject = subjects.map(sub => {
+        const qs = answers.filter(r => r.q.subject === sub)
+        return { sub, correct: qs.filter(r => r.correct).length, total: qs.length }
+      })
+      const focusTitles = [
+        ...selectedExams.map(e => `${e.schoolName} (${e.examAcronym})`),
+        ...selectedSlugs.map(slug => listings.find(l => l.slug === slug)?.title ?? slug),
+      ]
+      return (
+        <ResultsView
+          correct={correct}
+          total={answers.length}
+          bySubject={bySubject}
+          focusTitles={focusTitles}
+          onStart={finishOnboarding}
+        />
+      )
+    }
+
+    const q = preAssessQuestions[assessIdx]
+    if (!q) return null
+
+    return (
+      <StepShell
+        step="check"
+        page={assessIdx}
+        title="A quick warm-up"
+        description={assessIdx === 0 ? `${preAssessQuestions.length} short questions. Answer what you can; it only sets your starting point.` : undefined}
+        onBack={() => (assessIdx > 0 ? setAssessIdx(n => n - 1) : go(prevStep('check')))}
+        onSkip={finishOnboarding}
+        skipLabel="Skip the check"
+        primaryLabel={assessIdx === preAssessQuestions.length - 1 ? 'See my starting point' : 'Next'}
+        onPrimary={nextQuestion}
+        primaryDisabled={picks[assessIdx] === undefined}
+      >
+        <QuestionView
+          q={q}
+          index={assessIdx}
+          total={preAssessQuestions.length}
+          picked={picks[assessIdx] ?? null}
+          onPick={o => setPicks(prev => ({ ...prev, [assessIdx]: o }))}
+        />
       </StepShell>
     )
   }
 
-  // ── Quick check ───────────────────────────────────────────────────────────
-
-  if (assessDone) {
-    const correct = assessAnswers.filter(r => r.correct).length
-    const subjects = Array.from(new Set(assessAnswers.map(r => r.q.subject)))
-    const bySubject = subjects.map(sub => {
-      const qs = assessAnswers.filter(r => r.q.subject === sub)
-      return { sub, correct: qs.filter(r => r.correct).length, total: qs.length }
-    })
-    const focusTitles = [
-      ...selectedExams.map(e => `${e.schoolName} (${e.examAcronym})`),
-      ...selectedSlugs.map(slug => listings.find(l => l.slug === slug)?.title ?? slug),
-    ]
-    return (
-      <ResultsView
-        correct={correct}
-        total={assessAnswers.length}
-        bySubject={bySubject}
-        focusTitles={focusTitles}
-        onStart={finishOnboarding}
-      />
-    )
-  }
-
-  const q = preAssessQuestions[assessIdx]
-  if (!q) return null
-
+  const stageUp = intro === 'on' || ticket === 'on'
   return (
-    <StepShell
-      step="check"
-      title="A quick warm-up"
-      description={`${preAssessQuestions.length} short questions. Answer what you can; it only sets your starting point.`}
-      onBack={assessIdx === 0 ? () => go(prevStep('check')) : undefined}
-      onSkip={finishOnboarding}
-    >
-      <QuestionView q={q} index={assessIdx} total={preAssessQuestions.length} onAnswer={handleAssessAnswer} />
-    </StepShell>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      {stageUp ? null : renderScreen()}
+      {intro !== 'off' ? (
+        <View key="intro" style={[StyleSheet.absoluteFill, { pointerEvents: intro === 'leaving' ? 'none' : 'auto' }]}>
+          <StoryIntro leaving={intro === 'leaving'} onLeave={() => setIntro('leaving')} onLeft={() => setIntro('off')} />
+        </View>
+      ) : null}
+      {ticket !== 'off' ? (
+        <View key="ticket" style={[StyleSheet.absoluteFill, { pointerEvents: ticket === 'leaving' ? 'none' : 'auto' }]}>
+          <ExamTicketReveal
+            tickets={examTickets(
+              [
+                ...selectedExams.map(e => ({ slug: examFocusSlug(e), title: e.examAcronym, detail: e.schoolName })),
+                ...selectedSlugs.map(slug => ({ slug, title: listings.find(l => l.slug === slug)?.title ?? 'Scholarship', detail: 'Scholarship' })),
+              ],
+              [...examDates, ...listings],
+              Date.now(),
+            )}
+            onCheck={() => { setStep('check'); setTicket('leaving') }}
+            onToday={() => { setStep('check'); setTicket('leaving'); finishOnboarding() }}
+            leaving={ticket === 'leaving'}
+            onLeft={() => setTicket('off')}
+          />
+        </View>
+      ) : null}
+    </View>
   )
 }

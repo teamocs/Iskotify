@@ -5,32 +5,31 @@ import { weight, radius, spacing, iosTextStyle } from '../../theme/tokens'
 import { useBreakpoint, pagePadding } from '../../hooks/useBreakpoint'
 import { QuestionFigure } from '../practice/QuestionFigure'
 import { Button } from '../ui/Button'
+import { CheerKuya } from '../story/SyncKuya'
 import { ProgressBar } from '../ui/ProgressBar'
-import { decorative, focusRing, heading, type WebPressableState } from '../ui/a11y'
+import { decorative, focusRing, heading, type WebPressableState, spaceToPress } from '../ui/a11y'
 import type { PreAssessQuestion } from '../../data/preAssessment'
 
 const LETTERS = ['A', 'B', 'C', 'D'] as const
 
 /**
- * One quick-check question. Tapping an option answers it and moves on (no
- * right/wrong reveal here: this is a starting point, not a test), so each
- * option is a plain button named "Option A, <text>".
+ * One quick-check question. An option is picked, then Next confirms it, so a
+ * mis-tap costs nothing (no right/wrong reveal here: this is a starting point,
+ * not a test). The options are a radio group named "Option A, <text>".
  */
-export function QuestionView({ q, index, total, onAnswer }: {
+export function QuestionView({ q, index, total, picked, onPick }: {
   q: PreAssessQuestion
   index: number
   total: number
-  onAnswer: (optionIdx: number) => void
+  picked: number | null
+  onPick: (optionIdx: number) => void
 }) {
   const { theme: t } = useTheme()
   return (
     <View style={{ gap: spacing.lg }}>
-      <View style={{ gap: spacing.sm }}>
-        <Text style={{ ...iosTextStyle('footnote', t.textSecondary), ...weight('600') }} maxFontSizeMultiplier={1.6}>
-          {`${q.subject} · Question ${index + 1} of ${total}`}
-        </Text>
-        <ProgressBar value={(index + 1) / total} label={`Question ${index + 1} of ${total}`} height={4} />
-      </View>
+      <Text style={{ ...iosTextStyle('footnote', t.textSecondary), ...weight('600') }} maxFontSizeMultiplier={1.6}>
+        {`${q.subject} · Question ${index + 1} of ${total}`}
+      </Text>
       <View
         style={{
           backgroundColor: t.surface, borderWidth: 1, borderColor: t.border,
@@ -40,36 +39,42 @@ export function QuestionView({ q, index, total, onAnswer }: {
         <Text {...heading(2)} style={iosTextStyle('title3', t.textPrimary)} maxFontSizeMultiplier={2}>{q.stem}</Text>
       </View>
       <QuestionFigure imageUrl={q.imageUrl} imageAlt={q.imageAlt} imageWidth={q.imageWidth} imageHeight={q.imageHeight} />
-      <View style={{ gap: spacing.sm }}>
-        {q.options.map((opt, i) => (
-          <Pressable
-            key={`${q.id}-${i}`}
-            onPress={() => onAnswer(i)}
-            accessibilityRole="button"
-            accessibilityLabel={`Option ${LETTERS[i]}, ${opt}`}
-            style={(state) => {
-              const { pressed, hovered, focused } = state as WebPressableState
-              return [{
-                minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-                paddingVertical: spacing.md, paddingHorizontal: spacing.lg,
-                borderRadius: radius.group, borderCurve: 'continuous', borderWidth: 1,
-                borderColor: t.inputBorder,
-                backgroundColor: pressed ? t.surface2 : hovered ? t.surfaceSubtle : t.surface,
-              }, focusRing(t.focusRing, focused)]
-            }}
-          >
-            <View
-              {...decorative}
-              style={{
-                width: 32, minHeight: 32, borderRadius: radius.chip, flexShrink: 0,
-                backgroundColor: t.accentSurface, alignItems: 'center', justifyContent: 'center',
+      <View accessibilityRole="radiogroup" accessibilityLabel="Your answer" style={{ gap: spacing.sm }}>
+        {q.options.map((opt, i) => {
+          const on = picked === i
+          return (
+            <Pressable
+              key={`${q.id}-${i}`}
+              onPress={() => onPick(i)}
+              {...spaceToPress(() => onPick(i))}
+              accessibilityRole="radio"
+              aria-checked={on}
+              accessibilityLabel={`Option ${LETTERS[i]}, ${opt}`}
+              style={(state) => {
+                const { pressed, hovered, focused } = state as WebPressableState
+                return [{
+                  minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+                  // The border thickens inwards, so nothing shifts on a pick.
+                  paddingVertical: spacing.md - (on ? 1 : 0), paddingHorizontal: spacing.lg - (on ? 1 : 0),
+                  borderRadius: radius.group, borderCurve: 'continuous', borderWidth: on ? 2 : 1,
+                  borderColor: on ? t.accent : t.inputBorder,
+                  backgroundColor: on ? t.accentSurface : pressed ? t.surface2 : hovered ? t.surfaceSubtle : t.surface,
+                }, focusRing(t.focusRing, focused)]
               }}
             >
-              <Text style={iosTextStyle('headline', t.accentText)}>{LETTERS[i]}</Text>
-            </View>
-            <Text style={[iosTextStyle('body', t.textPrimary), { flex: 1 }]} maxFontSizeMultiplier={2}>{opt}</Text>
-          </Pressable>
-        ))}
+              <View
+                {...decorative}
+                style={{
+                  width: 32, minHeight: 32, borderRadius: radius.chip, flexShrink: 0,
+                  backgroundColor: on ? t.accent : t.accentSurface, alignItems: 'center', justifyContent: 'center',
+                }}
+              >
+                <Text style={iosTextStyle('headline', on ? t.textInverse : t.accentText)}>{LETTERS[i]}</Text>
+              </View>
+              <Text style={[iosTextStyle('body', t.textPrimary), { flex: 1 }]} maxFontSizeMultiplier={2}>{opt}</Text>
+            </Pressable>
+          )
+        })}
       </View>
     </View>
   )
@@ -95,6 +100,7 @@ export function ResultsView({ correct, total, bySubject, focusTitles, onStart }:
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: t.bg, paddingTop: Platform.OS === 'web' ? spacing.md : 0 }}>
       <ScrollView contentContainerStyle={{ paddingVertical: spacing.xxl }}>
         <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: pagePadding(bp), gap: spacing.xl }}>
+          <CheerKuya />
           <View style={{ gap: spacing.sm }}>
             <Text style={{ ...iosTextStyle('footnote', t.accentText), ...weight('600') }}>All done</Text>
             <Text {...heading(1)} style={iosTextStyle('largeTitle', t.textPrimary)} maxFontSizeMultiplier={1.6}>Your starting point</Text>

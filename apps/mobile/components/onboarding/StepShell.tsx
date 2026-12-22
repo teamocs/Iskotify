@@ -41,8 +41,12 @@ interface Props {
   title: string
   description?: string
   onBack?: () => void
-  /** Optional steps: a "Skip" text button top-right (accessible name "Skip this question"). */
+  /** A text button top-right that moves on without answering. */
   onSkip?: () => void
+  /** What skipping does, in words: "Skip the check", "Decide later". */
+  skipLabel?: string
+  /** Which page of the step is showing (a question in the quick check). */
+  page?: number
   primaryLabel?: string
   onPrimary?: () => void
   primaryDisabled?: boolean
@@ -147,7 +151,7 @@ function SectionRail({ current }: { current: Section }) {
  * field with a full-bleed bar at the bottom of the window.
  */
 export function StepShell({
-  step, title, description, onBack, onSkip, primaryLabel, onPrimary, primaryDisabled, primaryLoading,
+  step, title, description, onBack, onSkip, skipLabel = 'Skip', page: subPage = 0, primaryLabel, onPrimary, primaryDisabled, primaryLoading,
   primaryHint, scroll = true, children,
 }: Props) {
   const { theme: t } = useTheme()
@@ -156,21 +160,25 @@ export function StepShell({
   const gutter = wide ? spacing.xxxl : pagePadding(bp)
   const pos = stepPosition(step)
   const titleRef = useRef<Text>(null)
-  // A page is a step (or a question within the quick check, which changes the
-  // title): forward moves enter from the trailing edge, Back from the leading.
-  const page = `${step}:${title}`
-  const lastIndex = useRef(pos.index)
-  const direction: 1 | -1 = pos.index < lastIndex.current ? -1 : 1
-  useEffect(() => { lastIndex.current = pos.index }, [pos.index])
+  const scrollRef = useRef<ScrollView>(null)
+  // A page is a step, or a question within the quick check: forward moves
+  // enter from the trailing edge, Back from the leading.
+  const page = `${step}:${subPage}`
+  const order = pos.index * 100 + subPage
+  const lastOrder = useRef(order)
+  const direction: 1 | -1 = order < lastOrder.current ? -1 : 1
+  useEffect(() => { lastOrder.current = order }, [order])
 
   useEffect(() => {
+    // A new page starts at its top, not where the last one was scrolled to.
+    scrollRef.current?.scrollTo?.({ y: 0, animated: false })
     if (Platform.OS === 'web') return
     const id = setTimeout(() => {
       const node = titleRef.current ? findNodeHandle(titleRef.current) : null
       if (node) AccessibilityInfo.setAccessibilityFocus(node)
     }, 150)
     return () => clearTimeout(id)
-  }, [step])
+  }, [page])
 
   const column = { width: '100%' as const, maxWidth: wide ? undefined : COLUMN, alignSelf: 'center' as const, paddingHorizontal: gutter }
 
@@ -206,7 +214,7 @@ export function StepShell({
             <Pressable
               onPress={onSkip}
               accessibilityRole="button"
-              accessibilityLabel="Skip this question"
+              accessibilityLabel={skipLabel}
               style={(state) => {
                 const { pressed, hovered, focused } = state as WebPressableState
                 return [{
@@ -216,7 +224,7 @@ export function StepShell({
                 }, focusRing(t.focusRing, focused)]
               }}
             >
-              <Text style={[iosTextStyle('body', t.accentText), weight('600')]} maxFontSizeMultiplier={1.6}>Skip</Text>
+              <Text style={[iosTextStyle('body', t.accentText), weight('600')]} maxFontSizeMultiplier={1.6}>{skipLabel}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -242,6 +250,7 @@ export function StepShell({
 
       {scroll ? (
         <ScrollView
+          ref={scrollRef}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"

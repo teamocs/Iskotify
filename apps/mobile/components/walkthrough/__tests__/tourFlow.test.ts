@@ -1,5 +1,5 @@
 import {
-  TOUR_CARDS, afterOnboardingHref, tourExit, tourPositionLabel, keyAction, swipeAction, parseTourSource,
+  TOUR_CARDS, tourExit, tourPositionLabel, keyAction, swipeAction, parseTourSource,
 } from '../tourFlow'
 
 describe('tour cards', () => {
@@ -39,17 +39,6 @@ describe('tourPositionLabel', () => {
   it('reads "n of N" for the announcement', () => {
     expect(tourPositionLabel(0)).toBe('1 of 6')
     expect(tourPositionLabel(5)).toBe('6 of 6')
-  })
-})
-
-describe('afterOnboardingHref: the tour shows once', () => {
-  it('first finish of onboarding opens the tour', () => {
-    expect(afterOnboardingHref(0)).toBe('/tour?from=onboarding')
-    expect(afterOnboardingHref(null)).toBe('/tour?from=onboarding')
-  })
-
-  it('once seen, finishing goes straight to Today', () => {
-    expect(afterOnboardingHref(1_758_000_000_000)).toBe('/(tabs)')
   })
 })
 

@@ -31,8 +31,8 @@ type TourKeyEvent = {
 const EDITABLE_TAGS = ['INPUT', 'TEXTAREA', 'SELECT']
 
 /**
- * The guided tour: six full-screen cards, one at a time. Opens once right
- * after onboarding (/tour?from=onboarding) and is replayable from Help
+ * The guided tour: six full-screen cards, one at a time. Opens once
+ * from /welcome (/tour?from=onboarding) and is replayable from Help
  * (/tour?from=help) or any link to /tour.
  *
  * Next / Back / Skip, "n of N" announced politely, swipe on native, arrow keys

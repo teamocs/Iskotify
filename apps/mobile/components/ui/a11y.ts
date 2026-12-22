@@ -53,3 +53,17 @@ export type WebPressableState = { pressed: boolean; hovered?: boolean; focused?:
 export function heading(level: 1 | 2 | 3 | 4): { accessibilityRole: 'header'; 'aria-level': number } {
   return { accessibilityRole: 'header', 'aria-level': level }
 }
+
+/**
+ * Web: react-native-web presses only buttons on Space; a radio or a checkbox
+ * must take it too. Spread onto a Pressable with either role.
+ */
+export function spaceToPress(onPress: () => void): Record<string, unknown> {
+  return {
+    onKeyDown: (e: { key?: string; repeat?: boolean; preventDefault?: () => void }) => {
+      if (e.key !== ' ' && e.key !== 'Spacebar') return
+      e.preventDefault?.()
+      if (!e.repeat) onPress()
+    },
+  }
+}
