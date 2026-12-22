@@ -1,4 +1,4 @@
-import { eq, asc, inArray, sql, and, lte, isNotNull } from 'drizzle-orm'
+import { eq, asc, inArray, sql, and, lte } from 'drizzle-orm'
 import { invalidate } from './queryCache'
 import { scheduleWebPersist } from '../db/webPersist'
 import { hasSensitiveConsent, mergeConsent, SENSITIVE_CLEARED, type ConsentSnapshot } from '../utils/consent'
@@ -395,7 +395,6 @@ export async function clearLocalAccountData(
   nextOwnerUserId = '',
 ): Promise<void> {
   cancelPendingPush()
-  const reminderNotes = await db.select({ id: notesTable.id }).from(notesTable).where(isNotNull(notesTable.reminderAt))
   await db.transaction((tx) => {
     for (const table of STUDY_TABLES) {
       if (table === userSettings) continue
@@ -410,16 +409,14 @@ export async function clearLocalAccountData(
       .onConflictDoUpdate({ target: userSettings.id, set: { ...USER_SETTINGS_RESET, ownerUserId: nextOwnerUserId } })
       .run()
   })
-  if (reminderNotes.length > 0) {
-    // Loaded lazily: the notifications module pulls in expo-constants, which the
-    // sync engine (and its tests) must not depend on at import time.
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { cancelNoteReminder } = require('./notifications') as typeof import('./notifications')
-      for (const n of reminderNotes) await cancelNoteReminder(n.id).catch(() => undefined)
-    } catch (e) {
-      console.warn('[sync] could not cancel the previous account note reminders (non-fatal):', e)
-    }
+  // Loaded lazily: the notifications module pulls in expo-constants, which the
+  // sync engine (and its tests) must not depend on at import time.
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { cancelEveryReminder } = require('./notifications') as typeof import('./notifications')
+    await cancelEveryReminder()
+  } catch (e) {
+    console.warn('[sync] could not cancel the previous account reminders (non-fatal):', e)
   }
   // The previous person's analytics consent (and held id) must not carry over.
   resetAnalytics()

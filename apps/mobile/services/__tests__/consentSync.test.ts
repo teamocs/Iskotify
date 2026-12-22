@@ -36,7 +36,7 @@ jest.mock('../supabase', () => ({
     })),
   },
 }))
-jest.mock('../notifications', () => ({ cancelNoteReminder: jest.fn().mockResolvedValue(undefined) }))
+jest.mock('../notifications', () => ({ cancelEveryReminder: jest.fn().mockResolvedValue(undefined) }))
 const mockResetAnalytics = jest.fn()
 jest.mock('../../lib/analytics', () => ({ resetAnalytics: () => mockResetAnalytics() }))
 jest.mock('../questionReports', () => ({ pushPendingReports: jest.fn().mockResolvedValue(undefined) }))

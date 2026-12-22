@@ -31,7 +31,7 @@ jest.mock('../supabase', () => ({
     })),
   },
 }))
-jest.mock('../notifications', () => ({ cancelNoteReminder: jest.fn().mockResolvedValue(undefined) }))
+jest.mock('../notifications', () => ({ cancelEveryReminder: jest.fn().mockResolvedValue(undefined) }))
 jest.mock('../../lib/analytics', () => ({ resetAnalytics: jest.fn() }))
 const mockForget = jest.fn()
 jest.mock('../premiumState', () => ({ forgetPremiumState: () => mockForget() }))

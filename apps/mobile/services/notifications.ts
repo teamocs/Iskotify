@@ -32,8 +32,8 @@ export interface NotificationListing {
   deadline: number | null
 }
 
-// Note reminders are not in this list: they are scheduled once, by the note, so
-// a study reschedule must never cancel them. The deadline ids carry their kind,
+// Note reminders are not in this list: they follow the notes (noteReminders.ts),
+// so a study reschedule must never cancel them. The deadline ids carry their kind,
 // or a listing's deadline countdown would replace its exam countdown.
 const COUNTDOWN_PREFIXES = ['exam-7d-', 'exam-3d-', 'exam-1d-', 'deadline-7d-', 'deadline-3d-', 'deadline-1d-']
 const OUR_IDS     = ['daily-practice', 'weekly-weak-areas']
@@ -105,6 +105,21 @@ const isCountdown = (id: string) => COUNTDOWN_PREFIXES.some(p => id.startsWith(p
 /** The study reminders (daily, weekly, countdowns). Note reminders are kept. */
 export async function cancelAllIskotifyNotifications(): Promise<void> {
   await cancelWhere(id => OUR_IDS.includes(id) || isCountdown(id))
+}
+
+/** Drop every note reminder, then schedule one per given note. */
+export async function replaceNoteReminders(
+  notes: { id: string; title: string; reminderAt: number | null }[],
+): Promise<void> {
+  await cancelWhere(id => id.startsWith('note-reminder-'))
+  for (const n of notes) {
+    if (n.reminderAt) await scheduleNoteReminder(n.id, n.title, new Date(n.reminderAt))
+  }
+}
+
+/** This device's data was wiped: nothing about the previous student may still ring. */
+export async function cancelEveryReminder(): Promise<void> {
+  await cancelWhere(() => true)
 }
 
 /** The student has no focus exam left: its countdowns must not fire. */

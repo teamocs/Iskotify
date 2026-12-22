@@ -19,14 +19,14 @@ import { WebHead } from '../components/WebHead'
 import { WebSetupOverlay } from '../components/WebSetupOverlay'
 import { markFirstSyncDone } from '../services/syncStatus'
 import { pruneOldTrashedNotesDb } from '../hooks/useNotes'
-import { notes as notesTable, userSettings, focusListings as focusListingsTable } from '../db/schema'
-import { eq, and, gt } from 'drizzle-orm'
+import { userSettings, focusListings as focusListingsTable } from '../db/schema'
+import { eq } from 'drizzle-orm'
 import { hasOnboardingFocus } from '../utils/onboardingStatus'
 import { webEntryTarget } from '../utils/webEntryTarget'
 import { runWebEntryGate } from '../components/auth/webEntryGate'
 import { WebGuestRouteGuard } from '../components/auth/WebGuestRouteGuard'
 import { supabase } from '../services/supabase'
-import { scheduleNoteReminder } from '../services/notifications'
+import { syncNoteReminders } from '../services/noteReminders'
 import { identifyUser, resetAnalytics } from '../lib/analytics'
 import { applyAnalyticsConsent, identifyAfterConsent } from '../services/analyticsConsent'
 import { AnalyticsScreenTracker } from '../components/AnalyticsScreenTracker'
@@ -270,27 +270,8 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
     // Prune notes older than 7 days in trash — fire and forget
     pruneOldTrashedNotesDb(db).catch(e => console.warn('[layout] prune trash:', e))
 
-    // Re-schedule any note reminders lost after a device reboot — fire and forget
-    ;(async () => {
-      try {
-        const rows = await db.select({
-          id: notesTable.id,
-          title: notesTable.title,
-          reminderAt: notesTable.reminderAt,
-        }).from(notesTable).where(and(
-          eq(notesTable.isArchived, false),
-          eq(notesTable.isTrashed, false),
-          gt(notesTable.reminderAt, Date.now()),
-        ))
-        for (const row of rows) {
-          if (row.reminderAt) {
-            await scheduleNoteReminder(row.id, row.title, new Date(row.reminderAt))
-          }
-        }
-      } catch (e) {
-        console.warn('[layout] reschedule note reminders:', e)
-      }
-    })()
+    // Restores note reminders lost after a device reboot, and drops stale ones.
+    void syncNoteReminders(db)
 
     // Background sync — deferred until after all interactions/animations finish so
     // the initial navigation render is not jank-blocked by I/O.

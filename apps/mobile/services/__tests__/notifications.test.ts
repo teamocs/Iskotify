@@ -23,7 +23,7 @@ jest.mock('expo-notifications', () => ({
   SchedulableTriggerInputTypes: { DAILY: 'daily', WEEKLY: 'weekly', DATE: 'date' },
 }))
 
-import { scheduleIskotifyNotifications, cancelCountdownNotifications } from '../notifications'
+import { scheduleIskotifyNotifications, cancelCountdownNotifications, replaceNoteReminders } from '../notifications'
 
 function dailyCall() {
   return mockScheduleNotificationAsync.mock.calls.find(([opts]) => opts.identifier === 'daily-practice')
@@ -129,5 +129,18 @@ describe('reminders do not erase each other', () => {
       ['note-reminder-n1', 'exam-7d-upcat', 'daily-practice'].map(identifier => ({ identifier })))
     await cancelCountdownNotifications()
     expect(mockCancelScheduledNotificationAsync.mock.calls.flat()).toEqual(['exam-7d-upcat'])
+  })
+})
+
+describe('replaceNoteReminders', () => {
+  it('silences a trashed note and keeps the live one', async () => {
+    mockCancelScheduledNotificationAsync.mockClear()
+    mockGetAllScheduledNotificationsAsync.mockResolvedValue(
+      ['note-reminder-gone', 'note-reminder-live', 'daily-practice'].map(identifier => ({ identifier })))
+    await replaceNoteReminders([{ id: 'live', title: 'Physics', reminderAt: Date.now() + 60_000 }])
+    const cancelled = mockCancelScheduledNotificationAsync.mock.calls.flat()
+    expect(cancelled).toContain('note-reminder-gone')
+    expect(cancelled).not.toContain('daily-practice')
+    expect(mockScheduleNotificationAsync.mock.calls.map(([o]) => o.identifier)).toEqual(['note-reminder-live'])
   })
 })

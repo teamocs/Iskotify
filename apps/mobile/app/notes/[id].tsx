@@ -24,6 +24,7 @@ import { useSafeInsets } from '../../hooks/useSafeInsets'
 import { parseChecklistItems, type NoteColor, type NoteType, type ChecklistItem } from '../../hooks/useNotes'
 import { notes as notesTable } from '../../db/schema'
 import { remindersSupported } from '../../utils/remindersSupported'
+import { syncNoteReminders } from '../../services/noteReminders'
 import { requestNotificationPermissions, scheduleNoteReminder, cancelNoteReminder } from '../../services/notifications'
 import { confirmAction } from '../../utils/confirmAction'
 import { Screen } from '../../components/ui/Screen'
@@ -263,6 +264,7 @@ export default function NoteEditorScreen() {
     await save(title, content, checkItems, color)
     await db.update(notesTable).set({ isArchived: true, updatedAt: Date.now() }).where(eq(notesTable.id, id))
     schedulePushUserData(db)
+    void syncNoteReminders(db)
     goBackOr('/notes')
   }, [id, db, save, title, content, checkItems, color])
 
@@ -278,6 +280,7 @@ export default function NoteEditorScreen() {
         await save(title, content, checkItems, color)
         await db.update(notesTable).set({ isTrashed: true, trashedAt: Date.now(), updatedAt: Date.now() }).where(eq(notesTable.id, id))
         schedulePushUserData(db)
+        void syncNoteReminders(db)
         goBackOr('/notes')
       },
       { destructive: true },
