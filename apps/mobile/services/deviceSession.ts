@@ -27,20 +27,39 @@ async function readSavedUser(): Promise<DeviceUser | null> {
   }
 }
 
+/** Longer than a normal renewal takes, far shorter than the retries. */
+const WAIT_MS = 5000
+/** The last answer never came: until one does, do not make every screen wait again. */
+let unreachable = false
+
 /** The signed-in student, or null. Throws only if the auth client does. */
 export async function getDeviceUser(): Promise<DeviceUser | null> {
   // Skips the retries.
   if (isOffline()) return readSavedUser()
-  const { data, error } = await supabase.auth.getSession()
+  const asking = supabase.auth.getSession()
+  const saved = await readSavedUser()
+  if (saved) {
+    // Connected but without internet (no load left, a login page on the Wi-Fi) the browser still says "online".
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<'late'>(resolve => { timer = setTimeout(() => resolve('late'), unreachable ? 300 : WAIT_MS) })
+    const first = await Promise.race([asking, late]).finally(() => clearTimeout(timer))
+    if (first === 'late') {
+      unreachable = true
+      asking.catch(() => undefined) // nobody is left to catch it
+      return saved
+    }
+  }
+  const { data, error } = await asking
+  unreachable = false
   const user = data.session?.user
   if (user) return { id: user.id, email: user.email, live: true }
   return isAuthRetryableFetchError(error) ? readSavedUser() : null
 }
 
 /**
- * The app opened without reaching the server: run `task` once it can. supabase-js
- * holds a failed renewal for a minute, so this asks a few times, then waits for
- * the browser's next "online" event. Web only. Returns a cancel.
+ * The app opened without reaching the server: run `task` once it can. It keeps
+ * asking, because supabase-js holds a failed renewal for a minute and the browser
+ * may never say it was offline. Web only. Returns a cancel.
  */
 export function whenBackOnline(task: () => void, everyMs = 20_000): () => void {
   if (typeof window === 'undefined' || !window.addEventListener) return () => {}
@@ -51,7 +70,7 @@ export function whenBackOnline(task: () => void, everyMs = 20_000): () => void {
     clearTimeout(timer)
     window.removeEventListener('online', start)
   }
-  const ask = async (left: number) => {
+  const ask = async () => {
     const user = await getDeviceUser().catch(() => null)
     if (stopped) return
     if (!user) return stop() // signed out meanwhile
@@ -59,11 +78,12 @@ export function whenBackOnline(task: () => void, everyMs = 20_000): () => void {
       stop()
       return task()
     }
-    if (left > 0) timer = setTimeout(() => void ask(left - 1), everyMs)
+    // Offline again: the next "online" event starts over.
+    if (!isOffline()) timer = setTimeout(() => void ask(), everyMs)
   }
   function start() {
     clearTimeout(timer)
-    void ask(5)
+    void ask()
   }
   window.addEventListener('online', start)
   if (!isOffline()) start()

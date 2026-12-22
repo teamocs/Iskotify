@@ -81,7 +81,14 @@ function startPush(): Promise<boolean> {
   return inFlight
 }
 
+let edits = 0
+/** How many edits this page has made, so a pull can tell that one landed while it was fetching. */
+export function localEditCount(): number {
+  return edits
+}
+
 export function schedulePushUserData(db: DrizzleClient): void {
+  edits++
   markDirty(db)
   if (!pusher) return
   pendingDb = db

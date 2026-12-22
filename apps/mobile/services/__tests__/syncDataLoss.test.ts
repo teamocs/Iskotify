@@ -13,7 +13,7 @@ import * as schema from '../../db/schema'
 import { CREATE_SQL, MIGRATIONS } from '../../db/client'
 import type { DrizzleClient } from '../../db/client'
 import {
-  pullUserData, pushUserData, schedulePushUserData, reconcileAccountOwner, PUSH_DEBOUNCE_MS, _resetPushSchedulerForTests,
+  pullUserData, pushBeforeSignOut, pushUserData, schedulePushUserData, reconcileAccountOwner, PUSH_DEBOUNCE_MS, _resetPushSchedulerForTests,
 } from '../sync'
 import { _clearForTests } from '../queryCache'
 import { getSyncStatus, resetSyncStatus } from '../syncStatus'
@@ -167,6 +167,36 @@ describe('1. durable unsynced marker', () => {
     expect(raw.prepare(`SELECT completed_at AS c FROM practice_sessions`).all()).toEqual([{ c: 4242 }])
     expect(Number(setting(raw, 'push_dirty_at'))).toBeGreaterThan(0)
     warn.mockRestore()
+  })
+
+  it.each([['is still waiting to be pushed', false], ['has already been pushed', true]])(
+    'an edit made while the backup is being fetched is kept, when it %s', async (_name, pushed) => {
+      const { raw, db } = makeDb()
+      mockState.remote = { settings: {}, notes: [note('n1', 'old')] }
+      raw.exec("INSERT INTO user_settings (id, owner_user_id, last_pull_ok_at) VALUES (1, 'u1', 5)")
+      const insert = raw.prepare("INSERT INTO notes (id, title, content, type, created_at, updated_at) VALUES ('n1', ?, 'y', 'text', 1, 1)")
+      insert.run('old')
+      mockState.selectDelayMs = 40
+      const pull = pullUserData(db)
+      await new Promise(r => setTimeout(r, 15))
+      raw.exec("UPDATE notes SET title = 'edited', updated_at = 2 WHERE id = 'n1'")
+      schedulePushUserData(db)
+      // The copy on its way was read before this push landed.
+      await new Promise(r => setTimeout(r, 0))
+      if (pushed) raw.exec('UPDATE user_settings SET push_dirty_at = 0')
+      await pull
+      mockState.selectDelayMs = 0
+      expect(raw.prepare("SELECT title FROM notes WHERE id = 'n1'").get()).toEqual({ title: 'edited' })
+    })
+
+  it('sign-out is told whether everything reached the backup', async () => {
+    const { raw, db } = makeDb()
+    raw.exec("INSERT INTO user_settings (id, owner_user_id, last_pull_ok_at, push_dirty_at) VALUES (1, 'u1', 5, 9)")
+    mockState.upsertError = { message: 'offline' }
+    expect(await pushBeforeSignOut(db)).toBe(false)
+    mockState.upsertError = null
+    expect(await pushBeforeSignOut(db)).toBe(true)
+    expect(setting(raw, 'push_dirty_at')).toBe(0)
   })
 
   it('a failed scheduled push stays dirty and the next schedule retries it', async () => {

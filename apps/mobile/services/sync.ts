@@ -6,9 +6,10 @@ import { markSyncStart, markSyncDone, markSyncError, clearSyncError, BACKUP_FAIL
 import { forgetPremiumState } from './premiumState'
 export { BACKUP_FAILED_MESSAGE } from './syncStatus'
 import { isSchoolFocusSlug } from '../utils/focusSlug'
+import { isOffline } from '../utils/isOffline'
 import {
   registerPusher, schedulePushUserData, flushPendingPush, cancelPendingPush,
-  PUSH_DEBOUNCE_MS, _resetPushSchedulerForTests,
+  PUSH_DEBOUNCE_MS, localEditCount, _resetPushSchedulerForTests,
 } from './pushScheduler'
 import { pruneOldAttempts } from './pruneAttempts'
 import { STUDY_TABLES } from './resetStudyData'
@@ -304,15 +305,30 @@ export async function pushUserData(db: DrizzleClient): Promise<boolean> {
 /**
  * Best-effort backup of unsynced edits right before the session is dropped
  * (sign out): after it the device cannot push, and the next sign-in may pull.
- * Never throws and never blocks sign-out for long.
+ * Never throws and never blocks sign-out for long. False when some edits are
+ * still only on this device.
  */
-export async function pushBeforeSignOut(db: DrizzleClient): Promise<void> {
-  try {
-    await flushPendingPush()
+export async function pushBeforeSignOut(db: DrizzleClient, waitMs = 10_000): Promise<boolean> {
+  const unsaved = async () => {
     const rows = await db.select({ d: userSettings.pushDirtyAt }).from(userSettings).where(eq(userSettings.id, 1)).limit(1)
-    if ((rows[0]?.d ?? 0) > 0) await pushUserData(db)
+    return (rows[0]?.d ?? 0) > 0
+  }
+  const push = async () => {
+    await flushPendingPush()
+    if (await unsaved()) await pushUserData(db)
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    if (!isOffline()) {
+      const late = new Promise<void>(resolve => { timer = setTimeout(resolve, waitMs) })
+      await Promise.race([push(), late])
+    }
+    return !(await unsaved())
   } catch (e) {
     console.warn('[sync] push before sign-out failed (non-fatal):', e)
+    return false
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -627,6 +643,7 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
 
   // Protect unsynced local edits (this process' queue AND the durable marker).
   let curatedSafe = true
+  const editsBefore = localEditCount()
   if (merging) {
     cancelPendingPush()
   } else {
@@ -651,6 +668,9 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
     await markPullOk(db)
     return
   }
+  // An edit made while the backup was on its way (a pull after reconnecting runs under
+  // an open screen) is newer than that backup, even if it has been pushed by now.
+  if (!merging && localEditCount() !== editsBefore) curatedSafe = false
 
   // 1) CRITICAL — restore settings + focus listings independently and resiliently.
   //    These two gate returning-user detection (skip onboarding), so a bad row in

@@ -78,9 +78,11 @@ export async function wipeWebStorage(): Promise<void> {
  *   4. window.location.replace('/auth/sign-in')  (hard reload)
  */
 export async function clearWebData(): Promise<void> {
-  // 1. Sign out (best-effort — never let a network failure block the wipe).
+  // 1. Sign out (best-effort — never let a network failure block or delay the wipe:
+  //    without internet the auth client retries for about 30 s, and a tab closed
+  //    meanwhile would leave the account on a shared browser).
   try {
-    await supabase.auth.signOut()
+    await Promise.race([supabase.auth.signOut(), new Promise(resolve => setTimeout(resolve, 5000))])
   } catch (e) {
     console.warn('[webReset] signOut (non-fatal):', e)
   }

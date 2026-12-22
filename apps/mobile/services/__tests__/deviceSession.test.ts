@@ -59,6 +59,28 @@ describe('getDeviceUser', () => {
     expect(await getDeviceUser()).toBeNull()
   })
 
+  it('connected but without internet: opens on the saved session after 5 seconds, and asks less patiently after that', async () => {
+    jest.useFakeTimers()
+    try {
+      mockGetSession.mockReturnValue(new Promise(() => undefined))
+      const first = getDeviceUser()
+      await jest.advanceTimersByTimeAsync(5000)
+      expect(await first).toMatchObject({ id: 'u1', live: false })
+      const second = getDeviceUser()
+      await jest.advanceTimersByTimeAsync(300)
+      expect(await second).toMatchObject({ live: false })
+    } finally {
+      jest.useRealTimers()
+    }
+    mockGetSession.mockResolvedValue(live)
+    expect(await getDeviceUser()).toMatchObject({ live: true })
+  })
+
+  it('nobody saved here: waits for the auth client, which may be finishing a sign-in', async () => {
+    mockGetItem.mockReturnValue(null)
+    expect(await getDeviceUser()).toMatchObject({ id: 'u1', live: true })
+  })
+
   it.each([['nothing saved', null], ['unreadable', '{oops'], ['no refresh token', '{"user":{"id":"u1"}}'], ['no user', '{"refresh_token":"r"}']])(
     'no connection and %s: signed out', async (_name, raw) => {
       onLine = false
@@ -89,7 +111,7 @@ describe('whenBackOnline', () => {
     mockGetSession.mockResolvedValue(unreachable)
     const task = jest.fn()
     whenBackOnline(task, 1000)
-    await jest.advanceTimersByTimeAsync(2500)
+    await jest.advanceTimersByTimeAsync(20 * 60_000 + 500) // however long it takes
     expect(task).not.toHaveBeenCalled()
     mockGetSession.mockResolvedValue(live)
     await jest.advanceTimersByTimeAsync(1000)

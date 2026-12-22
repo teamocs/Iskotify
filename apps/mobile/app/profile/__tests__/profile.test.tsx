@@ -61,7 +61,7 @@ jest.mock('../../../services/deleteAccount', () => ({
 const mockSignOutOrder: string[] = []
 jest.mock('../../../services/sync', () => ({
   syncOnLaunch: jest.fn().mockResolvedValue(undefined),
-  pushBeforeSignOut: jest.fn(async () => { mockSignOutOrder.push('push') }),
+  pushBeforeSignOut: jest.fn(async () => { mockSignOutOrder.push('push'); return true }),
   clearLocalAccountData: jest.fn(async () => { mockSignOutOrder.push('clearLocal') }),
 }))
 
@@ -462,11 +462,30 @@ describe('ProfileScreen — interactions', () => {
     await screen.findByText('Sign Out')
     fireEvent.press(getByText('Sign Out'))
     await waitFor(() => expect(mockSignOutOrder).toEqual(['push', 'clearLocal', 'signOut']))
-    // a failing push must not trap the user signed in
-    sync.pushBeforeSignOut.mockRejectedValueOnce(new Error('offline'))
+    // work that could not be backed up: say so first, and still let them sign out
+    sync.pushBeforeSignOut.mockResolvedValueOnce(false)
     supabase.auth.signOut.mockClear()
     fireEvent.press(getByText('Sign Out'))
     await waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalled())
+    expect(alertSpy).toHaveBeenLastCalledWith('Some work isn’t backed up yet', expect.any(String), expect.any(Array))
+    alertSpy.mockRestore()
+  })
+
+  it('Sign Out with work not backed up: choosing to stay keeps everything', async () => {
+    const { supabase } = require('../../../services/supabase')
+    const sync = require('../../../services/sync')
+    sync.pushBeforeSignOut.mockResolvedValueOnce(false)
+    sync.clearLocalAccountData.mockClear()
+    supabase.auth.signOut.mockClear()
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((title, _m, buttons) => {
+      if (title === 'Sign Out?') buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
+    })
+    const { getByText } = render(<ProfileScreen />)
+    await screen.findByText('Sign Out')
+    fireEvent.press(getByText('Sign Out'))
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledTimes(2))
+    expect(sync.clearLocalAccountData).not.toHaveBeenCalled()
+    expect(supabase.auth.signOut).not.toHaveBeenCalled()
     alertSpy.mockRestore()
   })
 
