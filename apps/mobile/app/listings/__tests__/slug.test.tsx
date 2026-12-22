@@ -1,6 +1,6 @@
 import React from 'react'
 import { Linking } from 'react-native'
-import { render, screen, fireEvent } from '@testing-library/react-native'
+import { act, render, screen, fireEvent } from '@testing-library/react-native'
 import ListingDetailScreen from '../[slug]'
 import { aria } from '../../../test-utils/aria'
 import { countPrimaryActions } from '../../../test-utils/primaryActions'
@@ -53,6 +53,10 @@ jest.mock('../../../services/examBlueprints', () => ({
 jest.mock('../../../services/practiceSignals', () => ({
   hasReviewContent: jest.fn().mockResolvedValue(false),
 }))
+
+// The question bank this device holds (hooks/useFirstDownload.ts). Default: synced, nothing more to fetch.
+const mockBank = jest.fn(async () => ({ size: 0, syncedAt: 1 }))
+jest.mock('../../../services/questionBank', () => ({ readQuestionBank: () => mockBank() }))
 
 const DAY = 86_400_000
 
@@ -149,6 +153,7 @@ function resetMocks() {
 
 describe('ListingDetailScreen — exam', () => {
   beforeEach(() => {
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 1 })
     resetMocks()
     const { useDb } = require('../../../hooks/useDb')
     useDb.mockReturnValue(makeDb(BASE_EXAM_LISTING))
@@ -323,6 +328,22 @@ describe('ListingDetailScreen — exam', () => {
     expect(await screen.findByText("We couldn't find this listing")).toBeTruthy()
     fireEvent.press(screen.getByRole('button', { name: 'Back to Explore' }))
     expect(router.replace).toHaveBeenCalledWith('/explore')
+  })
+
+  it('a shared link opened before the first download waits, then opens by itself', async () => {
+    const { useDb } = require('../../../hooks/useDb')
+    const { invalidate } = require('../../../services/queryCache')
+    const db = makeDb(null)
+    useDb.mockReturnValue(db)
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 0 })
+    render(<ListingDetailScreen />)
+    expect(await screen.findByText('Getting this listing ready')).toBeTruthy()
+    expect(screen.queryByText("We couldn't find this listing")).toBeNull()
+
+    mockBank.mockResolvedValue({ size: 90, syncedAt: 1 })
+    db.select.mockImplementation(makeDb(BASE_EXAM_LISTING).select)
+    await act(async () => invalidate(''))
+    expect(await screen.findByTestId('listing-key-facts')).toBeTruthy()
   })
 
   it('a failed load shows a retry, which reloads', async () => {

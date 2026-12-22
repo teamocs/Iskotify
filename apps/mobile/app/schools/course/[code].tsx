@@ -6,6 +6,7 @@ import { ArrowRightOutlined, Shield2CheckOutlined } from '@lineiconshq/free-icon
 import { useLocalSearchParams, router } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { useDb } from '../../../hooks/useDb'
+import { useFirstDownload } from '../../../hooks/useFirstDownload'
 import {
   courseSchoolRankings as rankingsTable,
   courseTaxonomyMap as taxonomyTable,
@@ -17,7 +18,9 @@ import { Card } from '../../../components/ui/Card'
 import { Badge } from '../../../components/ui/Badge'
 import { Button } from '../../../components/ui/Button'
 import { SectionHeader } from '../../../components/ui/SectionHeader'
+import { ErrorState } from '../../../components/ui/ErrorState'
 import { Skeleton } from '../../../components/ui/Skeleton'
+import { StillDownloading } from '../../../components/StillDownloading'
 import { decorative } from '../../../components/ui/a11y'
 import { useWebContentWidth } from '../../../components/ui/webMaxWidth'
 import { DetailTopBar } from '../../../components/explore/DetailTopBar'
@@ -152,7 +155,8 @@ export default function CourseSchoolsScreen() {
   const insets = useSafeAreaInsets()
 
   const [data, setData] = useState<CourseData | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [attempt, setAttempt] = useState(0)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
   // Guard: if navigated to without a code param, redirect to the picker so the
@@ -165,7 +169,7 @@ export default function CourseSchoolsScreen() {
   useEffect(() => {
     if (!code) return
     let alive = true
-    setLoading(true)
+    setStatus('loading')
     setVisibleCount(PAGE_SIZE)
     void (async () => {
       // One cached read per course: the full ranking list comes from local
@@ -205,10 +209,16 @@ export default function CourseSchoolsScreen() {
       })
       if (!alive) return
       setData(result)
-      setLoading(false)
-    })()
+      setStatus('ready')
+    })().catch((e: unknown) => {
+      console.warn('[course rankings] load failed:', e)
+      if (alive) setStatus('error')
+    })
     return () => { alive = false }
-  }, [db, code])
+  }, [db, code, attempt])
+
+  const noRankings = status === 'ready' && data?.rankings.length === 0
+  const download = useFirstDownload(noRankings, () => setAttempt(a => a + 1))
 
   const s = useMemo(() => makeStyles(t), [t])
   // Web-only max-width centering for the rankings list (null on native/sm).
@@ -297,7 +307,7 @@ export default function CourseSchoolsScreen() {
 
   // ── Loading ────────────────────────────────────────────────────────────────
 
-  if (loading) {
+  if (status === 'loading' || (noRankings && download === 'checking')) {
     return (
       <SafeAreaView style={s.root}>
         <DetailTopBar fallbackHref="/explore?section=courses" />
@@ -311,6 +321,19 @@ export default function CourseSchoolsScreen() {
           <Skeleton width="90%" height={14} />
           {[0, 1, 2, 3].map(i => <Skeleton key={i} height={88} radius={radius.card} />)}
         </View>
+      </SafeAreaView>
+    )
+  }
+
+  // ── Error / still downloading ──────────────────────────────────────────────
+
+  if (status === 'error' || (noRankings && download === 'downloading')) {
+    return (
+      <SafeAreaView style={s.root}>
+        <DetailTopBar fallbackHref="/explore?section=courses" />
+        {status === 'error'
+          ? <ErrorState title="Couldn't load these rankings" onRetry={() => setAttempt(a => a + 1)} />
+          : <StillDownloading title="Getting these rankings ready" />}
       </SafeAreaView>
     )
   }

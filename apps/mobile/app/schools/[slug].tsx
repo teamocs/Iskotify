@@ -8,6 +8,7 @@ import {
   Share1Outlined, Shield2CheckOutlined, XmarkOutlined,
 } from '@lineiconshq/free-icons'
 import { useDb } from '../../hooks/useDb'
+import { useFirstDownload } from '../../hooks/useFirstDownload'
 import { useSafeInsets } from '../../hooks/useSafeInsets'
 import { tertiarySchools as schoolsTable, universityProfiles as profilesTable } from '../../db/schema'
 import { useTheme } from '../../theme/ThemeContext'
@@ -25,6 +26,7 @@ import { InsetGroup, InsetRow } from '../../components/ui/InsetGroup'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { StillDownloading } from '../../components/StillDownloading'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { Text } from '../../components/ui/Text'
 import { decorative, heading } from '../../components/ui/a11y'
@@ -249,6 +251,8 @@ export default function SchoolProfileScreen() {
     return () => { alive = false }
   }, [db, slug, attempt])
 
+  const download = useFirstDownload(status === 'missing', () => setAttempt(a => a + 1))
+
   // A school whose own exam has no content practises with the general entrance
   // exam ('general-cet'): say "mock" only when that mock can run, else offer
   // its topic review, else nothing (null while unknown).
@@ -273,23 +277,26 @@ export default function SchoolProfileScreen() {
   )
 
   if (status !== 'ready' || !school) {
+    const toExplore = () => {
+      // Inside the native sheet: close it, never replace the sheet route with the tabs.
+      if (Platform.OS !== 'web' && router.canDismiss?.()) router.dismiss()
+      else router.replace('/explore')
+    }
     return root(
       <ScreenScroll tabBarInset={false} padded={false}>
         <HeroBand />
         <View style={{ paddingHorizontal: gutter }}>
-          {status === 'loading' ? <SchoolSkeleton /> : status === 'error' ? (
+          {status === 'loading' || (status === 'missing' && download === 'checking') ? <SchoolSkeleton /> : status === 'error' ? (
             <ErrorState title="Couldn't load this school" onRetry={() => setAttempt(a => a + 1)} />
+          ) : download === 'downloading' ? (
+            <StillDownloading title="Getting this school ready" actionLabel="Back to Explore" onAction={toExplore} />
           ) : (
             <EmptyState
               icon={<Lineicons icon={FileQuestionOutlined} size={26} color={t.textSecondary} />}
               title="We couldn't find this school"
               body="It may have been merged or renamed since your last sync."
               actionLabel="Back to Explore"
-              onAction={() => {
-                // Inside the native sheet: close it, never replace the sheet route with the tabs.
-                if (Platform.OS !== 'web' && router.canDismiss?.()) router.dismiss()
-                else router.replace('/explore')
-              }}
+              onAction={toExplore}
             />
           )}
         </View>

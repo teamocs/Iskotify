@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useLocalSearchParams, router } from 'expo-router'
 import { and, eq } from 'drizzle-orm'
 import { useDb } from '../../hooks/useDb'
-import { subscribe } from '../../services/queryCache'
+import { useFirstDownload } from '../../hooks/useFirstDownload'
 import { flashcards as flashcardsTable, topics } from '../../db/schema'
 import { buildQuizQuestions, safeParseOptions, type RawCard } from '../../utils/mcDistractors'
 import { prefetchSessionImages } from '../../utils/prefetchQuestionImages'
@@ -12,11 +12,11 @@ import { getDueFlashcards } from '../../services/srsAggregates'
 import { lastSeenOrEmpty } from '../../services/questionHistory'
 import { FlashcardExam } from '../../components/practice/FlashcardExam'
 import { FlashcardModeChooser } from '../../components/practice/SessionChooser'
-import { SessionEmpty, SessionLoading } from '../../components/practice/SessionStates'
+import { SessionDownloading, SessionEmpty, SessionError, SessionLoading } from '../../components/practice/SessionStates'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type Phase = 'loading' | 'chooser' | 'exam' | 'empty'
+type Phase = 'loading' | 'chooser' | 'exam' | 'empty' | 'error'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -58,8 +58,6 @@ export default function QuizScreen() {
 
 
   // ── Data loading ────────────────────────────────────────────────────────────
-
-  const loadedRef = useRef(false)
 
   const load = useCallback(async () => {
     const topicRows = await db.select({ name: topics.name }).from(topics).where(eq(topics.id, topicId)).limit(1)
@@ -104,7 +102,6 @@ export default function QuizScreen() {
     const parsed = buildQuizQuestions(shuffle(rawCards))
     prefetchSessionImages(parsed) // fire-and-forget; never blocks session start
     setAllQuestions(parsed)
-    if (parsed.length > 0) loadedRef.current = true
     setPhase(parsed.length === 0 ? 'empty' : 'chooser')
     void lastSeenOrEmpty(db, 'flashcards', parsed.map(q => q.id).filter((id): id is string => id != null)).then(m => { seenRef.current = m })
 
@@ -118,20 +115,24 @@ export default function QuizScreen() {
     }
   }, [db, topicId])
 
-  useEffect(() => { void load() }, [load])
-
-  // Web: if this screen loaded before the fire-and-forget catalog sync delivered
-  // cards, it would be stuck on 'empty'. Re-load when the practice cache refreshes
-  // (post-sync) — but only while still empty, so an in-progress quiz is untouched.
-  useEffect(() => {
-    const unsub = subscribe('practice:', () => { if (!loadedRef.current) void load() })
-    return unsub
+  const open = useCallback(() => {
+    setPhase('loading')
+    load().catch(e => {
+      console.warn('[practice/topic] load failed:', e)
+      setPhase('error')
+    })
   }, [load])
+  useEffect(() => { open() }, [open])
+  // Opened before the cards had downloaded: loads again when they arrive.
+  const download = useFirstDownload(phase === 'empty', open)
 
   // ── Phase: loading / preparing / empty ─────────────────────────────────────
 
-  if (phase === 'loading') return <SessionLoading label="Loading quiz" />
+  if (phase === 'loading' || (phase === 'empty' && download === 'checking')) return <SessionLoading label="Loading quiz" />
 
+
+  if (phase === 'error') return <SessionError onRetry={open} />
+  if (phase === 'empty' && download === 'downloading') return <SessionDownloading />
 
   if (phase === 'empty') {
     return (

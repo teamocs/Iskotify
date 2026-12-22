@@ -12,11 +12,11 @@ import { CheckCircle1Outlined } from '@lineiconshq/free-icons'
 import { pickQuestions } from '../../../utils/flashcardExam'
 import { getDueFlashcards } from '../../../services/srsAggregates'
 import { FlashcardStack, toStackCards, type StackCard } from '../../../components/practice/FlashcardStack'
-import { SessionEmpty, SessionLoading } from '../../../components/practice/SessionStates'
+import { SessionEmpty, SessionError, SessionLoading } from '../../../components/practice/SessionStates'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type Phase = 'loading' | 'review' | 'empty'
+type Phase = 'loading' | 'review' | 'empty' | 'error'
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 
@@ -44,6 +44,7 @@ export default function DueReviewScreen() {
 
   const [phase, setPhase] = useState<Phase>('loading')
   const [stackCards, setStackCards] = useState<StackCard[]>([])
+  const [attempt, setAttempt] = useState(0)
 
 
   useEffect(() => {
@@ -94,11 +95,18 @@ export default function DueReviewScreen() {
       setStackCards(served)
       setPhase(served.length === 0 ? 'empty' : 'review')
     }
-    void load()
-  }, [db])
+    load().catch(e => {
+      console.warn('[practice/due] load failed:', e)
+      setPhase('error')
+    })
+  }, [db, attempt])
 
   if (phase === 'loading') return <SessionLoading label="Loading due cards" />
 
+
+  if (phase === 'error') {
+    return <SessionError title="Couldn't load your due cards" onRetry={() => { setPhase('loading'); setAttempt(n => n + 1) }} />
+  }
 
   if (phase === 'empty') {
     return (

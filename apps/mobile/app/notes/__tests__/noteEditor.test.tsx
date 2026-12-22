@@ -67,6 +67,19 @@ beforeEach(() => {
 })
 
 describe('Note editor', () => {
+  it('a failed read says so, and Try again opens the note', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const read = jest.spyOn(mockDb, 'select').mockReturnValueOnce({
+      from: () => ({ where: () => ({ limit: () => Promise.reject(new Error('disk')) }) }),
+    })
+    try {
+      render(<NoteEditorScreen />)
+      expect(await screen.findByText("Couldn't open this note")).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: 'Try again' }))
+      expect((await screen.findByLabelText('Note title')).props.value).toBe('Physics formulas')
+    } finally { read.mockRestore() }
+  })
+
   it('has a named 44pt back button (no glyph) and a labelled title field', async () => {
     await renderLoaded()
     expect(screen.getByRole('button', { name: 'Go back' })).toBeTruthy()

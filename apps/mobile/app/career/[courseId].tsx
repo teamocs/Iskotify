@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { Buildings1Outlined, Shield2CheckOutlined, FileQuestionOutlined, SparkOutlined } from '@lineiconshq/free-icons'
 import { useDb } from '../../hooks/useDb'
+import { useFirstDownload } from '../../hooks/useFirstDownload'
 import {
   careerCourses as coursesTable,
   careerDestinations as destinationsTable,
@@ -26,6 +27,7 @@ import { InsetGroup, InsetRow } from '../../components/ui/InsetGroup'
 import { LargeTitleHeader } from '../../components/navigation/LargeTitleHeader'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { StillDownloading } from '../../components/StillDownloading'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { decorative } from '../../components/ui/a11y'
 import { DetailTopBar } from '../../components/explore/DetailTopBar'
@@ -265,6 +267,9 @@ export default function CourseCareerDetailScreen() {
     })
   }, [db, courseId, attempt])
 
+  const missing = status === 'ready' && course === null
+  const download = useFirstDownload(missing, () => setAttempt(a => a + 1))
+
   const s = useMemo(() => makeStyles(t), [t])
 
   // ── Loading / error / missing ──────────────────────────────────────────────
@@ -274,7 +279,7 @@ export default function CourseCareerDetailScreen() {
       <SafeAreaView style={s.root}>
         <DetailTopBar fallbackHref="/explore?section=courses" />
         <ScreenScroll tabBarInset={false}>
-          {status === 'loading' ? (
+          {status === 'loading' || (missing && download === 'checking') ? (
             <View accessible accessibilityLabel="Loading" aria-busy style={{ gap: spacing.lg, paddingTop: spacing.md }}>
               <Skeleton width="75%" height={28} />
               <Skeleton height={140} radius={radius.card} />
@@ -282,6 +287,8 @@ export default function CourseCareerDetailScreen() {
             </View>
           ) : status === 'error' ? (
             <ErrorState title="Couldn't load this course" onRetry={() => setAttempt(a => a + 1)} />
+          ) : download === 'downloading' ? (
+            <StillDownloading title="Getting this course ready" actionLabel="Back to Explore" onAction={() => router.replace('/explore?section=courses')} />
           ) : (
             <EmptyState
               icon={<Lineicons icon={FileQuestionOutlined} size={26} color={t.textSecondary} />}

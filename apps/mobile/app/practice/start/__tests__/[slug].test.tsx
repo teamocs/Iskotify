@@ -35,6 +35,10 @@ jest.mock('../../../../services/examBlueprints', () => ({
   listRunnableBlueprints: (...args: any[]) => mockListPublishedBlueprintSlugs(...args).then((slugs: string[]) => slugs.map(slug => ({ slug }))),
 }))
 
+// The question bank this device holds (hooks/useFirstDownload.ts). Default: synced, nothing more to fetch.
+const mockBank = jest.fn(async () => ({ size: 0, syncedAt: 1 }))
+jest.mock('../../../../services/questionBank', () => ({ readQuestionBank: () => mockBank() }))
+
 describe('PracticeStartScreen (chooser)', () => {
   afterEach(async () => {
     // Drain the title + blueprint-slugs effects so React doesn't warn between tests.
@@ -42,6 +46,7 @@ describe('PracticeStartScreen (chooser)', () => {
   })
 
   beforeEach(() => {
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 1 })
     mockListPublishedBlueprintSlugs.mockClear()
     mockListPublishedBlueprintSlugs.mockResolvedValue([])
   })
@@ -65,6 +70,22 @@ describe('PracticeStartScreen (chooser)', () => {
     expect(screen.getByText('Take a mock exam')).toBeTruthy()
     // No "coming soon" note when a mock is available.
     expect(screen.queryByText(/coming soon/i)).toBeNull()
+  })
+
+  it('says the questions are still downloading instead of "coming soon" before the first sync', async () => {
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 0 })
+    render(<PracticeStartScreen />)
+    expect(await screen.findByText('Getting the questions ready')).toBeTruthy()
+    expect(screen.queryByText(/coming soon/i)).toBeNull()
+  })
+
+  it('a failed read offers Try again, which loads the page', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    mockListPublishedBlueprintSlugs.mockRejectedValueOnce(new Error('disk'))
+    mockListPublishedBlueprintSlugs.mockResolvedValue(['upcat'])
+    render(<PracticeStartScreen />)
+    fireEvent.press(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Take a mock exam')).toBeTruthy()
   })
 
   it('hides the mock option (shows a coming-soon note) when the slug has no blueprint', async () => {

@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { Shield2CheckOutlined, FileQuestionOutlined } from '@lineiconshq/free-icons'
 import { useDb } from '../../../hooks/useDb'
+import { useFirstDownload } from '../../../hooks/useFirstDownload'
 import {
   careerCountries as countriesTable,
   careerDestinations as destinationsTable,
@@ -20,6 +21,7 @@ import { InsetGroup, InsetRow } from '../../../components/ui/InsetGroup'
 import { LargeTitleHeader } from '../../../components/navigation/LargeTitleHeader'
 import { Skeleton } from '../../../components/ui/Skeleton'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { StillDownloading } from '../../../components/StillDownloading'
 import { ErrorState } from '../../../components/ui/ErrorState'
 import { decorative } from '../../../components/ui/a11y'
 import { DetailTopBar } from '../../../components/explore/DetailTopBar'
@@ -76,6 +78,52 @@ function demandOrder(rating: string | null): number {
   }
 }
 
+async function loadCountry(db: ReturnType<typeof useDb>, code: string) {
+  const [countryRows, allDests, allCourses] = await Promise.all([
+    db.select().from(countriesTable).where(eq(countriesTable.code, code)).limit(1),
+    db.select().from(destinationsTable),
+    db.select({ courseId: coursesTable.courseId, name: coursesTable.name }).from(coursesTable),
+  ])
+
+  // Build a Map<courseId, name> for display
+  const courseNames = new Map<string, string>()
+  for (const c of allCourses) {
+    if (c.courseId && c.name) courseNames.set(c.courseId, c.name)
+  }
+
+  // Filter & sort destinations that map to this country code
+  const dests = (allDests as DestRow[])
+    .filter(d => d.country != null && countryCodeFromName(d.country) === code)
+    .sort((a, b) => demandOrder(b.demandRating) - demandOrder(a.demandRating))
+
+  return { country: (countryRows[0] ?? null) as CountryRow | null, courseNames, dests }
+}
+
+/** The page before it has a country to show. */
+function CountryNotReady({ status, download, onRetry }: { status: 'loading' | 'ready' | 'error'; download: ReturnType<typeof useFirstDownload>; onRetry: () => void }) {
+  const { theme: t } = useTheme()
+  const toExplore = () => router.replace('/explore?section=destinations')
+  if (status === 'error') return <ErrorState title="Couldn't load this country" onRetry={onRetry} />
+  if (status === 'ready' && download === 'downloading') return <StillDownloading title="Getting this country ready" actionLabel="Back to Explore" onAction={toExplore} />
+  if (status === 'ready' && download === 'settled') {
+    return (
+      <EmptyState
+        icon={<Lineicons icon={FileQuestionOutlined} size={26} color={t.textSecondary} />}
+        title="We couldn't find this country"
+        actionLabel="Back to Explore"
+        onAction={toExplore}
+      />
+    )
+  }
+  return (
+    <View accessible accessibilityLabel="Loading" aria-busy style={{ gap: spacing.lg, paddingTop: spacing.md }}>
+      <Skeleton width="60%" height={28} />
+      <Skeleton height={120} radius={radius.card} />
+      <Skeleton height={180} radius={radius.card} />
+    </View>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Screen
 // ---------------------------------------------------------------------------
@@ -92,36 +140,19 @@ export default function CareerCountryScreen() {
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    async function load() {
-      setStatus('loading')
-      const [countryRows, allDests, allCourses] = await Promise.all([
-        db.select().from(countriesTable).where(eq(countriesTable.code, code)).limit(1),
-        db.select().from(destinationsTable),
-        db.select({ courseId: coursesTable.courseId, name: coursesTable.name }).from(coursesTable),
-      ])
-
-      setCountry((countryRows[0] ?? null) as CountryRow | null)
-
-      // Build a Map<courseId, name> for display
-      const nameMap = new Map<string, string>()
-      for (const c of allCourses) {
-        if (c.courseId && c.name) nameMap.set(c.courseId, c.name)
-      }
-      setCourseNameMap(nameMap)
-
-      // Filter & sort destinations that map to this country code
-      const matched = (allDests as DestRow[])
-        .filter(d => d.country != null && countryCodeFromName(d.country) === code)
-        .sort((a, b) => demandOrder(b.demandRating) - demandOrder(a.demandRating))
-      setDests(matched)
-
+    setStatus('loading')
+    loadCountry(db, code).then(found => {
+      setCountry(found.country)
+      setCourseNameMap(found.courseNames)
+      setDests(found.dests)
       setStatus('ready')
-    }
-    load().catch((e: unknown) => {
+    }).catch((e: unknown) => {
       console.warn('[country] load failed:', e)
       setStatus('error')
     })
   }, [db, code, attempt])
+
+  const download = useFirstDownload(status === 'ready' && country === null, () => setAttempt(a => a + 1))
 
   const s = useMemo(() => StyleSheet.create({
     root:     { flex: 1, backgroundColor: t.bg },
@@ -136,22 +167,7 @@ export default function CareerCountryScreen() {
       <SafeAreaView style={s.root}>
         <DetailTopBar fallbackHref="/explore?section=destinations" />
         <ScreenScroll tabBarInset={false}>
-          {status === 'loading' ? (
-            <View accessible accessibilityLabel="Loading" aria-busy style={{ gap: spacing.lg, paddingTop: spacing.md }}>
-              <Skeleton width="60%" height={28} />
-              <Skeleton height={120} radius={radius.card} />
-              <Skeleton height={180} radius={radius.card} />
-            </View>
-          ) : status === 'error' ? (
-            <ErrorState title="Couldn't load this country" onRetry={() => setAttempt(a => a + 1)} />
-          ) : (
-            <EmptyState
-              icon={<Lineicons icon={FileQuestionOutlined} size={26} color={t.textSecondary} />}
-              title="We couldn't find this country"
-              actionLabel="Back to Explore"
-              onAction={() => router.replace('/explore?section=destinations')}
-            />
-          )}
+          <CountryNotReady status={status} download={download} onRetry={() => setAttempt(a => a + 1)} />
         </ScreenScroll>
       </SafeAreaView>
     )

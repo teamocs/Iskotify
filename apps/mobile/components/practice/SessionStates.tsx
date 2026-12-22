@@ -1,12 +1,13 @@
 import { View } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { FileQuestionOutlined } from '@lineiconshq/free-icons'
+import { FileQuestionOutlined, StopwatchOutlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing } from '../../theme/tokens'
 import { Screen } from '../ui/Screen'
 import { Skeleton } from '../ui/Skeleton'
 import { EmptyState } from '../ui/EmptyState'
 import { ErrorState } from '../ui/ErrorState'
+import { StillDownloading } from '../StillDownloading'
 import { DetailTopBar, goBackOr } from '../explore/DetailTopBar'
 
 /**
@@ -60,6 +61,31 @@ export function SessionEmpty({ title, body, fallbackHref = '/practice', icon, ac
         body={body}
         actionLabel={actionLabel}
         onAction={() => goBackOr(fallbackHref)}
+      />
+    </Frame>
+  )
+}
+
+/** Nothing here yet because the first download has not finished (hooks/useFirstDownload.ts). */
+export function SessionDownloading({ fallbackHref = '/practice', actionLabel = 'Back to Practice', guest }: { fallbackHref?: string; actionLabel?: string; guest?: boolean }) {
+  return (
+    <Frame fallbackHref={fallbackHref}>
+      <StillDownloading title="Getting the questions ready" guest={guest} actionLabel={actionLabel} onAction={() => goBackOr(fallbackHref)} />
+    </Frame>
+  )
+}
+
+/** The questions arrived while the student waited: a timed run starts on their tap, never by itself. */
+export function SessionReady({ title, fallbackHref, onStart }: { title: string; fallbackHref: string; onStart: () => void }) {
+  const { theme: t } = useTheme()
+  return (
+    <Frame fallbackHref={fallbackHref}>
+      <EmptyState
+        icon={<Lineicons icon={StopwatchOutlined} size={24} color={t.textSecondary} />}
+        title={title}
+        body="The clock starts when you tap Start."
+        actionLabel="Start"
+        onAction={onStart}
       />
     </Frame>
   )

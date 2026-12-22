@@ -24,6 +24,10 @@ jest.mock('../../../hooks/useBreakpoint', () => {
   return { ...actual, useBreakpoint: () => mockBp.value }
 })
 
+// The question bank this device holds (hooks/useFirstDownload.ts). Default: synced, nothing more to fetch.
+const mockBank = jest.fn(async () => ({ size: 0, syncedAt: 1 }))
+jest.mock('../../../services/questionBank', () => ({ readQuestionBank: () => mockBank() }))
+
 function flat(style: unknown): Record<string, any> {
   return Object.assign({}, ...[style].flat(Infinity as 1).filter(Boolean))
 }
@@ -70,6 +74,7 @@ function setBest(map: Array<{ topicId: string; bestPct: number }>) {
 
 describe('SubjectDetailsScreen ([id]) — readiness per topic', () => {
   beforeEach(() => {
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 1 })
     jest.clearAllMocks()
     mockBp.value = 'compact'
     const { _clearForTests } = require('../../../services/queryCache')
@@ -155,6 +160,16 @@ describe('SubjectDetailsScreen ([id]) — readiness per topic', () => {
     // Geometry (t2) is lowest readiness → first row
     fireEvent.press(screen.getByText('Geometry'))
     expect(router.push).toHaveBeenCalledWith('/practice/t2')
+  })
+
+  it('before the first download it says the subject is on its way', async () => {
+    const { useDb } = require('../../../hooks/useDb')
+    useDb.mockReturnValue(makeDb([], []))
+    setBest([])
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 0 })
+    render(<SubjectDetailsScreen />)
+    expect(await screen.findByText('Getting this subject ready')).toBeTruthy()
+    expect(screen.queryByText('No topics in this subject yet.')).toBeNull()
   })
 
   it('shows the empty state when the subject has no topics', async () => {

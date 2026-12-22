@@ -29,6 +29,8 @@ export interface PracticeData {
   // True once load() has run at least once (success OR error). Lets callers tell
   // an as-yet-unloaded screen from a genuinely-empty one (web loading vs empty).
   loaded: boolean
+  /** The last load threw: an empty list then means "could not read", not "none". */
+  failed: boolean
 }
 
 // ── Pure function (exported for unit tests) ──────────────────────────────────
@@ -77,6 +79,7 @@ export function usePracticeData(): PracticeData {
   const [cardCountByTopic, setCardCountByTopic] = useState<Record<string, number>>({})
   const [topicIdsByListingSlug, setTopicIdsByListingSlug] = useState<Record<string, string[]>>({})
   const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
   const isMountedRef = useRef(true)
   const loadingRef = useRef(false)
   const lastLoadRef = useRef(0)
@@ -195,9 +198,11 @@ export function usePracticeData(): PracticeData {
         setTotalCards(result.totalCards)
         setCardCountByTopic(result.cardCountByTopic)
         setTopicIdsByListingSlug(result.topicIdsByListingSlug)
+        setFailed(false)
       }
     } catch (e) {
       console.error('[usePracticeData] load error:', e)
+      if (isMountedRef.current) setFailed(true)
     } finally {
       loadingRef.current = false
       if (isMountedRef.current) setLoaded(true)
@@ -236,5 +241,6 @@ export function usePracticeData(): PracticeData {
     topicIdsByListingSlug,
     refresh,
     loaded,
+    failed,
   }
 }
