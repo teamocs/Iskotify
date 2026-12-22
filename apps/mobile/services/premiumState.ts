@@ -15,6 +15,7 @@ import type { DrizzleClient } from '../db/client'
 import { isPaywallEnabled, resolvePremium } from '../utils/premiumLimits'
 import type { PlanId } from '@iskotify/utils/plans'
 import { supabase } from './supabase'
+import { getDeviceUser, type DeviceUser } from './deviceSession'
 import { fetchEntitlement } from './entitlements'
 import { readPremiumCache, writePremiumCache, clearPremiumCache } from './premiumCache'
 import { configureStore, storeLogIn, storeLogOut, purchaseFullAccess, restoreFullAccess, type PurchaseOutcome } from './premium'
@@ -75,10 +76,9 @@ export function subscribePremium(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
-async function currentUserId(): Promise<string | null | undefined> {
+async function currentUser(): Promise<DeviceUser | null | undefined> {
   try {
-    const { data } = await supabase.auth.getSession()
-    return data.session?.user?.id ?? null
+    return await getDeviceUser()
   } catch (e) {
     console.warn('[premium] getSession failed:', e)
     return undefined // unknown: keep what we have
@@ -90,7 +90,8 @@ async function doRefresh(db: DrizzleClient, gen: number): Promise<boolean> {
   // its answer stale: it is dropped, never shown or cached for the next person.
   const stale = () => gen !== generation
   const cache = await readPremiumCache(db).catch(() => ({ premium: false, expiresAt: null, checkedAt: 0, userId: '' }))
-  const userId = await currentUserId()
+  const user = await currentUser()
+  const userId = user && user.id
   if (stale()) return snapshot.isPremium
   if (userId === undefined) {
     // Session unknown: the cache can't be matched to an account, so it grants nothing, but a
@@ -117,7 +118,8 @@ async function doRefresh(db: DrizzleClient, gen: number): Promise<boolean> {
   // RevenueCat follows the signed-in Supabase account (purchases are attributed to it).
   // Not awaited before the row: a slow store must not delay the answer.
   const login = storeLogIn(userId).catch(e => console.warn('[premium] store login failed:', e))
-  const row = await fetchEntitlement(userId)
+  // Without a live session the server would answer as if to a stranger ("no access"): the cache decides.
+  const row = user?.live ? await fetchEntitlement(userId) : null
   if (stale()) return snapshot.isPremium
   const premium = resolvePremium({ signedIn: true, row: row && row.premium, cached })
   const expiresAt = row ? row.expiresAt : own ? cache.expiresAt : null
@@ -234,14 +236,14 @@ export function forgetPremiumState(): void {
 
 /** Buy one plan of Full Access as the signed-in student (the id comes from the Supabase session only). */
 export async function buyFullAccess(plan: PlanId): Promise<PurchaseOutcome> {
-  const userId = await currentUserId()
+  const userId = (await currentUser())?.id
   if (!userId) return { status: 'signed_out' }
   return purchaseFullAccess(userId, plan)
 }
 
 /** Restore a store purchase for the signed-in student (Supabase session id only). */
 export async function restoreFullAccessForUser(): Promise<PurchaseOutcome> {
-  const userId = await currentUserId()
+  const userId = (await currentUser())?.id
   if (!userId) return { status: 'signed_out' }
   return restoreFullAccess(userId)
 }

@@ -1,0 +1,119 @@
+import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
+import { getDeviceUser, whenBackOnline } from '../deviceSession'
+
+const mockGetSession = jest.fn()
+const mockGetItem = jest.fn()
+jest.mock('../supabase', () => ({
+  AUTH_STORAGE_KEY: 'sb-test-auth-token',
+  authStorage: { getItem: (key: string) => mockGetItem(key) },
+  supabase: { auth: { getSession: () => mockGetSession() } },
+}))
+
+const SAVED = JSON.stringify({ access_token: 'old', refresh_token: 'r', expires_at: 1, user: { id: 'u1', email: 'a@b.c' } })
+const unreachable = { data: { session: null }, error: new AuthRetryableFetchError('Failed to fetch', 0) }
+const live = { data: { session: { user: { id: 'u1', email: 'a@b.c' } } }, error: null }
+
+let onLine: boolean | undefined
+const listeners = new Map<string, () => void>()
+const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+const realWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+
+beforeEach(() => {
+  onLine = true
+  listeners.clear()
+  mockGetSession.mockReset().mockResolvedValue(live)
+  mockGetItem.mockReset().mockReturnValue(SAVED)
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { get onLine() { return onLine } } })
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      addEventListener: (name: string, fn: () => void) => listeners.set(name, fn),
+      removeEventListener: (name: string) => listeners.delete(name),
+    },
+  })
+})
+afterAll(() => {
+  if (realNavigator) Object.defineProperty(globalThis, 'navigator', realNavigator)
+  if (realWindow) Object.defineProperty(globalThis, 'window', realWindow)
+  else delete (globalThis as { window?: unknown }).window
+})
+
+describe('getDeviceUser', () => {
+  it('online: the live session', async () => {
+    expect(await getDeviceUser()).toEqual({ id: 'u1', email: 'a@b.c', live: true })
+  })
+
+  it('no connection: the saved session at once, without waiting on the auth client', async () => {
+    onLine = false
+    expect(await getDeviceUser()).toEqual({ id: 'u1', email: 'a@b.c', live: false })
+    expect(mockGetSession).not.toHaveBeenCalled()
+  })
+
+  it('the server cannot be reached to renew the token: still signed in on this device', async () => {
+    mockGetSession.mockResolvedValue(unreachable)
+    expect(await getDeviceUser()).toMatchObject({ id: 'u1', live: false })
+  })
+
+  it('the server rejected the session: signed out, whatever is saved', async () => {
+    mockGetSession.mockResolvedValue({ data: { session: null }, error: new AuthApiError('Invalid Refresh Token', 400, 'refresh_token_not_found') })
+    expect(await getDeviceUser()).toBeNull()
+  })
+
+  it.each([['nothing saved', null], ['unreadable', '{oops'], ['no refresh token', '{"user":{"id":"u1"}}'], ['no user', '{"refresh_token":"r"}']])(
+    'no connection and %s: signed out', async (_name, raw) => {
+      onLine = false
+      mockGetItem.mockReturnValue(raw)
+      expect(await getDeviceUser()).toBeNull()
+    })
+})
+
+describe('whenBackOnline', () => {
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => jest.useRealTimers())
+  const settle = () => jest.advanceTimersByTimeAsync(0)
+
+  it('waits for the connection, then runs once', async () => {
+    onLine = false
+    const task = jest.fn()
+    whenBackOnline(task)
+    await settle()
+    expect(task).not.toHaveBeenCalled()
+    onLine = true
+    listeners.get('online')?.()
+    await settle()
+    expect(task).toHaveBeenCalledTimes(1)
+    expect(listeners.size).toBe(0)
+  })
+
+  it('asks again while supabase-js still holds the failed renewal', async () => {
+    mockGetSession.mockResolvedValue(unreachable)
+    const task = jest.fn()
+    whenBackOnline(task, 1000)
+    await jest.advanceTimersByTimeAsync(2500)
+    expect(task).not.toHaveBeenCalled()
+    mockGetSession.mockResolvedValue(live)
+    await jest.advanceTimersByTimeAsync(1000)
+    expect(task).toHaveBeenCalledTimes(1)
+  })
+
+  it('signed out while waiting: never runs', async () => {
+    mockGetSession.mockResolvedValue({ data: { session: null }, error: null })
+    const task = jest.fn()
+    whenBackOnline(task, 1000)
+    await jest.advanceTimersByTimeAsync(10_000)
+    expect(task).not.toHaveBeenCalled()
+    expect(listeners.size).toBe(0)
+  })
+
+  it('cancelled: never runs, and asks no more', async () => {
+    mockGetSession.mockResolvedValue(unreachable)
+    const task = jest.fn()
+    const cancel = whenBackOnline(task, 1000)
+    await settle()
+    cancel()
+    mockGetSession.mockClear().mockResolvedValue(live)
+    await jest.advanceTimersByTimeAsync(10_000)
+    expect(task).not.toHaveBeenCalled()
+    expect(mockGetSession).not.toHaveBeenCalled()
+  })
+})

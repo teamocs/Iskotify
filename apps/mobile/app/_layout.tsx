@@ -13,8 +13,8 @@ import { RouteFade } from '../components/web/RouteFade'
 import { BootScreen } from '../components/web/BootScreen'
 import { profileScreenOptions } from '../components/navigation/profileSheet'
 import { schoolSheetOptions } from '../components/schools/schoolSheet'
-import { syncOnLaunch } from '../services/sync'
-import { pullUserData } from '../services/sync'
+import { syncOnLaunch, pullUserData, reconcileAccountOwner } from '../services/sync'
+import { getDeviceUser, whenBackOnline } from '../services/deviceSession'
 import { installPushFlushListeners } from '../services/pushFlushListeners'
 import { WebHead } from '../components/WebHead'
 import { WebSetupOverlay } from '../components/WebSetupOverlay'
@@ -29,6 +29,7 @@ import { WebGuestRouteGuard } from '../components/auth/WebGuestRouteGuard'
 import { supabase } from '../services/supabase'
 import { syncNoteReminders } from '../services/noteReminders'
 import { identifyUser, resetAnalytics } from '../lib/analytics'
+import { registerServiceWorker } from '../lib/serviceWorker'
 import { applyAnalyticsConsent, identifyAfterConsent } from '../services/analyticsConsent'
 import { AnalyticsScreenTracker } from '../components/AnalyticsScreenTracker'
 import { ConsentGate } from '../components/consent/ConsentGate'
@@ -60,7 +61,11 @@ export default function RootLayout() {
   const splashBg = lightTheme.bg
 
   // Stable callback — never changes, safe as useCallback dep
-  const handleReady = useCallback(() => setAppReady(true), [])
+  const handleReady = useCallback(() => {
+    setAppReady(true)
+    // Only now, so saving the app for offline use never slows the first load.
+    registerServiceWorker()
+  }, [])
 
   // Send any debounced backup edit as soon as the page is hidden / the app is
   // backgrounded, so a pull on the next launch cannot revert it.
@@ -166,13 +171,27 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
       // data lands. Only an onboarded student landing in the tabs with an empty
       // local DB (a fresh browser) keeps the "Setting up your data" overlay;
       // everyone else has it pre-dismissed via markFirstSyncDone.
+      let stopWaiting = () => {}
       const resolveTarget = async () => {
-        try { await pullUserData(db) } catch (e) { console.warn('[layout] web pullUserData (non-fatal):', e) }
+        const user = await getDeviceUser().catch(() => null)
+        try {
+          if (user && !user.live) {
+            // No internet: open on this device's own copy (after the same whose-data-is-this
+            // check the pull makes), and fetch what is new once the server answers.
+            await reconcileAccountOwner(db, user.id, user.email)
+            stopWaiting()
+            stopWaiting = whenBackOnline(() => {
+              void pullUserData(db).then(() => syncOnLaunch(db))
+                .catch(e => console.warn('[layout] sync after reconnecting:', e))
+            })
+          } else {
+            await pullUserData(db)
+          }
+        } catch (e) { console.warn('[layout] web pullUserData (non-fatal):', e) }
         // Only now: the pull has reset analytics on an account switch and restored
         // this student's own choice, so another person's consent never covers this id.
         try {
-          const { data: { session } } = await supabase.auth.getSession()
-          if (session?.user) await identifyAfterConsent(db, session.user.id)
+          if (user) await identifyAfterConsent(db, user.id)
         } catch { /* analytics is non-fatal */ }
         const [rows, focusRows] = await Promise.all([
           db.select().from(userSettings).where(eq(userSettings.id, 1)).limit(1),
@@ -197,13 +216,13 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
       // leaves auth pages that explain themselves (?error=link, an expired
       // reset link) where they are. See components/auth/webEntryGate.ts.
       return runWebEntryGate({
-        hasSession: async () => !!(await supabase.auth.getSession()).data.session,
+        hasSession: async () => !!(await getDeviceUser()),
         resolveTarget,
         subscribe: (listener) => {
           const { data: { subscription } } = supabase.auth.onAuthStateChange(
             (event, session) => listener(event, !!session),
           )
-          return () => subscription.unsubscribe()
+          return () => { stopWaiting(); subscription.unsubscribe() }
         },
         currentPath: () => (typeof window !== 'undefined' ? window.location.pathname : '/'),
         replace: (href) => router.replace(href as Href),

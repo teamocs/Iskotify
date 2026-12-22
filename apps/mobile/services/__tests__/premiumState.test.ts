@@ -3,6 +3,7 @@
  * premium adapter), the server entitlement row (mocked) and the offline cache
  * (real SQLite), behind EXPO_PUBLIC_PAYWALL_ENABLED.
  */
+import { AuthRetryableFetchError } from '@supabase/supabase-js'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import * as schema from '../../db/schema'
@@ -17,6 +18,8 @@ import { supabase } from '../supabase'
 
 const mockAuth: { userId: string | null; listener: ((event: string, session: unknown) => void) | null } = { userId: 'u1', listener: null }
 jest.mock('../supabase', () => ({
+  AUTH_STORAGE_KEY: 'k',
+  authStorage: { getItem: () => JSON.stringify({ refresh_token: 'r', user: { id: 'u1' } }) },
   supabase: {
     auth: {
       getSession: jest.fn(async () => ({ data: { session: mockAuth.userId ? { user: { id: mockAuth.userId } } : null } })),
@@ -251,6 +254,21 @@ it('an account switch drops the previous access at once (no store logout racing 
   forgetPremiumState()
   expect(getPremiumSnapshot().isPremium).toBe(false)
   expect(mockStore.storeLogOut).not.toHaveBeenCalled()
+})
+
+describe('no internet, and the login token has run out', () => {
+  const unreachable = async () => ({ data: { session: null }, error: new AuthRetryableFetchError('Failed to fetch', 0) })
+
+  it('a paying student keeps the access saved on this device, and it stays saved', async () => {
+    const db = makeDb()
+    await writePremiumCache(db, true, 'u1', 5)
+    ;(supabase.auth.getSession as jest.Mock).mockImplementationOnce(unreachable)
+    mockRow.mockClear()
+    await initPremium(db)
+    expect(getPremiumSnapshot()).toMatchObject({ isPremium: true, loading: false })
+    expect(mockRow).not.toHaveBeenCalled()
+    expect(await readPremiumCache(db)).toMatchObject({ premium: true, userId: 'u1' })
+  })
 })
 
 describe('session unknown (getSession throws)', () => {
