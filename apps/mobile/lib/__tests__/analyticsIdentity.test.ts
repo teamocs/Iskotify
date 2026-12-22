@@ -31,16 +31,17 @@ describe('identifyUser sends the account ID only', () => {
     expect(identify.mock.calls[0]).toEqual(['user-1'])
   })
 
-  it('web: calls posthog-js identify with the id and nothing else, with autocapture disabled', () => {
+  it('web: calls posthog-js identify with the id and nothing else, with autocapture disabled', async () => {
     const identify = jest.fn()
     const init = jest.fn()
-    jest.isolateModules(() => {
-      jest.doMock('posthog-js', () => ({ __esModule: true, default: { init, identify, opt_in_capturing: jest.fn() } }))
-      // Explicit extension: jest-expo would otherwise resolve the .native file.
-      const a = require('../analytics.ts')
-      a.setAnalyticsConsent(true)
-      ;(a.identifyUser as (...args: unknown[]) => void)('user-1', { email: 'student@example.com' })
-    })
+    // Not isolateModules: the SDK is imported later, on consent.
+    jest.resetModules()
+    jest.doMock('../loadPosthog', () => ({ loadPosthog: async () => ({ init, identify, opt_in_capturing: jest.fn() }) }))
+    // Explicit extension: jest-expo would otherwise resolve the .native file.
+    const a = require('../analytics.ts')
+    a.setAnalyticsConsent(true)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    ;(a.identifyUser as (...args: unknown[]) => void)('user-1', { email: 'student@example.com' })
     expect(init).toHaveBeenCalledWith('phc_test', expect.objectContaining({ autocapture: false }))
     expect(identify).toHaveBeenCalledTimes(1)
     expect(identify.mock.calls[0]).toEqual(['user-1'])

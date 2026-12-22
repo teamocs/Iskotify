@@ -34,7 +34,7 @@ export type GuestDeviceState = 'guest' | 'held'
 
 export interface GuestPreviewStart {
   state: GuestDeviceState
-  /** Settles (never rejects) once the catalog sync has finished or failed. */
+  /** Settles (never rejects) once the exams are on the device, or the sync has failed. */
   catalog: Promise<void>
 }
 
@@ -60,8 +60,13 @@ async function start(db: DrizzleClient): Promise<GuestPreviewStart> {
   // The intro page shows its own loading state instead of the full-screen
   // "Setting up your data" overlay.
   markFirstSyncDone()
-  const catalog = syncOnLaunch(db, { guest: true })
-    .catch(e => console.warn('[guestPreview] catalog sync failed (non-fatal):', e))
+  // The exams are all a guest can open; careers and schools keep loading behind
+  // them, so a new account's first sync only has to pull what changed.
+  const catalog = new Promise<void>(resolve => {
+    void syncOnLaunch(db, { guest: true, onExamsReady: resolve })
+      .catch(e => console.warn('[guestPreview] catalog sync failed (non-fatal):', e))
+      .finally(resolve)
+  })
   return { state: 'guest', catalog }
 }
 

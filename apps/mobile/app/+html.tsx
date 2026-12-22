@@ -42,7 +42,9 @@ export default function Root({ children }: PropsWithChildren) {
          * react-native-web can own the full viewport.
          */}
         <ScrollViewStyleReset />
-        <style dangerouslySetInnerHTML={{ __html: WEB_STYLES }} />
+        {/* Every page opens the local database first; fetch its engine beside the bundle, not after it. */}
+        <link rel="preload" href="/sql-wasm.wasm" as="fetch" type="application/wasm" crossOrigin="anonymous" />
+        <style dangerouslySetInnerHTML={{ __html: WEB_STYLES + BOOT_STYLES }} />
       </head>
       <body>{children}</body>
     </html>
@@ -86,5 +88,19 @@ const WEB_STYLES = `
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+  }
+`
+
+/**
+ * components/web/BootScreen.tsx, before any JavaScript runs. The hint appears
+ * only when the wait is long enough to need explaining.
+ */
+const BOOT_STYLES = `
+  @keyframes boot-slide { from { transform: translateX(-24px); } to { transform: translateX(96px); } }
+  @keyframes boot-hint { from { opacity: 0; } to { opacity: 1; } }
+  #boot-bar { animation: boot-slide 1.1s ease-in-out infinite alternate; }
+  #boot-hint { opacity: 0; animation: boot-hint 0.3s ease-out 6s forwards; }
+  @media (prefers-reduced-motion: reduce) {
+    #boot-bar { animation: none; transform: translateX(36px); }
   }
 `

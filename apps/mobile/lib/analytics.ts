@@ -10,34 +10,73 @@
 //   • env-gated — a no-op unless EXPO_PUBLIC_POSTHOG_KEY is set, so the app runs
 //     exactly as before until you wire a key (mirrors the Resend pattern);
 //   • crash-safe — every call is wrapped so analytics can never break the app.
-import posthog from 'posthog-js'
+//   • loaded on demand — posthog-js is a tenth of the web bundle, so it is only
+//     downloaded once analytics is allowed. Calls made meanwhile wait in memory.
+import type { PostHog } from 'posthog-js'
+import { loadPosthog } from './loadPosthog'
 
 type Props = Record<string, unknown>
 
 const KEY = process.env.EXPO_PUBLIC_POSTHOG_KEY
 const HOST = process.env.EXPO_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com'
 
-let started = false
+let posthog: PostHog | null = null // set once started
+let loading = false
 let allowed = false
+// Calls made between consent and the SDK arriving. Dropped if consent is withdrawn.
+let waiting: ((ph: PostHog) => void)[] = []
 // An account id seen while analytics is not allowed. Held in memory only and
 // sent after consent; never persisted and never sent without it.
 let heldId: string | null = null
 
-export function initAnalytics(): void {
-  if (started || !KEY || !allowed) return
-  if (typeof window === 'undefined') return // SSR / non-browser — never init
+// The SDK keeps its identity in this browser. Switching analytics off before the
+// SDK has arrived cannot clear that, so the clear is owed to the next start, even
+// after a reload; otherwise the next student would be counted as the last one.
+const FORGET_KEY = 'iskotify:analytics-forget'
+function oweForget(owed: boolean): void {
   try {
-    posthog.init(KEY, {
-      api_host: HOST,
-      capture_pageview: false,  // sent manually via screenView() on route change
-      autocapture: false,       // off: DOM click capture leaks $el_text (names, emails, income/IP labels)
-      persistence: 'localStorage+cookie',
-      person_profiles: 'identified_only',
+    if (owed) window.localStorage.setItem(FORGET_KEY, '1')
+    else window.localStorage.removeItem(FORGET_KEY)
+  } catch { /* no storage: the SDK kept nothing either */ }
+}
+function owesForget(): boolean {
+  try { return window.localStorage.getItem(FORGET_KEY) === '1' } catch { return false }
+}
+
+export function initAnalytics(): void {
+  if (posthog || loading || !KEY || !allowed) return
+  if (typeof window === 'undefined') return // SSR / non-browser — never init
+  loading = true
+  loadPosthog()
+    .then((ph) => {
+      if (!allowed) return // withdrawn while it was downloading: never init
+      ph.init(KEY, {
+        api_host: HOST,
+        capture_pageview: false,  // sent manually via screenView() on route change
+        autocapture: false,       // off: DOM click capture leaks $el_text (names, emails, income/IP labels)
+        persistence: 'localStorage+cookie',
+        person_profiles: 'identified_only',
+      })
+      posthog = ph
+      if (owesForget()) { ph.reset(); oweForget(false) }
+      // A previous session may have persisted an opt-out; consent is on now.
+      ph.opt_in_capturing()
+      if (heldId) ph.identify(heldId)
+      const queued = waiting
+      waiting = []
+      for (const call of queued) call(ph)
     })
-    started = true
-    // A previous session may have persisted an opt-out; consent is on now.
-    posthog.opt_in_capturing()
-  } catch { /* analytics must never crash the app */ }
+    .catch(() => { /* analytics must never crash the app; the next consent check retries */ })
+    .finally(() => { loading = false })
+}
+
+/** Runs now, or once the SDK has arrived. Nothing waits without consent. */
+function send(call: (ph: PostHog) => void): void {
+  try {
+    if (!allowed || !KEY) return
+    if (posthog) call(posthog)
+    else if (waiting.length < 50) waiting.push(call)
+  } catch { /* noop */ }
 }
 
 /**
@@ -47,28 +86,29 @@ export function initAnalytics(): void {
 export function setAnalyticsConsent(next: boolean): void {
   try {
     if (next) {
-      if (allowed && started) return // already on: re-applying sends nothing new
+      if (allowed && posthog) return // already on: re-applying sends nothing new
       allowed = true
-      if (!started) initAnalytics()
-      else {
-        posthog.opt_in_capturing()
-        posthog.set_config({ autocapture: false })
-      }
-      if (started && heldId) posthog.identify(heldId)
+      if (!posthog) { initAnalytics(); return }
+      posthog.opt_in_capturing()
+      posthog.set_config({ autocapture: false })
+      if (heldId) posthog.identify(heldId)
     } else {
       allowed = false
       heldId = null
-      if (started) {
+      waiting = []
+      if (posthog) {
         posthog.opt_out_capturing()
         posthog.set_config({ autocapture: false })
         posthog.reset()
+      } else if (KEY) {
+        oweForget(true)
       }
     }
   } catch { /* noop */ }
 }
 
 export function capture(event: string, props?: Props): void {
-  try { if (started && allowed) posthog.capture(event, props) } catch { /* noop */ }
+  send(ph => ph.capture(event, props))
 }
 
 /**
@@ -79,11 +119,11 @@ export function capture(event: string, props?: Props): void {
  */
 export function identifyUser(distinctId: string): void {
   heldId = distinctId
-  try { if (started && allowed) posthog.identify(distinctId) } catch { /* noop */ }
+  try { if (allowed) posthog?.identify(distinctId) } catch { /* noop */ }
 }
 
 export function screenView(name: string, props?: Props): void {
-  try { if (started && allowed) posthog.capture('$pageview', { $screen_name: name, ...props }) } catch { /* noop */ }
+  send(ph => ph.capture('$pageview', { $screen_name: name, ...props }))
 }
 
 /**

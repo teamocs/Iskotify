@@ -944,6 +944,11 @@ async function pullUserDataOnce(db: DrizzleClient): Promise<void> {
  */
 export const SYNC_CURSOR_MARGIN_MS = 60_000
 
+function failOnPullError(pulls: Record<string, { error: { message: string } | null }>): void {
+  const failed = Object.entries(pulls).find(([, res]) => res.error)
+  if (failed) throw new Error(`${failed[0]} pull failed: ${failed[1].error!.message}`)
+}
+
 export interface SyncOnLaunchOptions {
   /**
    * The web glimpse (P4): a signed-out guest mirrors the public catalog only.
@@ -951,6 +956,12 @@ export interface SyncOnLaunchOptions {
    * the device) and queued question reports are not sent.
    */
   guest?: boolean
+  /**
+   * Called once the exams (questions, passages, blueprints, sections) are on the
+   * device, ahead of the rest of the catalog. The cursor still moves only at the
+   * end, so a sync that fails after this pulls them again next time.
+   */
+  onExamsReady?: () => void
 }
 
 export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions = {}): Promise<void> {
@@ -991,14 +1002,19 @@ export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions 
       ? '1970-01-01T00:00:00.000Z'
       : new Date(settings.lastSyncedAt).toISOString()
 
-    const [listingsRes, subjectsRes, topicsRes, admissionsUpdatesRes] = await Promise.all([
-      supabase.from('listings')
-        .select('id,slug,title,type,status,exam_date,region,description,requirements,coverage,provider,external_url,deadline,grant_amount,province,city,scope,is_verified,income_ceiling,gwa_requirement,monthly_stipend,service_obligation_years,has_entrance_exam,application_window,scholarship_meta,results_date,target_courses')
+    // The exams come first: they are what a new student (or a guest) opens.
+    // ── Exam Blueprints (incremental cursor — local readers filter status) ────
+    // NOTE: .eq('status','published') removed from blueprints so unpublish propagates.
+    // Local readers (examBlueprints.ts getExamBlueprint / listPublishedBlueprintSlugs)
+    // already filter status='published' in JS — verified in examBlueprints.ts:22,43.
+    const blueprintPulls = Promise.all([
+      supabase.from('exam_skill_categories').select('name,requires_spatial_logic,display_order,updated_at')
         .gt('updated_at', since),
-      supabase.from('flashcard_subjects').select('id,name').gt('updated_at', since),
-      supabase.from('flashcard_topics').select('id,name,subject_id,status').gt('updated_at', since),
-      supabase.from('admissions_updates')
-        .select('id,report_date,severity,school_slug,school_name,title,body,action_required,event_date,event_type,sources,verified,updated_at')
+      supabase.from('exam_blueprints').select('slug,name,acronym,total_items,total_time_minutes,has_guessing_penalty,guessing_penalty,section_blocked,scoring_note,mechanics_note,status,display_order,updated_at')
+        .gt('updated_at', since),
+      supabase.from('exam_blueprint_sections').select('id,blueprint_slug,name,skill_category,item_count,time_minutes,requires_spatial_logic,display_order,updated_at')
+        .gt('updated_at', since),
+      supabase.from('exam_course_notes').select('id,blueprint_slug,course_cluster,note,min_percentile,display_order,updated_at')
         .gt('updated_at', since),
     ])
 
@@ -1010,6 +1026,134 @@ export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions 
         .select('id,topic,question,answer,source,valid_year,updated_at')
         .gt('updated_at', since),
       supabase.from('upcat_cutoffs').select('id,campus,program,cutoff,year,is_estimate,updated_at')
+        .gt('updated_at', since),
+    ])
+    const [skillCatRes, blueprintsRes, sectionsRes, courseNotesRes] = await blueprintPulls
+
+    // A failed pull must fail the sync before its rows are written and before the
+    // cursor moves: the `data ?? []` below would read it as "nothing changed" and
+    // the rows changed in this window would never be pulled again.
+    failOnPullError({
+      upcat_passages: upcatPassagesRes, upcat_facts: upcatFactsRes, upcat_cutoffs: upcatCutoffsRes,
+      exam_skill_categories: skillCatRes, exam_blueprints: blueprintsRes,
+      exam_blueprint_sections: sectionsRes, exam_course_notes: courseNotesRes,
+    })
+
+    // Sections are replaced per blueprint (a section the admin removed leaves no row to
+    // arrive in a delta pull, so upserting alone keeps it on devices forever). For every
+    // blueprint touched by this pull (blueprint row or any of its sections changed) fetch
+    // ALL of its sections, so a partial delta can never delete the untouched ones. If that
+    // read fails, fall back to upserting the delta and keep local sections (never delete
+    // on an unreliable read), and leave the cursor where it was so the next sync pulls
+    // the same delta and tries the replace again. The read is paged (a truncated read must not delete the
+    // rest), and a slug is only replaced when the read returned at least one row for it:
+    // an empty result can be the admin's non-atomic delete-then-insert window, and a
+    // blueprint with no sections is not a state worth wiping a device to match.
+    const changedBlueprintSlugs = [...new Set<string>([
+      ...(blueprintsRes.data ?? []).map((r: any) => r.slug as string),
+      ...(sectionsRes.data ?? []).map((r: any) => r.blueprint_slug as string),
+    ].filter(Boolean))]
+    let fullSectionRows: any[] | null = null
+    let sectionsReadFailed = false
+    if (changedBlueprintSlugs.length > 0) {
+      try {
+        fullSectionRows = await fetchAllPaginated((from, to) => supabase.from('exam_blueprint_sections')
+          .select('id,blueprint_slug,name,skill_category,item_count,time_minutes,requires_spatial_logic,display_order,updated_at')
+          .in('blueprint_slug', changedBlueprintSlugs)
+          .order('id')
+          .range(from, to))
+      } catch (err) {
+        sectionsReadFailed = true
+        console.warn('[sync] exam_blueprint_sections full fetch failed — keeping local sections:', err)
+      }
+    }
+    const replaceSectionSlugs = fullSectionRows
+      ? changedBlueprintSlugs.filter(slug => fullSectionRows!.some(r => r.blueprint_slug === slug))
+      : []
+
+    const writeQuestions = (tx: Tx) => {
+      batchUpsert(tx, upcatPassages, (upcatPassagesRes.data ?? []).map((row) => (
+        { setId: row.set_id, subtest: row.subtest, passageText: row.passage_text }
+      )), upcatPassages.setId)
+
+      batchUpsert(tx, upcatQuestions, upcatQuestionsRows.map((row) => ({
+        questionId: row.question_id, subtest: row.subtest,
+        mainSubject: row.main_subject ?? null, topic: row.topic ?? null, subtopic: row.subtopic ?? null,
+        questionFormat: row.question_format ?? null, cognitiveLevel: row.cognitive_level ?? null,
+        difficulty: row.difficulty ?? null, curriculumAlignment: row.curriculum_alignment ?? null,
+        questionText: row.question_text,
+        options: JSON.stringify(row.options ?? []),
+        correctIndex: row.correct_index, explanation: row.explanation,
+        setId: row.set_id ?? null, setPosition: row.set_position ?? null,
+        hasVisual: !!row.has_visual, status: row.status,
+        skillCategory: row.skill_category ?? null,
+        optionExplanations: JSON.stringify((row as any).option_explanations ?? []),
+        strategyTip: (row as any).strategy_tip ?? '',
+        // Absent entirely on the legacy-column fallback (pre-migration-054
+        // Supabase) — ?? null degrades to "no figure" rather than throwing.
+        imageUrl: (row as any).image_url ?? null,
+        imageAlt: (row as any).image_alt ?? null,
+        imageWidth: (row as any).image_width ?? null,
+        imageHeight: (row as any).image_height ?? null,
+        remoteUpdatedAt: new Date(row.updated_at).getTime(),
+      })), upcatQuestions.questionId)
+
+      batchUpsert(tx, upcatFacts, (upcatFactsRes.data ?? []).map((row) => ({
+        id: row.id, topic: row.topic, question: row.question, answer: row.answer,
+        source: row.source ?? null, validYear: row.valid_year ?? null,
+        remoteUpdatedAt: new Date(row.updated_at).getTime(),
+      })), upcatFacts.id)
+
+      batchUpsert(tx, upcatCutoffs, (upcatCutoffsRes.data ?? []).map((row) => ({
+        id: row.id, campus: row.campus, program: row.program ?? null,
+        cutoff: row.cutoff, year: row.year ?? null, isEstimate: !!row.is_estimate,
+      })), upcatCutoffs.id)
+    }
+    const writeBlueprints = (tx: Tx) => {
+      batchUpsert(tx, examSkillCategories, (skillCatRes.data ?? []).map((row) => (
+        { name: row.name, requiresSpatialLogic: !!row.requires_spatial_logic, displayOrder: row.display_order ?? 0, remoteUpdatedAt: row.updated_at ? new Date(row.updated_at).getTime() : null }
+      )), examSkillCategories.name)
+
+      batchUpsert(tx, examBlueprints, (blueprintsRes.data ?? []).map((row) => ({
+        slug: row.slug, name: row.name, acronym: row.acronym ?? '',
+        totalItems: row.total_items ?? 0, totalTimeMinutes: row.total_time_minutes ?? 0,
+        hasGuessingPenalty: !!row.has_guessing_penalty, guessingPenalty: row.guessing_penalty ?? 0.25,
+        sectionBlocked: !!row.section_blocked, scoringNote: row.scoring_note ?? '', mechanicsNote: row.mechanics_note ?? '',
+        status: row.status ?? 'draft', displayOrder: row.display_order ?? 0,
+        remoteUpdatedAt: row.updated_at ? new Date(row.updated_at).getTime() : null,
+      })), examBlueprints.slug)
+
+      if (replaceSectionSlugs.length > 0) {
+        tx.delete(examBlueprintSections).where(inArray(examBlueprintSections.blueprintSlug, replaceSectionSlugs)).run()
+      }
+      batchUpsert(tx, examBlueprintSections, (fullSectionRows ?? sectionsRes.data ?? []).map((row: any) => ({
+        id: row.id, blueprintSlug: row.blueprint_slug, name: row.name, skillCategory: row.skill_category ?? '',
+        itemCount: row.item_count ?? 0, timeMinutes: row.time_minutes ?? null,
+        requiresSpatialLogic: !!row.requires_spatial_logic, displayOrder: row.display_order ?? 0,
+        remoteUpdatedAt: row.updated_at ? new Date(row.updated_at).getTime() : null,
+      })), examBlueprintSections.id)
+
+      batchUpsert(tx, examCourseNotes, (courseNotesRes.data ?? []).map((row) => ({
+        id: row.id, blueprintSlug: row.blueprint_slug, courseCluster: row.course_cluster ?? 'all',
+        note: row.note ?? '', minPercentile: row.min_percentile ?? null, displayOrder: row.display_order ?? 0,
+        remoteUpdatedAt: row.updated_at ? new Date(row.updated_at).getTime() : null,
+      })), examCourseNotes.id)
+    }
+    if (opts.onExamsReady) {
+      await db.transaction((tx) => { writeQuestions(tx); writeBlueprints(tx) })
+      invalidate('')
+      scheduleWebPersist()
+      opts.onExamsReady()
+    }
+
+    const [listingsRes, subjectsRes, topicsRes, admissionsUpdatesRes] = await Promise.all([
+      supabase.from('listings')
+        .select('id,slug,title,type,status,exam_date,region,description,requirements,coverage,provider,external_url,deadline,grant_amount,province,city,scope,is_verified,income_ceiling,gwa_requirement,monthly_stipend,service_obligation_years,has_entrance_exam,application_window,scholarship_meta,results_date,target_courses')
+        .gt('updated_at', since),
+      supabase.from('flashcard_subjects').select('id,name').gt('updated_at', since),
+      supabase.from('flashcard_topics').select('id,name,subject_id,status').gt('updated_at', since),
+      supabase.from('admissions_updates')
+        .select('id,report_date,severity,school_slug,school_name,title,body,action_required,event_date,event_type,sources,verified,updated_at')
         .gt('updated_at', since),
     ])
 
@@ -1067,68 +1211,15 @@ export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions 
         .gt('updated_at', since),
     ])
 
-    // ── Exam Blueprints (incremental cursor — local readers filter status) ────
-    // NOTE: .eq('status','published') removed from blueprints so unpublish propagates.
-    // Local readers (examBlueprints.ts getExamBlueprint / listPublishedBlueprintSlugs)
-    // already filter status='published' in JS — verified in examBlueprints.ts:22,43.
-    const [skillCatRes, blueprintsRes, sectionsRes, courseNotesRes] = await Promise.all([
-      supabase.from('exam_skill_categories').select('name,requires_spatial_logic,display_order,updated_at')
-        .gt('updated_at', since),
-      supabase.from('exam_blueprints').select('slug,name,acronym,total_items,total_time_minutes,has_guessing_penalty,guessing_penalty,section_blocked,scoring_note,mechanics_note,status,display_order,updated_at')
-        .gt('updated_at', since),
-      supabase.from('exam_blueprint_sections').select('id,blueprint_slug,name,skill_category,item_count,time_minutes,requires_spatial_logic,display_order,updated_at')
-        .gt('updated_at', since),
-      supabase.from('exam_course_notes').select('id,blueprint_slug,course_cluster,note,min_percentile,display_order,updated_at')
-        .gt('updated_at', since),
-    ])
-
-    // A failed pull must fail the sync here, before any local write and before the
-    // cursor moves: the `data ?? []` below would read it as "nothing changed" and
-    // the rows changed in this window would never be pulled again.
-    const failedPull = Object.entries({
+    // Same rule for everything else: fail before any of it is written.
+    failOnPullError({
       listings: listingsRes, flashcard_subjects: subjectsRes, flashcard_topics: topicsRes,
       admissions_updates: admissionsUpdatesRes,
-      upcat_passages: upcatPassagesRes, upcat_facts: upcatFactsRes, upcat_cutoffs: upcatCutoffsRes,
       career_courses: careerCoursesRes, career_countries: careerCountriesRes, career_programs: careerProgramsRes,
       ai_career_impact: aiCareerImpactRes, career_destinations: careerDestinationsRes, career_facts: careerFactsRes,
       tertiary_schools: tertiarySchoolsRes, university_profiles: universityProfilesRes,
       course_school_quality: courseSchoolQualityRes, bar_results: barResultsRes, course_taxonomy_map: courseTaxonomyMapRes,
-      exam_skill_categories: skillCatRes, exam_blueprints: blueprintsRes,
-      exam_blueprint_sections: sectionsRes, exam_course_notes: courseNotesRes,
-    }).find(([, res]) => res.error)
-    if (failedPull) throw new Error(`${failedPull[0]} pull failed: ${failedPull[1].error!.message}`)
-
-    // Sections are replaced per blueprint (a section the admin removed leaves no row to
-    // arrive in a delta pull, so upserting alone keeps it on devices forever). For every
-    // blueprint touched by this pull (blueprint row or any of its sections changed) fetch
-    // ALL of its sections, so a partial delta can never delete the untouched ones. If that
-    // read fails, fall back to upserting the delta and keep local sections (never delete
-    // on an unreliable read), and leave the cursor where it was so the next sync pulls
-    // the same delta and tries the replace again. The read is paged (a truncated read must not delete the
-    // rest), and a slug is only replaced when the read returned at least one row for it:
-    // an empty result can be the admin's non-atomic delete-then-insert window, and a
-    // blueprint with no sections is not a state worth wiping a device to match.
-    const changedBlueprintSlugs = [...new Set<string>([
-      ...(blueprintsRes.data ?? []).map((r: any) => r.slug as string),
-      ...(sectionsRes.data ?? []).map((r: any) => r.blueprint_slug as string),
-    ].filter(Boolean))]
-    let fullSectionRows: any[] | null = null
-    let sectionsReadFailed = false
-    if (changedBlueprintSlugs.length > 0) {
-      try {
-        fullSectionRows = await fetchAllPaginated((from, to) => supabase.from('exam_blueprint_sections')
-          .select('id,blueprint_slug,name,skill_category,item_count,time_minutes,requires_spatial_logic,display_order,updated_at')
-          .in('blueprint_slug', changedBlueprintSlugs)
-          .order('id')
-          .range(from, to))
-      } catch (err) {
-        sectionsReadFailed = true
-        console.warn('[sync] exam_blueprint_sections full fetch failed — keeping local sections:', err)
-      }
-    }
-    const replaceSectionSlugs = fullSectionRows
-      ? changedBlueprintSlugs.filter(slug => fullSectionRows!.some(r => r.blueprint_slug === slug))
-      : []
+    })
 
     // Per-slug flashcards pull — the ONLY step that genuinely needs focus slugs.
     // Skipped entirely for focus-less sessions; the catalog above still synced.
@@ -1256,44 +1347,7 @@ export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions 
     await new Promise<void>(r => setTimeout(r, 0))
 
     // ── Tx 3: upcat passages / questions / facts / cutoffs ────────────────────
-    await db.transaction((tx) => {
-      batchUpsert(tx, upcatPassages, (upcatPassagesRes.data ?? []).map((row) => (
-        { setId: row.set_id, subtest: row.subtest, passageText: row.passage_text }
-      )), upcatPassages.setId)
-
-      batchUpsert(tx, upcatQuestions, upcatQuestionsRows.map((row) => ({
-        questionId: row.question_id, subtest: row.subtest,
-        mainSubject: row.main_subject ?? null, topic: row.topic ?? null, subtopic: row.subtopic ?? null,
-        questionFormat: row.question_format ?? null, cognitiveLevel: row.cognitive_level ?? null,
-        difficulty: row.difficulty ?? null, curriculumAlignment: row.curriculum_alignment ?? null,
-        questionText: row.question_text,
-        options: JSON.stringify(row.options ?? []),
-        correctIndex: row.correct_index, explanation: row.explanation,
-        setId: row.set_id ?? null, setPosition: row.set_position ?? null,
-        hasVisual: !!row.has_visual, status: row.status,
-        skillCategory: row.skill_category ?? null,
-        optionExplanations: JSON.stringify((row as any).option_explanations ?? []),
-        strategyTip: (row as any).strategy_tip ?? '',
-        // Absent entirely on the legacy-column fallback (pre-migration-054
-        // Supabase) — ?? null degrades to "no figure" rather than throwing.
-        imageUrl: (row as any).image_url ?? null,
-        imageAlt: (row as any).image_alt ?? null,
-        imageWidth: (row as any).image_width ?? null,
-        imageHeight: (row as any).image_height ?? null,
-        remoteUpdatedAt: new Date(row.updated_at).getTime(),
-      })), upcatQuestions.questionId)
-
-      batchUpsert(tx, upcatFacts, (upcatFactsRes.data ?? []).map((row) => ({
-        id: row.id, topic: row.topic, question: row.question, answer: row.answer,
-        source: row.source ?? null, validYear: row.valid_year ?? null,
-        remoteUpdatedAt: new Date(row.updated_at).getTime(),
-      })), upcatFacts.id)
-
-      batchUpsert(tx, upcatCutoffs, (upcatCutoffsRes.data ?? []).map((row) => ({
-        id: row.id, campus: row.campus, program: row.program ?? null,
-        cutoff: row.cutoff, year: row.year ?? null, isEstimate: !!row.is_estimate,
-      })), upcatCutoffs.id)
-    })
+    if (!opts.onExamsReady) await db.transaction(writeQuestions)
 
     await new Promise<void>(r => setTimeout(r, 0))
 
@@ -1465,38 +1519,15 @@ export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions 
 
     await new Promise<void>(r => setTimeout(r, 0))
 
+    // A guest who signed in while this ran: the account's sync starts from its own
+    // cursor. Moving it here would hide older cards of the account's exams from it.
+    const claimed = !!opts.guest && !!(await db.select().from(userSettings).where(eq(userSettings.id, 1)).limit(1))[0]?.ownerUserId
+
     // ── Tx 6: blueprints + skill categories + course notes + cursor write ──────
     // Cursor (lastSyncedAt + syncRev) is written LAST so an interrupted sync
     // forces a full re-pull on the next launch.
     await db.transaction((tx) => {
-      batchUpsert(tx, examSkillCategories, (skillCatRes.data ?? []).map((row) => (
-        { name: row.name, requiresSpatialLogic: !!row.requires_spatial_logic, displayOrder: row.display_order ?? 0, remoteUpdatedAt: row.updated_at ? new Date(row.updated_at).getTime() : null }
-      )), examSkillCategories.name)
-
-      batchUpsert(tx, examBlueprints, (blueprintsRes.data ?? []).map((row) => ({
-        slug: row.slug, name: row.name, acronym: row.acronym ?? '',
-        totalItems: row.total_items ?? 0, totalTimeMinutes: row.total_time_minutes ?? 0,
-        hasGuessingPenalty: !!row.has_guessing_penalty, guessingPenalty: row.guessing_penalty ?? 0.25,
-        sectionBlocked: !!row.section_blocked, scoringNote: row.scoring_note ?? '', mechanicsNote: row.mechanics_note ?? '',
-        status: row.status ?? 'draft', displayOrder: row.display_order ?? 0,
-        remoteUpdatedAt: row.updated_at ? new Date(row.updated_at).getTime() : null,
-      })), examBlueprints.slug)
-
-      if (replaceSectionSlugs.length > 0) {
-        tx.delete(examBlueprintSections).where(inArray(examBlueprintSections.blueprintSlug, replaceSectionSlugs)).run()
-      }
-      batchUpsert(tx, examBlueprintSections, (fullSectionRows ?? sectionsRes.data ?? []).map((row: any) => ({
-        id: row.id, blueprintSlug: row.blueprint_slug, name: row.name, skillCategory: row.skill_category ?? '',
-        itemCount: row.item_count ?? 0, timeMinutes: row.time_minutes ?? null,
-        requiresSpatialLogic: !!row.requires_spatial_logic, displayOrder: row.display_order ?? 0,
-        remoteUpdatedAt: row.updated_at ? new Date(row.updated_at).getTime() : null,
-      })), examBlueprintSections.id)
-
-      batchUpsert(tx, examCourseNotes, (courseNotesRes.data ?? []).map((row) => ({
-        id: row.id, blueprintSlug: row.blueprint_slug, courseCluster: row.course_cluster ?? 'all',
-        note: row.note ?? '', minPercentile: row.min_percentile ?? null, displayOrder: row.display_order ?? 0,
-        remoteUpdatedAt: row.updated_at ? new Date(row.updated_at).getTime() : null,
-      })), examCourseNotes.id)
+      if (!opts.onExamsReady) writeBlueprints(tx)
 
       if (statusFeed) applyContentStatusFeed(tx, statusFeed)
 
@@ -1507,7 +1538,9 @@ export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions 
       // content slug) instead of the school pseudo-slug.
       const syncedAt = sectionsReadFailed ? settings.lastSyncedAt : syncStartedAt - SYNC_CURSOR_MARGIN_MS
       const syncRev = sectionsReadFailed ? (settings.syncRev ?? 0) : SYNC_REV
-      if (contentSlugs.length > 0) {
+      if (claimed) {
+        // Leave the cursor to the account's own sync.
+      } else if (contentSlugs.length > 0) {
         tx.insert(userSettings)
           .values({ id: 1, selectedListingSlug: contentSlugs[0]!, lastSyncedAt: syncedAt, syncRev })
           .onConflictDoUpdate({ target: userSettings.id, set: { lastSyncedAt: syncedAt, selectedListingSlug: contentSlugs[0]!, syncRev } })
