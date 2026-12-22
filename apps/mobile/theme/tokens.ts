@@ -201,6 +201,22 @@ export const motion = {
   },
   pageTravel: 8,     // at most this far does a page slide as it fades in
   pressScale: 0.97,
+  /**
+   * Story motion (owner, 2026-12-23: "be bold and creative" in onboarding).
+   * ONLY components/story uses it: the opening, the hands-on scenes, the exam
+   * ticket and the finish. Everything else stays calm (calmMotion.test.ts).
+   */
+  story: {
+    settle:  { damping: 14, stiffness: 180 },  // a part arrives with one small overshoot
+    land:    { damping: 16, stiffness: 200, overshootClamping: true }, // the cap: it lands, never sinks in
+    bell:    { damping: 4, stiffness: 120 },   // the bell swings and dies down
+    clapper: { damping: 3.4, stiffness: 150 }, // looser than the bell, so it lags
+    strike:  110,  // the pull before a swing
+    beat:    240,  // one part following another
+    travel:  420,  // Kuya Baw moving to his place, a scene changing
+    flood:   560,  // the maroon disc filling or leaving the screen
+    count:   720,  // the days counting up on the ticket
+  },
 } as const
 
 /**

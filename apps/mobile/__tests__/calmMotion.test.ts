@@ -8,7 +8,9 @@
  *  - no timed animation runs longer than 340ms (motion.curve.smooth), except
  *    the skeleton's loading pulse, which is a loop, not a transition;
  *  - the tab lens springs on snappy, tab content only crossfades (no shift),
- *    and paged flows cross-fade with at most an 8pt slide.
+ *    and paged flows cross-fade with at most an 8pt slide;
+ *  - the richer story motion (owner, 2026-12-23, onboarding only) lives in
+ *    `motion.story`, which only components/story may use.
  */
 import * as fs from 'fs'
 import * as path from 'path'
@@ -102,6 +104,36 @@ describe('calm motion', () => {
     const page = read('components/ui/PageTransition.tsx')
     expect(page).not.toMatch(/withSpring/)
     expect(page).toMatch(/motion\.duration\.page/)
+  })
+})
+
+describe('story motion (onboarding only)', () => {
+  const story = FILES.filter(f => f.rel.startsWith('components/story/'))
+  const STORY_USE = /\bmotion\.story\b|\{[^{}]*\bstory\b[^{}]*\}\s*=\s*motion\b|\bmotion\s*\[\s*['"]story['"]\s*\]/
+
+  it('motion.story is used by components/story and nowhere else', () => {
+    const users = FILES.filter(f => STORY_USE.test(f.src)).map(f => f.rel)
+    expect(users.length).toBeGreaterThan(0)
+    expect(users.filter(u => !u.startsWith('components/story/'))).toEqual([])
+  })
+
+  it('only onboarding shows the story', () => {
+    const importers = FILES
+      .filter(f => !f.rel.startsWith('components/story/') && /from '[^']*\/story\/[^']*'/.test(f.src))
+      .map(f => f.rel).sort()
+    expect(importers).toEqual(['app/onboarding.tsx', 'components/onboarding/PreAssessment.tsx'])
+  })
+
+  it('no single story movement runs longer than 720ms', () => {
+    const times = Object.values<unknown>(motion.story).filter((v): v is number => typeof v === 'number')
+    expect(Math.max(...times)).toBeLessThanOrEqual(720)
+  })
+
+  it('whatever starts a spring or a loop knows about Reduce Motion', () => {
+    const blind = story
+      .filter(f => /\bwith(?:Spring|Repeat)\(/.test(f.src) && !/\breduceMotion\b/.test(f.src))
+      .map(f => f.rel)
+    expect(blind).toEqual([])
   })
 })
 

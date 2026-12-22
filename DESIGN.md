@@ -348,6 +348,13 @@ Calm by default (owner feedback, 2026-10-13: "do not over transition or animate 
 
 `pressScale` stays 0.97. `__tests__/calmMotion.test.ts` keeps `spring.bouncy` to AnimatedCheck, bans inline springs and caps every duration at 340ms (the skeleton's loading pulse aside).
 
+**Story motion, onboarding only** (owner, 2026-12-23: "be bold and creative"). `components/story` is the one place with richer movement: Kuya Baw is a jointed drawing (`KuyaBaw` + `useKuya`: ring, nod, cheer, wake), the maroon `Stage` floods in from the bell and drains away to the form, and the student plays the scenes (ring for dates, answer, tick a checklist). The same stage returns once for the exam ticket. Rules, held by the same test:
+
+- Its springs and timings are `motion.story`, used by no other folder; no movement is longer than 720ms.
+- Transform and opacity only. Nothing blocks: Skip is up as soon as the stage is (about a second and a half) and every scene passes with one tap.
+- Reduce Motion shows the same content standing still, with a 120ms fade.
+- A ticket counts days only to an announced date that is still ahead. Otherwise it says the date is to follow.
+
 ### Responsive layout
 
 Three window-size breakpoints (Material 3):

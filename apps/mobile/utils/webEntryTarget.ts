@@ -52,7 +52,7 @@ export function isGuestPath(pathname: string): boolean {
 /**
  * Where the web gate should send the page the student is on, or `null` to
  * stay. Staying keeps the whole URL, query included. A returning student is
- * never routed into the tour: it only opens from onboarding or from Help.
+ * never routed into the tour: it only opens from Help and Settings.
  */
 export function webGateRedirect(pathname: string, target: EntryTarget): string | null {
   const path = clean(pathname)

@@ -24,6 +24,12 @@ jest.mock('../../services/analyticsConsent', () => ({ applyAnalyticsConsent: (..
 
 jest.mock('../../components/practice/QuestionFigure', () => ({ QuestionFigure: () => null }))
 
+// The story stands still here; its own tests cover it moving.
+jest.mock('../../hooks/usePlatformCapabilities', () => {
+  const actual = jest.requireActual('../../hooks/usePlatformCapabilities')
+  return { ...actual, usePlatformCapabilities: () => ({ ...actual.usePlatformCapabilities(), reduceMotion: true }) }
+})
+
 jest.mock('expo-router', () => ({
   router: { replace: jest.fn(), push: jest.fn() },
 }))
@@ -136,9 +142,23 @@ async function flush() {
   await act(async () => { await Promise.resolve(); await Promise.resolve() })
 }
 
+/** Opens onboarding; a brand-new student passes the opening story first. */
 async function renderFresh() {
-  render(<OnboardingScreen />)
+  const view = render(<OnboardingScreen />)
   await flush()
+  await skipStory()
+  return view
+}
+
+/** The ticket's buttons answer only once they can be seen. */
+async function pressOnTicket(name: string) {
+  await act(async () => { await new Promise(r => setTimeout(r, 420)) })
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name })) })
+}
+
+async function skipStory() {
+  const skip = screen.queryByRole('button', { name: 'Skip the intro' })
+  if (skip) await act(async () => { fireEvent.press(skip) })
 }
 
 function pressContinue() {
@@ -399,10 +419,62 @@ async function advanceToCheck({ syncImpl }: { syncImpl: () => Promise<void> }) {
   expect(aria(screen.getByRole('checkbox', { name: /University of the Philippines Diliman/ }), 'aria-checked')).toBe(true)
   await act(async () => { pressContinue(); await Promise.resolve() })
   await flush()
-  // Straight to the quick check: no courses, opt-in, income, GWA or province steps.
+  // The pick comes back as a ticket, then the quick check: no courses, opt-in,
+  // income, GWA or province steps.
+  expect(screen.getByTestId('exam-ticket')).toBeTruthy()
+  await pressOnTicket('Start the warm-up')
+  expect(screen.queryByTestId('exam-ticket')).toBeNull()
   expect(screen.getByRole('header', { name: CHECK })).toBeTruthy()
   expect(screen.getByText('Step 4 of 4')).toBeTruthy()
 }
+
+describe('Onboarding: the goal step always has a way on', () => {
+  const { router } = require('expo-router')
+  const { supabase } = require('../../services/supabase')
+  const { focusListings } = require('../../db/schema')
+  beforeEach(() => { mockSavedSettings = [{ id: 1, fullName: 'Juan', gradeLevel: 11 }] })
+
+  it('with no connection it lists the bundled exams, and Retry brings the full list', async () => {
+    await renderFresh()
+    expect(await screen.findByText(/Connect to see every school/)).toBeTruthy()
+    fireEvent.press(screen.getByRole('checkbox', { name: /University of the Philippines Diliman/ }))
+    expect(screen.getByRole('button', { name: 'Continue (1)' })).toBeTruthy()
+    mockUpCatalog()
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: /Retry/ })) })
+    await flush()
+    expect(screen.queryByText(/Connect to see every school/)).toBeNull()
+  })
+
+  it('Decide later follows the general practice and goes to the quick check, with no ticket', async () => {
+    mockUpCatalog()
+    await renderFresh()
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Decide later' })) })
+    await flush()
+    expect(screen.queryByTestId('exam-ticket')).toBeNull()
+    expect(screen.getByRole('header', { name: CHECK })).toBeTruthy()
+    expect(mockInserts.filter(i => i.table === focusListings).map(i => i.values.listingSlug)).toEqual(['general-cet'])
+  })
+
+  it('the ticket counts an announced date, and Go to Today finishes', async () => {
+    const day = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10)
+    mockUpCatalog()
+    const catalog = supabase.from.getMockImplementation()
+    supabase.from.mockImplementation((table: string) => table === 'listings'
+      ? makeBuilder([{ id: '1', slug: 'upcat', title: 'UPCAT', type: 'exam', exam_date: day }])
+      : catalog(table))
+    await renderFresh()
+    fireEvent.press(await screen.findByRole('checkbox', { name: /University of the Philippines Diliman/ }))
+    await act(async () => { pressContinue(); await Promise.resolve() })
+    await flush()
+    expect(screen.getByLabelText(/^UPCAT\. .+ days to go\.$/)).toBeTruthy()
+    // The second half of a double tap on Continue lands here: it chooses nothing.
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Go to Today' })) })
+    expect(screen.getByTestId('exam-ticket')).toBeTruthy()
+    expect(router.replace).not.toHaveBeenCalled()
+    await pressOnTicket('Go to Today')
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/(tabs)'))
+  })
+})
 
 describe('Onboarding: goals and the readiness gate', () => {
   const { router } = require('expo-router')
@@ -418,27 +490,27 @@ describe('Onboarding: goals and the readiness gate', () => {
     let resolveSync!: () => void
     const pending = new Promise<void>(res => { resolveSync = res })
     await advanceToCheck({ syncImpl: () => pending })
-    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip this question' })) })
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip the check' })) })
     expect(screen.getByText('Hang tight, almost there')).toBeTruthy()
     expect(screen.getByText(/We're preparing your reviewers/)).toBeTruthy()
     expect(router.replace).not.toHaveBeenCalled()
     await act(async () => { resolveSync() })
   })
 
-  it('sync resolving while the gate is visible continues to the tour', async () => {
+  it('sync resolving while the gate is visible continues to Today', async () => {
     let resolveSync!: () => void
     const pending = new Promise<void>(res => { resolveSync = res })
     await advanceToCheck({ syncImpl: () => pending })
-    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip this question' })) })
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip the check' })) })
     await act(async () => { resolveSync(); await Promise.resolve() })
-    expect(router.replace).toHaveBeenCalledWith('/tour?from=onboarding')
+    expect(router.replace).toHaveBeenCalledWith('/(tabs)')
   })
 
   it('sync error explains itself, and Try again / Continue anyway both work', async () => {
     let rejectSync!: (e: Error) => void
     const failing = new Promise<void>((_, rej) => { rejectSync = rej })
     await advanceToCheck({ syncImpl: () => failing })
-    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip this question' })) })
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip the check' })) })
     await act(async () => { rejectSync(new Error('network')); await Promise.resolve() })
     expect(screen.getByText("That didn't load")).toBeTruthy()
     expect(screen.getByText(/check your internet connection/i)).toBeTruthy()
@@ -450,33 +522,34 @@ describe('Onboarding: goals and the readiness gate', () => {
     expect(syncOnLaunch.mock.calls.length).toBeGreaterThan(before)
   })
 
-  it('Continue anyway from the error state still shows the tour first', async () => {
+  it('Continue anyway from the error state goes to Today', async () => {
     let rejectSync!: (e: Error) => void
     const failing = new Promise<void>((_, rej) => { rejectSync = rej })
     await advanceToCheck({ syncImpl: () => failing })
-    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip this question' })) })
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip the check' })) })
     await act(async () => { rejectSync(new Error('network')); await Promise.resolve() })
     await act(async () => { fireEvent.press(screen.getByRole('button', { name: /Continue anyway/ })) })
-    expect(router.replace).toHaveBeenCalledWith('/tour?from=onboarding')
+    expect(router.replace).toHaveBeenCalledWith('/(tabs)')
   })
 
-  it('the tour shows only once: a student who has seen it goes straight to Today', async () => {
-    // Resumes on the last step (the quick check) with a tour already seen.
-    mockSavedSettings = [{
-      id: 1, fullName: 'Test', gradeLevel: 11, onboardingStep: 'goals', tourSeenAt: 1_758_000_000_000,
-      targetExams: '[{"schoolId":"upd","schoolName":"UP","examAcronym":"UPCAT"}]',
-    }]
-    await renderFresh()
-    expect(screen.getByText('Step 4 of 4')).toBeTruthy()
-    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip this question' })) })
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/(tabs)'))
-    expect(router.replace).not.toHaveBeenCalledWith('/tour?from=onboarding')
+  it('a slow download offers a way in after a few seconds', async () => {
+    await advanceToCheck({ syncImpl: () => new Promise<void>(() => {}) })
+    jest.useFakeTimers()
+    try {
+      act(() => { fireEvent.press(screen.getByRole('button', { name: 'Skip the check' })) })
+      expect(screen.queryByRole('button', { name: 'Continue while it loads' })).toBeNull()
+      act(() => { jest.advanceTimersByTime(5000) })
+      fireEvent.press(screen.getByRole('button', { name: 'Continue while it loads' }))
+      expect(router.replace).toHaveBeenCalledWith('/(tabs)')
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
-  it('finishing after sync already resolved goes straight to the tour', async () => {
+  it('finishing after sync already resolved goes straight to Today', async () => {
     await advanceToCheck({ syncImpl: () => Promise.resolve() })
-    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip this question' })) })
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/tour?from=onboarding'))
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip the check' })) })
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/(tabs)'))
     expect(screen.queryByText('Hang tight, almost there')).toBeNull()
     // Marked finished, so a relaunch never re-enters the flow.
     const steps = mockInserts.filter(i => i.table === userSettings).map(i => i.values.onboardingStep)
@@ -485,7 +558,7 @@ describe('Onboarding: goals and the readiness gate', () => {
 
   it('the whole flow never asks for or writes sensitive or scholarship details', async () => {
     await advanceToCheck({ syncImpl: () => Promise.resolve() })
-    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip this question' })) })
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Skip the check' })) })
     const writes = mockInserts.filter(i => i.table === userSettings).map(i => i.values)
     for (const key of ['sensitiveConsentAt', 'sensitiveWithdrawnAt', 'incomeBracket', 'gwa', 'province', 'school', 'targetCourses']) {
       for (const w of writes) expect(w).not.toHaveProperty(key)
@@ -493,15 +566,43 @@ describe('Onboarding: goals and the readiness gate', () => {
   })
 })
 
+/** Picks the first option of every question and confirms it; returns how many there were. */
+async function answerAll() {
+  for (let n = 0; n < 10; n++) {
+    const option = screen.queryByRole('radio', { name: /^Option A/ })
+    if (!option) return n
+    fireEvent.press(option)
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: /^(Next|See my starting point)$/ })) })
+  }
+  return 10
+}
+
+describe('Onboarding: the quick check', () => {
+  it('is never longer than five questions', async () => {
+    await advanceToCheck({ syncImpl: () => Promise.resolve() })
+    expect(await answerAll()).toBe(5)
+  })
+
+  it('a pick waits for Next, can be changed, and Back shows it again', async () => {
+    await advanceToCheck({ syncImpl: () => Promise.resolve() })
+    const next = () => screen.getByRole('button', { name: 'Next' })
+    expect(aria(next(), 'aria-disabled')).toBe(true)
+    fireEvent.press(screen.getByRole('radio', { name: /^Option A/ }))
+    fireEvent.press(screen.getByRole('radio', { name: /^Option B/ }))
+    expect(screen.getByText(/Question 1 of 5/)).toBeTruthy()
+    expect(aria(screen.getByRole('radio', { name: /^Option A/ }), 'aria-checked')).toBe(false)
+    await act(async () => { fireEvent.press(next()) })
+    expect(screen.getByText(/Question 2 of 5/)).toBeTruthy()
+    fireEvent.press(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByText(/Question 1 of 5/)).toBeTruthy()
+    expect(aria(screen.getByRole('radio', { name: /^Option B/ }), 'aria-checked')).toBe(true)
+  })
+})
+
 describe('Onboarding: quick check results', () => {
   it('shows a neutral starting point, never a pass/fail verdict', async () => {
     await advanceToCheck({ syncImpl: () => Promise.resolve() })
-    // Answer every question with the first option.
-    for (let i = 0; i < 40; i++) {
-      const options = screen.queryAllByRole('button', { name: /^Option A/ })
-      if (options.length === 0) break
-      fireEvent.press(options[0]!)
-    }
+    await answerAll()
     expect(screen.getByRole('header', { name: 'Your starting point' })).toBeTruthy()
     expect(screen.queryByText(/fail|pass|Assessment Complete/i)).toBeNull()
     expect(screen.getByRole('button', { name: /Start studying/ })).toBeTruthy()
@@ -520,7 +621,24 @@ function savedConsentWrites() {
 describe('Onboarding: "Before we start" consent step', () => {
   beforeEach(() => { mockConsented = false })
 
-  it('is the first screen for a new student, with the three controls unticked', async () => {
+  it('a brand-new student meets the story first; anyone resuming does not', async () => {
+    const view = render(<OnboardingScreen />)
+    await flush()
+    expect(screen.getByTestId('story-intro')).toBeTruthy()
+    // One screen at a time: the form is not behind it for a screen reader to find.
+    expect(screen.queryByText('Before we start')).toBeNull()
+    await skipStory()
+    expect(screen.queryByTestId('story-intro')).toBeNull()
+    expect(screen.getByRole('header', { name: 'Before we start' })).toBeTruthy()
+    view.unmount()
+
+    mockSavedSettings = [{ id: 1, fullName: 'Juan', gradeLevel: 11, onboardingStep: 'grade' }]
+    render(<OnboardingScreen />)
+    await flush()
+    expect(screen.queryByTestId('story-intro')).toBeNull()
+  })
+
+  it('is the first step for a new student, with the three controls unticked', async () => {
     await renderFresh()
     expect(screen.getByRole('header', { name: 'Before we start' })).toBeTruthy()
     expect(screen.getByText('Step 1 of 4')).toBeTruthy()
@@ -640,8 +758,7 @@ describe('Onboarding: iOS language (P4)', () => {
 
   it('every step has exactly one primary action, and the whole flow still saves every field', async () => {
     mockUpCatalog()
-    const { UNSAFE_root } = render(<OnboardingScreen />)
-    await flush()
+    const { UNSAFE_root } = await renderFresh()
 
     // 1. Consent
     expect(screen.getByRole('header', { name: 'Before we start' })).toBeTruthy()
@@ -664,9 +781,10 @@ describe('Onboarding: iOS language (P4)', () => {
     await act(async () => { pressContinue(); await Promise.resolve() })
     await flush()
 
-    // 4. Quick check: optional, Skip finishes (no maroon primary on a question)
+    // The ticket, then 4. Quick check: optional, Skip finishes
+    await pressOnTicket('Start the warm-up')
     expect(screen.getByRole('header', { name: CHECK })).toBeTruthy()
-    expect(countPrimaryActions(UNSAFE_root)).toBeLessThanOrEqual(1)
+    expect(countPrimaryActions(UNSAFE_root)).toBe(1)
 
     const writes = mockInserts.filter(i => i.table === userSettings).map(i => i.values)
     const merged = Object.assign({}, ...writes)

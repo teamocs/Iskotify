@@ -89,15 +89,6 @@ export function parseTourSource(v: unknown): TourSource {
   return s === 'onboarding' || s === 'help' || s === 'settings' ? s : 'replay'
 }
 
-/**
- * Where finishing onboarding goes. The tour opens automatically only the
- * first time (tour_seen_at = 0); returning students are never routed here by
- * the launch gates, which only look at the profile and focus.
- */
-export function afterOnboardingHref(tourSeenAt: number | null | undefined): string {
-  return tourSeenAt && tourSeenAt > 0 ? '/(tabs)' : '/tour?from=onboarding'
-}
-
 export type TourExit =
   | { method: 'replace'; href: string }
   | { method: 'dismissTo'; href: string }
