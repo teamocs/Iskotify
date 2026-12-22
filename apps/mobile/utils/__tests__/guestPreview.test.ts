@@ -42,8 +42,8 @@ describe('guestExamCaption', () => {
 
 describe('guestDiagnosticHref', () => {
   it('opens the existing diagnostic for the chosen exam', () => {
-    expect(guestDiagnosticHref('upcat')).toBe('/practice/diagnostic?exam=upcat')
-    expect(guestDiagnosticHref('a b')).toBe('/practice/diagnostic?exam=a%20b')
+    expect(guestDiagnosticHref('upcat')).toBe('/practice/diagnostic?exam=upcat&begin=1')
+    expect(guestDiagnosticHref('a b')).toBe('/practice/diagnostic?exam=a%20b&begin=1')
   })
 })
 

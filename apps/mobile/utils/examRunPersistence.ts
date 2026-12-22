@@ -36,6 +36,26 @@ export function isRunExpired(run: { endTime: number | null }, now: number): bool
   return run.endTime != null && run.endTime <= now
 }
 
+/**
+ * A practice run's clock stops when the student leaves: the time left is what was
+ * left at the last save, counted again from `now`. (A mock's clock keeps running,
+ * so a mock is resumed with its saved end time as it is.)
+ */
+export function thawRun<R extends { endTime: number | null; updatedAt: number }>(run: R, now: number): R {
+  return run.endTime == null ? run : { ...run, endTime: now + (run.endTime - run.updatedAt) }
+}
+
+/** Clock time a practice run has used: what counts as study time, however long the breaks were. */
+export function clockUsedMs(limitMs: number, endTime: number | null, now: number): number {
+  return Math.max(0, Math.min(limitMs, limitMs - ((endTime ?? now) - now)))
+}
+
+/** "12 minutes left" on a run's clock, never less than a minute. */
+export function timeLeftLabel(run: { endTime: number | null }, now: number): string {
+  const minutes = Math.max(1, Math.round(((run.endTime ?? now) - now) / 60_000))
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`
+}
+
 /** JSON.parse that never throws — falls back on null/undefined/invalid input. */
 export function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback

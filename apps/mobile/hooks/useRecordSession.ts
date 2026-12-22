@@ -16,6 +16,8 @@ export interface SessionParams {
   score: number
   total: number
   startTime: number
+  /** Time actually spent, when the run could stop its clock (else completedAt - startTime). */
+  activeMs?: number
   subtest?: string
   kind: SessionKind
   /** Shared by every row of one sitting (mock/diagnostic write one row per
@@ -45,7 +47,7 @@ export function buildSessionRecord(params: SessionParams): SessionRecord {
     deckId: params.deckId,
     score: params.score,
     total: params.total,
-    durationSecs: Math.round((completedAt - params.startTime) / 1000),
+    durationSecs: Math.round((params.activeMs ?? completedAt - params.startTime) / 1000),
     completedAt,
     subtest: params.subtest ?? null,
     kind: params.kind,

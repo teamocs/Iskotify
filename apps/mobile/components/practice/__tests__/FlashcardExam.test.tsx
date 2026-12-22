@@ -10,7 +10,7 @@ import type { QuizQuestion } from '../../../utils/mcDistractors'
  *  way a student who taps through the confirmation would. */
 async function reviewAndConfirmSubmit() {
   fireEvent.press(screen.getByText('Review'))
-  fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+  fireEvent.press(await screen.findByRole('button', { name: /submit quiz/i }))
   const alertSpy = Alert.alert as jest.Mock
   const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
   const buttons = call[2] as { text: string; onPress?: () => void }[]
@@ -301,7 +301,7 @@ describe('FlashcardExam', () => {
 
     t += 5000 // idle time on the results screen before retaking
     await act(async () => {
-      fireEvent.press(screen.getByText('Retake exam'))
+      fireEvent.press(screen.getByText('Retake quiz'))
     })
 
     tick(); fireEvent.press(screen.getByText('4'))
@@ -354,7 +354,7 @@ describe('FlashcardExam', () => {
     fireEvent.press(screen.getByText('Blue'))
 
     fireEvent.press(screen.getByText('Review'))
-    fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+    fireEvent.press(await screen.findByRole('button', { name: /submit quiz/i }))
     const alertSpy = Alert.alert as jest.Mock
     const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
     const confirmSubmit = buttons.find(b => b.text.toLowerCase() === 'submit')!.onPress!
@@ -367,7 +367,7 @@ describe('FlashcardExam', () => {
     expect(mockRecordProgress).toHaveBeenCalledTimes(1)
   })
 
-  it('4. "Retake exam" returns to Q1', async () => {
+  it('4. "Retake quiz" returns to Q1', async () => {
     render(<FlashcardExam {...DEFAULT_PROPS} />)
 
     // Answer all and submit
@@ -380,7 +380,7 @@ describe('FlashcardExam', () => {
 
     // On results — press Retake
     await act(async () => {
-      fireEvent.press(screen.getByText('Retake exam'))
+      fireEvent.press(screen.getByText('Retake quiz'))
     })
 
     // Back to Q1
@@ -465,7 +465,7 @@ describe('FlashcardExam', () => {
     fireEvent.press(screen.getByText('Review'))
 
     expect(mockRecordAttempts).not.toHaveBeenCalled()
-    expect(await screen.findByRole('button', { name: /submit exam/i })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /submit quiz/i })).toBeTruthy()
   })
 
   // ── Fix 3: neutral results ──────────────────────────────────────────────────
@@ -483,7 +483,7 @@ describe('FlashcardExam', () => {
     expect(tree).not.toContain('keep practicing')
     // P4: one primary "Review N answers" (the wrong and skipped ones), a tinted retake.
     expect(screen.getByText('Review 1 answer')).toBeTruthy()
-    expect(screen.getByText('Retake exam')).toBeTruthy()
+    expect(screen.getByText('Retake quiz')).toBeTruthy()
   })
 
   it('the flag marks a question for review: the overview says so, and it reports nothing', async () => {
@@ -527,7 +527,7 @@ describe('FlashcardExam focus-mode frame (redesign M3)', () => {
   it('has a 44pt, named Exit control that calls onExit', () => {
     const onExit = jest.fn()
     render(<FlashcardExam {...DEFAULT_PROPS} onExit={onExit} />)
-    const exit = screen.getByRole('button', { name: 'Exit exam' })
+    const exit = screen.getByRole('button', { name: 'Leave quiz' })
     expect(flat(exit).minWidth ?? flat(exit).width).toBeGreaterThanOrEqual(44)
     fireEvent.press(exit)
     expect(onExit).toHaveBeenCalled()
@@ -539,7 +539,7 @@ describe('FlashcardExam focus-mode frame (redesign M3)', () => {
     render(<FlashcardExam {...DEFAULT_PROPS} onExit={onExit} />)
     fireEvent.press(screen.getAllByRole('radio')[0]!)
     expect(mockUsePreventLeave).toHaveBeenLastCalledWith(true, expect.any(Function))
-    fireEvent.press(screen.getByRole('button', { name: 'Exit exam' }))
+    fireEvent.press(screen.getByRole('button', { name: 'Leave quiz' }))
     expect(onExit).not.toHaveBeenCalled()
     const buttons = alertSpy.mock.calls.at(-1)![2] as { text: string; onPress?: () => void }[]
     act(() => { buttons.find(b => b.text === 'Leave')!.onPress!() })
@@ -596,7 +596,7 @@ describe('FlashcardExam focus-mode frame (redesign M3)', () => {
     render(<FlashcardExam {...DEFAULT_PROPS} onExit={onExit} />)
     fireEvent.press(screen.getByText('4')) // submit is blocked until something is answered
     fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
-    fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+    fireEvent.press(await screen.findByRole('button', { name: /submit quiz/i }))
     const alertSpy = Alert.alert as jest.Mock
     const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
     await act(async () => { buttons.find(b => b.text === 'Submit')!.onPress!() })
@@ -654,7 +654,7 @@ describe('FlashcardExam — logic audit A6', () => {
     fireEvent.press(screen.getByText('Skip'))
     fireEvent.press(screen.getByText('Review'))
     expect(await screen.findByText(/answer at least one question/i)).toBeTruthy()
-    const btn = screen.getByRole('button', { name: /submit exam/i })
+    const btn = screen.getByRole('button', { name: /submit quiz/i })
     expect(aria(btn, 'aria-disabled')).toBe(true)
     fireEvent.press(btn)
     expect(mockRecordProgress).not.toHaveBeenCalled()
@@ -709,7 +709,7 @@ describe('FlashcardExam — logic audit A6', () => {
     expect(first.kind).toBe('flashcard')
 
     t += 5000
-    await act(async () => { fireEvent.press(screen.getByText('Retake exam')) })
+    await act(async () => { fireEvent.press(screen.getByText('Retake quiz')) })
     answerAll()
     t += 100
     await reviewAndConfirmSubmit()

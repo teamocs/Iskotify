@@ -12,7 +12,7 @@ const mockPush = jest.fn()
 const mockReplace = jest.fn()
 const mockBack = jest.fn()
 let mockCanGoBack = true
-let mockSearchParams: { subject?: string | string[]; exam?: string | string[] } = {}
+let mockSearchParams: { subject?: string | string[]; exam?: string | string[]; begin?: string } = {}
 
 // Batch D: which exam the diagnostic samples is resolved from the focus list +
 // runnable blueprints; defaults (no focus, nothing runnable) keep the UPCAT diagnostic.
@@ -39,7 +39,8 @@ jest.mock('../../../../services/practiceSignals', () => ({
 
 jest.mock('expo-router', () => ({
   router: { push: (...a: unknown[]) => mockPush(...a), replace: (...a: unknown[]) => mockReplace(...a), back: () => mockBack(), canGoBack: () => mockCanGoBack },
-  useLocalSearchParams: () => mockSearchParams,
+  // Straight into the run, as from /try; the start page has its own tests (begin: undefined).
+  useLocalSearchParams: () => ({ begin: '1', ...mockSearchParams }),
 }))
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -96,7 +97,7 @@ jest.mock('../../../../hooks/useDb', () => {
  *  directly — drives that flow through to an actual submit() call. */
 async function reviewAndConfirmSubmit(alertSpy: jest.SpyInstance) {
   fireEvent.press(screen.getByText('Review'))
-  fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+  fireEvent.press(await screen.findByRole('button', { name: /submit diagnostic/i }))
   const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
   const buttons = call[2] as { text: string; onPress?: () => void }[]
   await act(async () => {
@@ -317,7 +318,7 @@ describe('DiagnosticExam', () => {
     fireEvent.press(screen.getByText('Review'))
 
     expect(mockRecordAttempts).not.toHaveBeenCalled()
-    expect(await screen.findByRole('button', { name: /submit exam/i })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /submit diagnostic/i })).toBeTruthy()
   })
 
   // ── Fix 1: leave-confirmation + persistence ────────────────────────────────
@@ -326,8 +327,8 @@ describe('DiagnosticExam', () => {
     mockGuest = { mode, catalogReady: true }
     mockSearchParams = { subject: 'Mathematics' }
     render(<DiagnosticExam />)
-    fireEvent.press(await screen.findByRole('button', { name: 'Leave exam' }))
-    expect(alertSpy).toHaveBeenCalledWith('Leave the exam?', 'Your progress is saved.', expect.any(Array))
+    fireEvent.press(await screen.findByRole('button', { name: 'Leave diagnostic' }))
+    expect(alertSpy).toHaveBeenCalledWith('Leave the diagnostic?', 'Your answers are saved, and the clock stops until you come back.', expect.any(Array))
     expect(mockReplace).not.toHaveBeenCalled()
     const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
     await act(async () => { buttons.find(b => b.text === 'Leave')!.onPress!() })
@@ -348,7 +349,7 @@ describe('DiagnosticExam', () => {
     const onAttemptLeave = mockUsePreventLeave.mock.calls[mockUsePreventLeave.mock.calls.length - 1]![1] as () => void
     act(() => onAttemptLeave())
 
-    expect(alertSpy).toHaveBeenCalledWith('Leave the exam?', 'Your progress is saved.', expect.any(Array))
+    expect(alertSpy).toHaveBeenCalledWith('Leave the diagnostic?', 'Your answers are saved, and the clock stops until you come back.', expect.any(Array))
     const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
     await act(async () => { buttons.find(b => b.text === 'Leave')!.onPress!() })
     await waitFor(() => expect(mockBack).toHaveBeenCalled())
@@ -449,7 +450,7 @@ describe('DiagnosticExam', () => {
     fireEvent.press(screen.getByText('a'))
 
     fireEvent.press(screen.getByText('Review'))
-    fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+    fireEvent.press(await screen.findByRole('button', { name: /submit diagnostic/i }))
     const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
     const buttons = call[2] as { text: string; onPress?: () => void }[]
 
@@ -505,6 +506,71 @@ describe('DiagnosticExam', () => {
   })
 
   // ── Redesign M3: the focus-mode frame shared with exam/[slug].tsx ──────────
+  // ── UX audit F13: the clock never starts before the student does ──────────
+  describe('F13: start page and a clock that stops when you leave', () => {
+    const ROWS = [1, 2].map(n => ({ questionId: `S${n}`, subtest: 'Science', questionText: `Sci Q${n}`, options: JSON.stringify(['a', 'b', 'c', 'd']), correctIndex: 0, explanation: '', setId: null }))
+    const savedRun = (over: object) => ({
+      runKey: 'diagnostic:Science', kind: 'diagnostic', slug: 'Science', mode: '',
+      questionIds: ['S1', 'S2'], sectionNames: ['Science', 'Science'], answers: { 0: 1 }, idx: 1, sectionIdx: 0, floorIdx: 0,
+      sectionEndTime: null, startedAt: Date.now() - 60 * 60_000, ...over,
+    })
+    beforeEach(() => { mockBankRows = ROWS })
+
+    it('shows the length and what it covers first; no clock and nothing saved until Start', async () => {
+      mockSearchParams = { subject: 'Science', begin: undefined }
+      render(<DiagnosticExam />)
+      expect(await screen.findByRole('header', { name: 'Science diagnostic' })).toBeTruthy()
+      expect(screen.getByLabelText('Questions: 2')).toBeTruthy()
+      expect(screen.getByLabelText('Time: 2 min')).toBeTruthy()
+      expect(screen.getByText('2 questions')).toBeTruthy()
+      expect(screen.queryByRole('timer')).toBeNull()
+      expect(mockSaveRun).not.toHaveBeenCalled()
+
+      const tapped = Date.now()
+      fireEvent.press(screen.getByRole('button', { name: 'Start' }))
+      await waitFor(() => expect(screen.getByText('Question 1 of 2')).toBeTruthy())
+      await waitFor(() => expect(mockSaveRun).toHaveBeenCalled())
+      const saved = mockSaveRun.mock.calls[0]![0]
+      expect(saved.startedAt).toBeGreaterThanOrEqual(tapped)
+      expect(saved.endTime).toBeGreaterThanOrEqual(tapped + 2 * 60_000)
+    })
+
+    it('coming back an hour later resumes with the time that was left', async () => {
+      mockSearchParams = { subject: 'Science' }
+      const left = Date.now() - 60 * 60_000
+      mockLoadRun.mockResolvedValue(savedRun({ updatedAt: left, endTime: left + 90_000 }))
+      render(<DiagnosticExam />)
+      expect(await screen.findByText(/the clock stopped when you left: 2 minutes left\.$/)).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: 'Resume where you left off' }))
+      await waitFor(() => expect(screen.getByText('Sci Q2')).toBeTruthy())
+      await waitFor(() => expect(mockSaveRun).toHaveBeenCalled())
+      const end = mockSaveRun.mock.calls.at(-1)![0].endTime
+      expect(end - Date.now()).toBeGreaterThan(80_000)
+      expect(end - Date.now()).toBeLessThanOrEqual(90_000)
+
+      // The hour away is not study time: 2 minutes on the clock, 90 seconds still left.
+      await reviewAndConfirmSubmit(alertSpy)
+      await waitFor(() => expect(mockRecordSession).toHaveBeenCalled())
+      const { activeMs } = (mockRecordSession.mock.calls as unknown as [{ activeMs: number }][])[0]![0]
+      expect(activeMs).toBeGreaterThanOrEqual(30_000)
+      expect(activeMs).toBeLessThan(45_000)
+    })
+
+    it('saves once more on leaving, so the clock counts from that moment', async () => {
+      mockSearchParams = { subject: 'Science' }
+      render(<DiagnosticExam />)
+      await waitFor(() => expect(screen.getByText('Question 1 of 2')).toBeTruthy())
+      await waitFor(() => expect(mockSaveRun).toHaveBeenCalled())
+      mockSaveRun.mockClear()
+      const [, onAttemptLeave] = mockUsePreventLeave.mock.calls.at(-1)!
+      act(() => onAttemptLeave())
+      const buttons = alertSpy.mock.calls.at(-1)![2] as { text: string; onPress?: () => void }[]
+      await act(async () => { buttons.find(b => b.text === 'Leave')!.onPress!() })
+      expect(mockSaveRun).toHaveBeenCalledTimes(1)
+      expect(mockBack).toHaveBeenCalled()
+    })
+  })
+
   describe('focus-mode frame (redesign M3)', () => {
     const flat = (el: any) => Object.assign({}, ...[el.props.style].flat(Infinity).filter(Boolean))
     const TWO = [
@@ -579,7 +645,7 @@ describe('DiagnosticExam', () => {
 
     it('has a 44pt, named Leave control', async () => {
       await start()
-      const leave = screen.getByRole('button', { name: 'Leave exam' })
+      const leave = screen.getByRole('button', { name: 'Leave diagnostic' })
       expect(flat(leave).minWidth ?? flat(leave).width).toBeGreaterThanOrEqual(44)
     })
 
@@ -618,7 +684,7 @@ describe('DiagnosticExam', () => {
     it('shows results on a titled page', async () => {
       await start()
       fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
-      fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+      fireEvent.press(await screen.findByRole('button', { name: /submit diagnostic/i }))
       const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]![2] as { text: string; onPress?: () => void }[]
       await act(async () => { buttons.find(b => b.text === 'Submit')!.onPress!() })
       expect(await screen.findByRole('header', { name: 'Diagnostic results' })).toBeTruthy()

@@ -105,7 +105,7 @@ const row = (questionId: string, questionText: string, over: Record<string, unkn
 
 async function reviewAndConfirmSubmit(alertSpy: jest.SpyInstance) {
   fireEvent.press(screen.getByText('Review'))
-  fireEvent.press(await screen.findByRole('button', { name: /submit exam/i }))
+  fireEvent.press(await screen.findByRole('button', { name: /submit drill/i }))
   const call = alertSpy.mock.calls[alertSpy.mock.calls.length - 1]!
   const buttons = call[2] as { text: string; onPress?: () => void }[]
   await act(async () => {

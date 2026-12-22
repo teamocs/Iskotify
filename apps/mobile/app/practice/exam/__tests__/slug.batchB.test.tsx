@@ -140,6 +140,7 @@ describe('BlueprintExam: Batch B', () => {
       })
       render(<BlueprintExam />)
       await waitFor(() => expect(screen.getByText('Resume where you left off')).toBeTruthy())
+      expect(screen.getByText('Your saved mock kept its clock running: 14 minutes left.')).toBeTruthy()
       fireEvent.press(screen.getByText('Resume where you left off'))
       await waitFor(() => expect(screen.getByText('B2?')).toBeTruthy())
       await waitFor(() => {
@@ -481,7 +482,7 @@ describe('BlueprintExam: Batch B', () => {
       mockCanGoBack = false
       await startFull()
       fireEvent.press(screen.getByRole('button', { name: 'Leave exam' }))
-      expect(alertSpy).toHaveBeenCalledWith('Leave the exam?', 'Your progress is saved.', expect.any(Array))
+      expect(alertSpy).toHaveBeenCalledWith('Leave the mock exam?', 'Your answers are saved, but the clock keeps running.', expect.any(Array))
       expect(mockRouterReplace).not.toHaveBeenCalled()
       await confirmLast()
       expect(mockRouterReplace).toHaveBeenCalledTimes(1)
