@@ -16,10 +16,7 @@ vi.mock('next/image', () => ({
   default: ({ alt, src }: { alt: string; src: string }) => React.createElement('img', { alt, src }),
 }))
 // The metadata test reads app/layout.tsx's metadataBase; its fonts need a stand-in.
-vi.mock('next/font/google', () => ({
-  Outfit: () => ({ variable: 'font-heading' }),
-  Lexend: () => ({ variable: 'font-body' }),
-}))
+vi.mock('next/font/local', () => ({ default: () => ({ variable: 'font-local' }) }))
 vi.mock('next/link', () => ({
   default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) =>
     React.createElement('a', { href, className }, children),

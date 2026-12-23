@@ -1,22 +1,28 @@
 import type { Metadata, Viewport } from "next";
-import { Outfit, Lexend } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
 /*
  * Self-hosted through next/font: the files are served from our own origin,
  * preloaded, and carry a size-adjusted fallback, so there is no render-blocking
  * request to fonts.googleapis.com and no layout shift when the face swaps in.
+ *
+ * The files live in ./fonts (Google's variable fonts cut to Latin letters) and
+ * not in next/font/google: that downloads them during every build, and a bad
+ * answer from Google failed the build twice on 2026-12-23. The weight ranges
+ * are the weights the site has always used; keep them, they decide how bold
+ * text looks.
  */
-const outfit = Outfit({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
+const outfit = localFont({
+  src: "./fonts/Outfit.woff2",
+  weight: "400 900",
   variable: "--font-heading",
   display: "swap",
 });
 
-const lexend = Lexend({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
+const lexend = localFont({
+  src: "./fonts/Lexend.woff2",
+  weight: "300 600",
   variable: "--font-body",
   display: "swap",
 });
