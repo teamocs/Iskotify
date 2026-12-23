@@ -4,7 +4,6 @@ import { FloatingTabBar } from '../../components/navigation/FloatingTabBar'
 import { TabBarScrollProvider } from '../../components/navigation/TabBarScrollContext'
 import { SceneBlurTarget } from '../../components/navigation/SceneBlurTarget'
 import { useTabShell } from '../../components/navigation/useTabShell'
-import { EdgeSwipeNavigator } from '../../components/EdgeSwipeNavigator'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { SidebarNav } from '../../components/web/SidebarNav'
 import { motion } from '../../theme/tokens'
@@ -48,7 +47,6 @@ export default function TabLayout() {
   // (screenLayout) so the bar's glass can blur it; list cells never blur.
   return (
     <TabBarScrollProvider barHostsSearch={!isDesktopWeb}>
-    <EdgeSwipeNavigator enabled={!isDesktopWeb}>
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor }}>
         {isDesktopWeb ? <SidebarNav /> : null}
         <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
@@ -74,7 +72,6 @@ export default function TabLayout() {
           </View>
         </View>
       </View>
-    </EdgeSwipeNavigator>
     </TabBarScrollProvider>
   )
 }

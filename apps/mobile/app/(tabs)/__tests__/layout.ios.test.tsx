@@ -2,8 +2,8 @@
  * The iOS tab layout (app/(tabs)/_layout.ios.tsx, iOS redesign P2b): native
  * tabs draw the system bar (Liquid Glass on iOS 26, the classic bar on 18),
  * minimize it on scroll, and give Search the system search role. The
- * floating bar, its scroll provider, the Android blur targets and the
- * edge-swipe navigator are not part of it.
+ * floating bar, its scroll provider and the Android blur targets are not part
+ * of it.
  */
 import React from 'react'
 import { Platform } from 'react-native'
@@ -13,7 +13,6 @@ type Props = Record<string, unknown> & { children?: React.ReactNode }
 const mockCalls: { tabs: Props | null; triggers: Props[]; icons: Props[]; labels: string[] } = {
   tabs: null, triggers: [], icons: [], labels: [],
 }
-let mockSwipeRendered = false
 let mockScrollProviderRendered = false
 
 jest.mock('expo-router/unstable-native-tabs', () => {
@@ -49,9 +48,6 @@ jest.mock('../../../components/SyncErrorBanner', () => ({
 jest.mock('../../../components/navigation/FloatingTabBar', () => ({
   FloatingTabBar: () => require('react').createElement(require('react-native').Text, null, 'bottom-tab-bar'),
 }))
-jest.mock('../../../components/EdgeSwipeNavigator', () => ({
-  EdgeSwipeNavigator: ({ children }: { children: React.ReactNode }) => { mockSwipeRendered = true; return children },
-}))
 jest.mock('../../../components/navigation/TabBarScrollContext', () => ({
   ...jest.requireActual('../../../components/navigation/TabBarScrollContext'),
   TabBarScrollProvider: ({ children }: { children: React.ReactNode }) => { mockScrollProviderRendered = true; return children },
@@ -66,7 +62,6 @@ beforeEach(() => {
   mockCalls.triggers = []
   mockCalls.icons = []
   mockCalls.labels = []
-  mockSwipeRendered = false
   mockScrollProviderRendered = false
   mockSyncOnLaunch.mockClear()
 })
@@ -116,12 +111,11 @@ describe('iOS tab layout (native tabs)', () => {
     expect(mockSyncOnLaunch).toHaveBeenCalledWith(mockDb)
   })
 
-  it('leaves out the floating bar, its scroll provider and edge-swipe navigation', () => {
+  it('leaves out the floating bar and its scroll provider', () => {
     render(<TabLayout />)
     expect(screen.getByTestId('native-tabs')).toBeTruthy()
     expect(screen.queryByText('bottom-tab-bar')).toBeNull()
     expect(mockScrollProviderRendered).toBe(false)
-    expect(mockSwipeRendered).toBe(false)
   })
 })
 

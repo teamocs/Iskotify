@@ -42,7 +42,7 @@ jest.mock('../../services/studyPlan', () => ({
   // Success mode returns today's saved plan, so no generation is needed.
   getPlanItemsForDate: () => (mockFail
     ? Promise.reject(new Error('x'))
-    : Promise.resolve([{ id: 1, kind: 'diagnostic', refId: '', targetCount: 1, completedAt: null }])),
+    : Promise.resolve([{ id: 1, kind: 'topic_practice', refId: 't1', targetCount: 8, completedAt: null }])),
   persistPlanItems: () => Promise.resolve(),
   markPlanItemDone: () => Promise.resolve(),
   getTomorrowDueSrsCount: () => Promise.resolve(0),

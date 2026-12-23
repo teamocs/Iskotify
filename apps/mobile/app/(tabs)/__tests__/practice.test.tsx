@@ -10,9 +10,11 @@ import { primaryActions } from '../../../test-utils/primaryActions'
 // lists. Readiness grids, My Focus and AI feedback moved out (Today and
 // Progress own them).
 
+/** What the screen does each time the tab is opened again. */
+const mockFocusCb: { current: (() => void) | null } = { current: null }
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
-  useFocusEffect: jest.fn(),
+  useFocusEffect: (cb: any) => { mockFocusCb.current = cb },
 }))
 
 jest.mock('../../../hooks/useProfileName', () => ({
@@ -77,10 +79,16 @@ jest.mock('../../../services/practiceSignals', () => ({
   hasReviewContent: (...a: any[]) => mockHasReviewContent(...a),
 }))
 
-const mockLoadRun = jest.fn()
-jest.mock('../../../hooks/useExamRunPersistence', () => ({
-  useExamRunPersistence: () => ({ loadRun: (...a: any[]) => mockLoadRun(...a), saveRun: jest.fn(), clearRun: jest.fn() }),
+const mockRuns = { value: new Map<string, any>(), resume: null as any }
+const mockRefreshRuns = jest.fn().mockResolvedValue(undefined)
+jest.mock('../../../hooks/useUnfinishedMocks', () => ({
+  useUnfinishedMocks: () => ({ runs: mockRuns.value, resume: mockRuns.resume, refresh: mockRefreshRuns }),
 }))
+
+// Today's plan: nothing planned unless a test says so, so Practice's own pick shows.
+const mockPlan = { value: {} as any }
+const noPlan = { items: [] as any[], loading: false, error: false, allDone: false, tomorrowItemCount: 0, refresh: jest.fn().mockResolvedValue(undefined) }
+jest.mock('../../../hooks/useStudyPlan', () => ({ useStudyPlan: () => mockPlan.value }))
 
 jest.mock('../../../services/queryCache', () => ({
   cachedQuery: async (_key: string, _ttl: number, fetcher: () => Promise<any>) => fetcher(),
@@ -120,7 +128,9 @@ describe('PracticeScreen (redesign M2)', () => {
     mockListPublishedBlueprints.mockReset().mockResolvedValue([])
     mockGetDueCounts.mockReset().mockResolvedValue({ total: 0, byTopic: {} })
     mockGetSubjectPct.mockReset().mockResolvedValue([])
-    mockLoadRun.mockReset().mockResolvedValue(null)
+    mockRuns.value = new Map()
+    mockRuns.resume = null
+    mockPlan.value = noPlan
     mockCreateDeck.mockClear()
     mockFocusListings.splice(0)
     mockFocusLoaded.value = true
@@ -283,16 +293,16 @@ describe('PracticeScreen (redesign M2)', () => {
   describe('next step', () => {
     it('offers the diagnostic to a brand-new student', async () => {
       await renderSettled()
-      expect(screen.getByRole('header', { name: 'Find your starting point' })).toBeTruthy()
-      fireEvent.press(screen.getByRole('button', { name: 'Take the diagnostic' }))
+      expect(screen.getByText('Find your starting point')).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: /^Take the diagnostic/ }))
       expect(router.push).toHaveBeenCalledWith('/practice/diagnostic')
     })
 
     it('no longer offers the diagnostic once it was taken: a short UPCAT drill instead', async () => {
       mockHasTakenDiagnostic.mockResolvedValue(true)
       await renderSettled()
-      await waitFor(() => expect(screen.getByRole('header', { name: 'Keep your skills sharp' })).toBeTruthy(), { timeout: 10_000 })
-      expect(screen.queryByRole('button', { name: 'Take the diagnostic' })).toBeNull()
+      await waitFor(() => expect(screen.getByText('Keep your skills sharp')).toBeTruthy(), { timeout: 10_000 })
+      expect(screen.queryByRole('button', { name: /^Take the diagnostic/ })).toBeNull()
       expect(mockHasTakenDiagnostic).toHaveBeenCalledWith(expect.anything(), 'upcat')
     })
 
@@ -300,8 +310,8 @@ describe('PracticeScreen (redesign M2)', () => {
       mockFocusListings.push({ slug: 'upcat', priority: 1, addedAt: 0, title: 'UPCAT', type: 'exam' })
       mockSubtestAccuracy.mockResolvedValue([{ subtest: 'Science', pct: 80, answered: 20 }, { subtest: 'Mathematics', pct: 35, answered: 20 }])
       await renderSettled()
-      await waitFor(() => expect(screen.getByRole('header', { name: 'Drill Mathematics' })).toBeTruthy(), { timeout: 10_000 })
-      fireEvent.press(screen.getByRole('button', { name: 'Start drill' }))
+      await waitFor(() => expect(screen.getByText('Drill Mathematics')).toBeTruthy(), { timeout: 10_000 })
+      fireEvent.press(screen.getByRole('button', { name: /^Start drill/ }))
       expect(router.push).toHaveBeenCalledWith('/practice/upcat/Mathematics?mode=quick')
     })
 
@@ -317,8 +327,8 @@ describe('PracticeScreen (redesign M2)', () => {
       it("with review topics but no runnable mock, opens DCAT's practice chooser", async () => {
         mockHasReviewContent.mockResolvedValue(true)
         await renderSettled()
-        await waitFor(() => expect(screen.getByRole('header', { name: 'Keep your DCAT practice going' })).toBeTruthy(), { timeout: 10_000 })
-        fireEvent.press(screen.getByRole('button', { name: 'Choose practice' }))
+        await waitFor(() => expect(screen.getByText('Keep your DCAT practice going')).toBeTruthy(), { timeout: 10_000 })
+        fireEvent.press(screen.getByRole('button', { name: /^Choose practice/ }))
         expect(router.push).toHaveBeenCalledWith('/practice/start/dcat-dlsu')
         expect(pushedUpcat()).toBe(false)
         expect(mockHasTakenDiagnostic).toHaveBeenCalledWith(expect.anything(), 'dcat-dlsu')
@@ -326,8 +336,8 @@ describe('PracticeScreen (redesign M2)', () => {
 
       it('with nothing to practise yet, opens the DCAT page, not the UPCAT diagnostic', async () => {
         await renderSettled()
-        await waitFor(() => expect(screen.getByRole('header', { name: 'DCAT practice is coming soon' })).toBeTruthy(), { timeout: 10_000 })
-        fireEvent.press(screen.getByRole('button', { name: 'Open exam page' }))
+        await waitFor(() => expect(screen.getByText('DCAT practice is coming soon')).toBeTruthy(), { timeout: 10_000 })
+        fireEvent.press(screen.getByRole('button', { name: /^Open exam page/ }))
         expect(router.push).toHaveBeenCalledWith('/listings/dcat-dlsu')
         expect(pushedUpcat()).toBe(false)
       })
@@ -335,15 +345,15 @@ describe('PracticeScreen (redesign M2)', () => {
       it('with a runnable DCAT blueprint, the mock leads (never a UPCAT step)', async () => {
         mockListPublishedBlueprints.mockResolvedValue([UPCAT, DCAT])
         await renderSettled()
-        await waitFor(() => expect(screen.getByRole('header', { name: 'Take a DCAT mock' })).toBeTruthy(), { timeout: 10_000 })
+        await waitFor(() => expect(screen.getByText('Take a DCAT mock')).toBeTruthy(), { timeout: 10_000 })
       })
     })
 
     it('leads with due cards when any are due', async () => {
       mockGetDueCounts.mockResolvedValue({ total: 7, byTopic: { t1: 7 } })
       await renderSettled()
-      expect(screen.getByRole('header', { name: 'Review 7 due cards' })).toBeTruthy()
-      fireEvent.press(screen.getByRole('button', { name: 'Start review' }))
+      expect(screen.getByText('Review 7 due cards')).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: /^Start review/ }))
       expect(router.push).toHaveBeenCalledWith('/practice/due')
     })
 
@@ -359,8 +369,8 @@ describe('PracticeScreen (redesign M2)', () => {
       })
       mockFocusListings.push({ slug: 'upcat', priority: 1, addedAt: 0, title: 'UPCAT', type: 'exam' })
       await renderSettled()
-      expect(screen.getByRole('header', { name: 'Drill Fractions' })).toBeTruthy()
-      fireEvent.press(screen.getByRole('button', { name: 'Start drill' }))
+      expect(screen.getByText('Drill Fractions')).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: /^Start drill/ }))
       expect(router.push).toHaveBeenCalledWith('/practice/t1')
     })
 
@@ -368,97 +378,98 @@ describe('PracticeScreen (redesign M2)', () => {
       mockFocusListings.push({ slug: 'upcat', priority: 1, addedAt: 0, title: 'UPCAT', type: 'exam' })
       mockListPublishedBlueprints.mockResolvedValue([ACET, UPCAT])
       await renderSettled()
-      expect(screen.getByRole('header', { name: 'Take a UPCAT mock' })).toBeTruthy()
+      expect(screen.getByText('Take a UPCAT mock')).toBeTruthy()
     })
 
-    it('resumes an unfinished focus mock first', async () => {
-      mockFocusListings.push({ slug: 'upcat', priority: 1, addedAt: 0, title: 'UPCAT', type: 'exam' })
-      mockListPublishedBlueprints.mockResolvedValue([UPCAT])
+    it('goes back to an unfinished mock before anything else', async () => {
       mockGetDueCounts.mockResolvedValue({ total: 4, byTopic: {} })
-      mockLoadRun.mockImplementation(async (key: string) => key === 'exam:upcat'
-        ? { runKey: key, questionIds: ['a', 'b', 'c'], answers: { 0: 1, 1: 2 } }
-        : null)
+      mockPlan.value = { ...noPlan, items: [{ id: 1, kind: 'srs_review', refId: '', targetCount: 4, completedAt: null }] }
+      mockRuns.resume = { slug: 'acet', title: 'ACET', answered: 2, total: 3, timed: true, sprint: false }
       await renderSettled()
-      await waitFor(() => expect(screen.getByRole('header', { name: 'Finish your UPCAT mock' })).toBeTruthy())
-      expect(screen.getByText('2 of 3 answered. Your answers and timer were saved.')).toBeTruthy()
-      fireEvent.press(screen.getByRole('button', { name: 'Resume mock' }))
-      expect(router.push).toHaveBeenCalledWith('/practice/exam/upcat')
-    })
-
-    // Review finding (MEDIUM): resume detection only looked at the focus mock,
-    // so an unfinished run of any other published mock was invisible here.
-    it('resumes an unfinished run of a non-focus mock', async () => {
-      mockFocusListings.push({ slug: 'upcat', priority: 1, addedAt: 0, title: 'UPCAT', type: 'exam' })
-      mockListPublishedBlueprints.mockResolvedValue([UPCAT, ACET])
-      mockLoadRun.mockImplementation(async (key: string) => key === 'exam:acet'
-        ? { runKey: key, questionIds: ['a', 'b'], answers: { 0: 1 }, updatedAt: 1000 }
-        : null)
-      await renderSettled()
-      await waitFor(() => expect(screen.getByRole('header', { name: 'Finish your ACET mock' })).toBeTruthy())
-      expect(screen.getByText('1 of 2 answered. Your answers and timer were saved.')).toBeTruthy()
-      fireEvent.press(screen.getByRole('button', { name: 'Resume mock' }))
+      expect(screen.getByText('Finish your ACET mock')).toBeTruthy()
+      expect(screen.getByText('2 of 3 answered. The clock is still running.')).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: /^Resume mock/ }))
       expect(router.push).toHaveBeenCalledWith('/practice/exam/acet')
     })
 
-    it('resumes the most recently updated run when several mocks are unfinished', async () => {
-      mockFocusListings.push({ slug: 'upcat', priority: 1, addedAt: 0, title: 'UPCAT', type: 'exam' })
-      mockListPublishedBlueprints.mockResolvedValue([UPCAT, ACET])
-      mockLoadRun.mockImplementation(async (key: string) => {
-        if (key === 'exam:upcat') return { runKey: key, questionIds: ['a', 'b', 'c'], answers: { 0: 1 }, updatedAt: 1000 }
-        if (key === 'exam:acet') return { runKey: key, questionIds: ['a', 'b'], answers: { 0: 1, 1: 0 }, updatedAt: 5000 }
-        return null
-      })
+    // F38: Today and Practice used to pick by different rules.
+    it("shows the same step as Today while today's plan has something open", async () => {
+      mockSubtestAccuracy.mockResolvedValue([{ subtest: 'Mathematics', pct: 20, answered: 20 }])
+      mockPlan.value = { ...noPlan, items: [
+        { id: 1, kind: 'srs_review', refId: '', targetCount: 15, completedAt: 9 },
+        { id: 2, kind: 'mock_section', refId: 'acet', targetCount: 1, completedAt: null },
+      ] }
       await renderSettled()
-      await waitFor(() => expect(screen.getByRole('header', { name: 'Finish your ACET mock' })).toBeTruthy())
-      expect(mockLoadRun).toHaveBeenCalledWith('exam:upcat')
-      expect(mockLoadRun).toHaveBeenCalledWith('exam:acet')
+      expect(screen.getByText('Timed mock')).toBeTruthy()
+      expect(screen.queryByText('Drill Mathematics')).toBeNull()
+      fireEvent.press(screen.getByRole('button', { name: 'Start mock, Timed mock' }))
+      expect(router.push).toHaveBeenCalledWith('/practice/exam/acet')
     })
 
-    it('ignores empty saved runs', async () => {
-      mockListPublishedBlueprints.mockResolvedValue([ACET])
-      mockLoadRun.mockResolvedValue({ runKey: 'exam:acet', questionIds: [], answers: {}, updatedAt: 1 })
+    // The tab stays mounted, so its numbers must not be the ones from before the task.
+    it('never offers the task that was just finished', async () => {
+      mockGetDueCounts.mockResolvedValue({ total: 7, byTopic: {} })
+      mockPlan.value = { ...noPlan, items: [{ id: 1, kind: 'srs_review', refId: '', targetCount: 7, completedAt: null }] }
       await renderSettled()
-      expect(screen.queryByRole('header', { name: 'Finish your ACET mock' })).toBeNull()
-      expect(within(screen.getByTestId('practice-mocks')).queryByText('In progress')).toBeNull()
+      expect(screen.getByText('Review 7 due flashcards')).toBeTruthy()
+      mockGetDueCounts.mockResolvedValue({ total: 0, byTopic: {} })
+      mockPlan.value = { ...noPlan, items: [{ id: 1, kind: 'srs_review', refId: '', targetCount: 7, completedAt: 9 }] }
+      await act(async () => { mockFocusCb.current?.() })
+      expect(screen.queryByText(/Review 7 due/)).toBeNull()
+      expect(screen.getByText('Find your starting point')).toBeTruthy()
+    })
+
+    it("still offers something once today's plan is done, or could not be read", async () => {
+      mockPlan.value = { ...noPlan, items: [{ id: 1, kind: 'diagnostic', refId: '', targetCount: 1, completedAt: 9 }] }
+      mockHasTakenDiagnostic.mockResolvedValue(true)
+      await renderSettled()
+      expect(screen.getByText('Keep your skills sharp')).toBeTruthy()
+      mockPlan.value = { ...noPlan, error: true }
+      screen.rerender(<PracticeScreen />)
+      expect(screen.getByText('Keep your skills sharp')).toBeTruthy()
     })
   })
 
   describe('mock exams', () => {
-    it('lists up to four mock exams, focus exams first, with a See all', async () => {
+    it('shows one mock card, focus exam first, with every mock behind See all', async () => {
       mockFocusListings.push({ slug: 'upcat', priority: 1, addedAt: 0, title: 'UPCAT', type: 'exam' })
-      mockListPublishedBlueprints.mockResolvedValue([
-        ACET, UPCAT,
-        { slug: 'ustet', name: 'UST', acronym: 'USTET', totalItems: 100, totalTimeMinutes: 120, items: 100, minutes: 120 },
-        { slug: 'dcat', name: 'DLSU', acronym: 'DCAT', totalItems: 80, totalTimeMinutes: 90, items: 80, minutes: 90 },
-        { slug: 'extra', name: 'Extra', acronym: 'EXTRA', totalItems: 60, totalTimeMinutes: 60, items: 60, minutes: 60 },
-      ])
+      mockListPublishedBlueprints.mockResolvedValue([ACET, UPCAT])
       await renderSettled()
       const section = screen.getByTestId('practice-mocks')
-      const rows = within(section).getAllByRole('button').filter(b => /items/.test(b.props.accessibilityLabel ?? ''))
-      expect(rows).toHaveLength(4)
-      expect(rows[0]!.props.accessibilityLabel).toMatch(/^UPCAT/)
-      expect(within(section).queryByText('EXTRA')).toBeNull()
+      expect(screen.getAllByTestId('practice-mock-card')).toHaveLength(1)
+      const card = within(section).getByTestId('practice-mock-card')
+      expect(within(card).getByText('UP College Admission Test')).toBeTruthy()
+      expect(within(card).getByText(/180 items · 2\.5 h/)).toBeTruthy()
+      fireEvent.press(within(card).getByRole('button', { name: 'Begin the UPCAT full mock' }))
+      expect(router.push).toHaveBeenCalledWith('/practice/exam/upcat')
       fireEvent.press(within(section).getByRole('button', { name: 'See all' }))
       expect(router.push).toHaveBeenCalledWith('/practice/exam')
     })
 
-    it('badges every mock row that has an unfinished run as "In progress"', async () => {
-      mockListPublishedBlueprints.mockResolvedValue([UPCAT, ACET])
-      mockLoadRun.mockImplementation(async (key: string) => key === 'exam:acet'
-        ? { runKey: key, questionIds: ['a', 'b'], answers: { 0: 1 }, updatedAt: 1000 }
-        : null)
+    it('switches the card with the exam chips (a radiogroup)', async () => {
+      mockFocusListings.push({ slug: 'upcat', priority: 1, addedAt: 0, title: 'UPCAT', type: 'exam' })
+      mockListPublishedBlueprints.mockResolvedValue([ACET, UPCAT])
       await renderSettled()
-      const section = screen.getByTestId('practice-mocks')
-      await waitFor(() => expect(within(section).getAllByText('In progress')).toHaveLength(1))
-      expect(within(section).getByRole('button', { name: /^ACET, .*, in progress$/ })).toBeTruthy()
-      expect(within(section).getByRole('button', { name: /^UPCAT, / }).props.accessibilityLabel).not.toMatch(/in progress/)
+      const chips = screen.getByTestId('practice-exam-chips')
+      const radios = within(chips).getAllByRole('radio')
+      expect(radios.map(r => r.props.accessibilityLabel)).toEqual(['UPCAT', 'ACET'])
+      expect(aria(radios[0], 'aria-checked')).toBe(true)
+      fireEvent.press(radios[1]!)
+      expect(within(screen.getByTestId('practice-mock-card')).getByText('Ateneo College Entrance Test')).toBeTruthy()
+      expect(aria(within(chips).getAllByRole('radio')[1], 'aria-checked')).toBe(true)
     })
 
-    it('opens a mock from its row', async () => {
+    it('says how far an unfinished mock is, and does not offer to resume one whose time ran out', async () => {
       mockListPublishedBlueprints.mockResolvedValue([UPCAT])
+      mockRuns.value = new Map([['upcat', { answered: 2, total: 3, expired: false, sprint: false }]])
       await renderSettled()
-      fireEvent.press(within(screen.getByTestId('practice-mocks')).getByText('UPCAT'))
-      expect(router.push).toHaveBeenCalledWith('/practice/exam/upcat')
+      const card = screen.getByTestId('practice-mock-card')
+      expect(within(card).getByText('2 of 3 answered')).toBeTruthy()
+      expect(within(card).getByRole('button', { name: 'Resume the UPCAT full mock' })).toBeTruthy()
+      mockRuns.value = new Map([['upcat', { answered: 2, total: 3, expired: true, sprint: false }]])
+      screen.rerender(<PracticeScreen />)
+      expect(within(card).getByText(/^time ran out, 2 of 3 answered$/i)).toBeTruthy()
+      expect(within(card).getByRole('button', { name: 'Open the UPCAT full mock' })).toBeTruthy()
     })
 
     it('shows an empty state when no mock is published yet', async () => {
@@ -474,7 +485,7 @@ describe('PracticeScreen (redesign M2)', () => {
       expect(within(section).getByText("Couldn't load mock exams")).toBeTruthy()
       fireEvent.press(within(section).getByRole('button', { name: 'Try again' }))
       await act(async () => {})
-      expect(within(screen.getByTestId('practice-mocks')).getByText('UPCAT')).toBeTruthy()
+      expect(within(screen.getByTestId('practice-mock-card')).getByText('UPCAT')).toBeTruthy()
       warn.mockRestore()
     })
 
@@ -633,60 +644,21 @@ describe('PracticeScreen (redesign M2)', () => {
       for (const gone of ['Subject readiness', 'My Focus', 'AI Study Feedback', 'Recommended']) {
         expect(screen.queryByText(gone)).toBeNull()
       }
-      expect(primaryActions()).toEqual(['Take the diagnostic'])
+      expect(primaryActions()).toEqual(['Take the diagnostic, Find your starting point'])
     })
   })
 
-  // iOS redesign P4: exam chips, the full mock hero (the one primary action),
-  // the 2×2 ways to practise and subjects with a thin mastery bar.
+  // iOS redesign P4: the next step (the one primary action), the 2×2 ways to practise and subjects with a thin mastery bar.
   describe('iOS redesign P4', () => {
-    it('leads with a maroon full-mock hero whose white Begin is the ONE primary action', async () => {
+    it('the next step is the ONE primary action and comes first, with or without a mock', async () => {
       mockFocusListings.push({ slug: 'upcat', priority: 1, addedAt: 0, title: 'UPCAT', type: 'exam' })
       mockListPublishedBlueprints.mockResolvedValue([ACET, UPCAT])
       await renderSettled()
-      const hero = screen.getByTestId('practice-mock-hero')
-      const flat = (n: any) => Object.assign({}, ...[n.props.style].flat(Infinity).filter(Boolean))
-      expect(flat(hero).backgroundColor).toBe('#800000')
-      expect(flat(hero).borderRadius).toBe(22)
-      expect(within(hero).getByText('UP College Admission Test')).toBeTruthy()
-      expect(within(hero).getByText(/180 items · 2\.5 h/)).toBeTruthy()
-      // The next step is tinted while the hero shows: exactly one primary on screen.
-      expect(primaryActions()).toEqual(['Begin the UPCAT full mock'])
-      fireEvent.press(within(hero).getByRole('button', { name: 'Begin the UPCAT full mock' }))
-      expect(router.push).toHaveBeenCalledWith('/practice/exam/upcat')
-    })
-
-    it('switches the hero with the exam chips (a radiogroup, selected = maroon fill)', async () => {
-      mockFocusListings.push({ slug: 'upcat', priority: 1, addedAt: 0, title: 'UPCAT', type: 'exam' })
-      mockListPublishedBlueprints.mockResolvedValue([ACET, UPCAT])
-      await renderSettled()
-      const chips = screen.getByTestId('practice-exam-chips')
-      const radios = within(chips).getAllByRole('radio')
-      expect(radios.map(r => r.props.accessibilityLabel)).toEqual(['UPCAT', 'ACET'])
-      expect(aria(radios[0], 'aria-checked')).toBe(true)
-      fireEvent.press(radios[1]!)
-      const hero = screen.getByTestId('practice-mock-hero')
-      expect(within(hero).getByText('Ateneo College Entrance Test')).toBeTruthy()
-      expect(aria(within(chips).getAllByRole('radio')[1], 'aria-checked')).toBe(true)
-      expect(primaryActions()).toEqual(['Begin the ACET full mock'])
-    })
-
-    it('says Resume, with the real answered count, when the hero mock has a saved run', async () => {
-      mockListPublishedBlueprints.mockResolvedValue([UPCAT])
-      mockLoadRun.mockImplementation(async (key: string) => (key === 'exam:upcat'
-        ? { questionIds: ['a', 'b', 'c'], answers: { 0: 1, 1: 2 }, updatedAt: 5 }
-        : null))
-      await renderSettled()
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Resume the UPCAT full mock' })).toBeTruthy())
-      expect(within(screen.getByTestId('practice-mock-hero')).getByText(/2 of 3 answered/)).toBeTruthy()
-      expect(primaryActions()).toEqual(['Resume the UPCAT full mock'])
-    })
-
-    it('without a runnable mock there is no hero, and the next step is the primary', async () => {
-      await renderSettled()
-      expect(screen.queryByTestId('practice-mock-hero')).toBeNull()
-      expect(screen.queryByTestId('practice-exam-chips')).toBeNull()
-      expect(primaryActions()).toEqual(['Take the diagnostic'])
+      expect(primaryActions()).toEqual(['Open mock exam, Take a UPCAT mock'])
+      const ids = screen.root.findAll((n: any) => typeof n.type === 'string' && typeof n.props.testID === 'string').map((n: any) => n.props.testID)
+      const order = ['next-step', 'practice-quick-start', 'practice-mocks', 'practice-subjects'].map(id => ids.indexOf(id))
+      expect(order).toEqual([...order].sort((x, y) => x - y))
+      expect(order[0]).toBeGreaterThanOrEqual(0)
     })
 
     it('ways to practise are white 18pt tiles, never maroon', async () => {

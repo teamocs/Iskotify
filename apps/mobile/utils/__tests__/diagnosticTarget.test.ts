@@ -86,6 +86,11 @@ describe('resolveDiagnosticTarget', () => {
       .toEqual({ kind: 'unavailable', slug: 'general-cet' })
   })
 
+  it('a school as the only focus samples the general entrance exam, as Practice does', () => {
+    expect(resolveDiagnosticTarget({ focusSlugs: ['school:abc'], runnableSlugs: [...runnable, 'general-cet'] }))
+      .toEqual({ kind: 'blueprint', slug: 'general-cet' })
+  })
+
   it('an empty ?exam= is ignored', () => {
     expect(resolveDiagnosticTarget({ examParam: '', focusSlugs: ['acet'], runnableSlugs: runnable }))
       .toEqual({ kind: 'blueprint', slug: 'acet' })

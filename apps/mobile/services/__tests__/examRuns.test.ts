@@ -104,8 +104,8 @@ describe('examRuns persistence service', () => {
     await saveExamRun(db, state({ runKey: 'exam:empty', kind: 'exam', slug: 'empty', questionIds: [] }))
     await saveExamRun(db, state({ runKey: 'upcat:all:full', kind: 'upcat', slug: 'x' }))
     expect([...await listUnfinishedExams(db, 500)]).toEqual([
-      ['upcat', { answered: 2, total: 3, expired: false }],
-      ['acet', { answered: 0, total: 1, expired: true }],
+      ['upcat', { answered: 2, total: 3, expired: false, timed: true, sprint: false, updatedAt: expect.any(Number) }],
+      ['acet', { answered: 0, total: 1, expired: true, timed: true, sprint: false, updatedAt: expect.any(Number) }],
     ])
   })
 })

@@ -1,4 +1,4 @@
-import { pickNextStep, pickCountdown, pickCountdowns, planItemCopy, planItemMinutes, type PlanItemLike } from '../todayNextStep'
+import { pickNextStep, pickResumeMock, pickCountdown, pickCountdowns, planItemCopy, planItemMinutes, type PlanItemLike } from '../todayNextStep'
 
 describe('planItemMinutes', () => {
   it('estimates a few minutes per item, and says nothing for a full mock', () => {
@@ -11,7 +11,7 @@ describe('planItemMinutes', () => {
   it('rides along on the next step', () => {
     const step = pickNextStep({
       items: [{ id: 1, kind: 'topic_practice', refId: 't', targetCount: 8, completedAt: null }],
-      loading: false, error: false, tomorrowItemCount: 0, topicNameById: new Map(),
+      loading: false, error: false, tomorrowItemCount: 0, topicNameById: new Map(), resume: null,
     })
     expect(step).toMatchObject({ kind: 'task', minutes: 8 })
   })
@@ -80,8 +80,22 @@ describe('planItemCopy', () => {
   })
 })
 
+describe('pickResumeMock', () => {
+  const run = (o = {}) => ({ answered: 1, total: 4, expired: false, timed: true, sprint: false, updatedAt: 1, ...o })
+  const names = new Map([['upcat', 'UPCAT'], ['acet', 'ACET']])
+
+  it('picks the one touched last', () => {
+    expect(pickResumeMock(new Map([['upcat', run({ updatedAt: 5 })], ['acet', run({ updatedAt: 9 })]]), names))
+      .toEqual({ slug: 'acet', title: 'ACET', answered: 1, total: 4, timed: true, sprint: false })
+  })
+
+  it('leaves out a mock whose time ran out: it can only be handed in', () => {
+    expect(pickResumeMock(new Map([['upcat', run({ expired: true })]]), names)).toBeNull()
+  })
+})
+
 describe('pickNextStep', () => {
-  const base = { items: [] as PlanItemLike[], loading: false, error: false, tomorrowItemCount: 0, topicNameById: topics }
+  const base = { items: [] as PlanItemLike[], loading: false, error: false, tomorrowItemCount: 0, topicNameById: topics, resume: null }
 
   it('is loading while the plan loads, even if stale items exist', () => {
     expect(pickNextStep({ ...base, loading: true, items: [item()] }).kind).toBe('loading')
@@ -93,7 +107,7 @@ describe('pickNextStep', () => {
     expect(pickNextStep({ ...base, error: true, items: [item()] }).kind).toBe('task')
   })
 
-  it('picks the first item that is not done, with progress counts', () => {
+  it('picks the first item that is not done', () => {
     const step = pickNextStep({
       ...base,
       items: [
@@ -103,7 +117,33 @@ describe('pickNextStep', () => {
       ],
     })
     expect(step).toMatchObject({
-      kind: 'task', itemId: 2, title: 'Review 5 due flashcards', route: '/practice/due', done: 1, total: 3,
+      kind: 'task', title: 'Review 5 due flashcards', route: '/practice/due',
+    })
+  })
+
+  describe('an unfinished mock', () => {
+    const resume = { slug: 'upcat', title: 'UPCAT', answered: 12, total: 40, timed: true, sprint: false }
+
+    it('comes before the plan, and even before it has loaded', () => {
+      const step = pickNextStep({ ...base, loading: true, items: [item()], resume })
+      expect(step).toEqual({
+        kind: 'task', minutes: null, title: 'Finish your UPCAT mock',
+        detail: '12 of 40 answered. The clock is still running.', route: '/practice/exam/upcat', actionLabel: 'Resume mock',
+      })
+    })
+
+    it('calls a Study Sprint what it is', () => {
+      expect(pickNextStep({ ...base, resume: { ...resume, sprint: true } }))
+        .toMatchObject({ title: 'Finish your UPCAT Study Sprint', actionLabel: 'Resume sprint' })
+    })
+
+    it('says nothing about a clock when it has none', () => {
+      expect(pickNextStep({ ...base, resume: { ...resume, timed: false } }))
+        .toMatchObject({ detail: '12 of 40 answered. Your answers are saved.' })
+    })
+
+    it('waits to know, so the plan never shows first and then changes', () => {
+      expect(pickNextStep({ ...base, items: [item()], resume: undefined }).kind).toBe('loading')
     })
   })
 

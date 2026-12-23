@@ -3,6 +3,7 @@
 
 import type { StudyPlanItemKind } from './studyPlan'
 import { daysUntilDate, localDayOffsetMs } from './localDay'
+import type { UnfinishedExam } from '../services/examRuns'
 
 export interface PlanItemLike {
   id: number
@@ -49,6 +50,7 @@ export function planItemCopy(item: PlanItemLike, topicNameById: Map<string, stri
       return {
         title: 'Quick diagnostic',
         detail: 'Find your starting point in a few minutes',
+        // The screen picks the exam from the focus list as it is now.
         route: '/practice/diagnostic',
         actionLabel: 'Start diagnostic',
       }
@@ -72,10 +74,48 @@ export function planItemMinutes(item: Pick<PlanItemLike, 'kind' | 'targetCount'>
 export type NextStep =
   | { kind: 'loading' }
   | { kind: 'error' }
-  | ({ kind: 'task'; itemId: number; done: number; total: number; minutes: number | null } & PlanItemCopy)
+  | ({ kind: 'task'; minutes: number | null } & PlanItemCopy)
   | { kind: 'done'; reason: 'complete' | 'empty'; tomorrowCount: number }
 
+export interface ResumeMock {
+  slug: string
+  title: string
+  answered: number
+  total: number
+  /** Its clock kept running while the student was away. */
+  timed: boolean
+  /** A Study Sprint, not the full mock. */
+  sprint: boolean
+}
+
+/** The mock to go back to: the one touched last whose time has not run out. */
+export function pickResumeMock(
+  runs: ReadonlyMap<string, UnfinishedExam>,
+  names: ReadonlyMap<string, string>,
+): ResumeMock | null {
+  let latest: [string, UnfinishedExam] | null = null
+  for (const entry of runs) {
+    if (entry[1].expired) continue
+    if (!latest || entry[1].updatedAt > latest[1].updatedAt) latest = entry
+  }
+  if (!latest) return null
+  const [slug, run] = latest
+  return { slug, title: names.get(slug) ?? slug.toUpperCase(), answered: run.answered, total: run.total, timed: run.timed, sprint: run.sprint }
+}
+
+function resumeCopy(r: ResumeMock): PlanItemCopy {
+  return {
+    title: `Finish your ${r.title} ${r.sprint ? 'Study Sprint' : 'mock'}`,
+    detail: `${r.answered} of ${r.total} answered. ${r.timed ? 'The clock is still running.' : 'Your answers are saved.'}`,
+    route: `/practice/exam/${r.slug}`,
+    actionLabel: r.sprint ? 'Resume sprint' : 'Resume mock',
+  }
+}
+
 export interface PickNextStepInput {
+  /** An unfinished mock; null = none, undefined = not read yet. */
+  resume: ResumeMock | null | undefined
+
   items: PlanItemLike[]
   loading: boolean
   error: boolean
@@ -84,22 +124,19 @@ export interface PickNextStepInput {
 }
 
 /**
- * The single thing Today asks the student to do: the first plan item not yet
- * done. Stale items beat an error (the student can still act on them).
+ * The single thing Today and Practice ask the student to do: finish the mock
+ * they left, else the first plan item not yet done. Stale items beat an error (the student can still act on them).
  */
-export function pickNextStep({ items, loading, error, tomorrowItemCount, topicNameById }: PickNextStepInput): NextStep {
-  if (loading) return { kind: 'loading' }
+export function pickNextStep({ items, loading, error, tomorrowItemCount, topicNameById, resume }: PickNextStepInput): NextStep {
+  if (resume) return { kind: 'task', minutes: null, ...resumeCopy(resume) }
+  if (loading || resume === undefined) return { kind: 'loading' }
   if (items.length === 0) {
     if (error) return { kind: 'error' }
     return { kind: 'done', reason: 'empty', tomorrowCount: tomorrowItemCount }
   }
   const next = items.find(i => i.completedAt == null)
   if (!next) return { kind: 'done', reason: 'complete', tomorrowCount: tomorrowItemCount }
-  const done = items.filter(i => i.completedAt != null).length
-  return {
-    kind: 'task', itemId: next.id, done, total: items.length, minutes: planItemMinutes(next),
-    ...planItemCopy(next, topicNameById),
-  }
+  return { kind: 'task', minutes: planItemMinutes(next), ...planItemCopy(next, topicNameById) }
 }
 
 export interface CountdownListingLike {

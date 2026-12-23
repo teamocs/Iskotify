@@ -77,6 +77,14 @@ describe('gatherPlanInputs', () => {
     }
   }
 
+  it('offers a first diagnostic only when the focus exam has one', async () => {
+    expect((await gatherPlanInputs(db, TODAY)).hasDiagnostic).toBe(true) // nothing in focus: UPCAT's
+    await db.insert(focusListings).values({ listingSlug: 'dcat', priority: 1, addedAt: NOW })
+    expect((await gatherPlanInputs(db, TODAY)).hasDiagnostic).toBe(false) // no questions for it yet
+    await seedRunnableBlueprint('dcat')
+    expect((await gatherPlanInputs(db, TODAY)).hasDiagnostic).toBe(true)
+  })
+
   it('plans a mock only for a focused exam whose mock can actually run', async () => {
     await db.insert(listings).values([
       { id: 'l1', slug: 'no-mock', title: 'No mock', type: 'exam', status: 'published', examDate: NOW + 3 * DAY_MS },

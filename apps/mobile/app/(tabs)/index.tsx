@@ -23,10 +23,10 @@ import { useFocusListings } from '../../hooks/useFocusListings'
 import { useHomeCatalog } from '../../hooks/useHomeCatalog'
 import { useNotifications } from '../../hooks/useNotifications'
 import { cancelCountdownNotifications } from '../../services/notifications'
-import { useStudyPlan } from '../../hooks/useStudyPlan'
+import { useNextStep } from '../../hooks/useNextStep'
 import { useDb } from '../../hooks/useDb'
 import { useSyncStatus } from '../../hooks/useSyncStatus'
-import { pickCountdowns, pickNextStep } from '../../utils/todayNextStep'
+import { pickCountdowns } from '../../utils/todayNextStep'
 import { isSchoolFocusSlug } from '../../utils/focusSlug'
 import { reviewContentSlugs } from '../../services/practiceSignals'
 import { invalidate } from '../../services/queryCache'
@@ -54,13 +54,13 @@ export default function TodayScreen() {
   const { addListing } = useFocusListings()
   const catalog = useHomeCatalog()
   const db = useDb()
-  const studyPlan = useStudyPlan()
   const { theme: t } = useTheme()
   const bp = useBreakpoint()
   const topicNameById = useMemo(
     () => new Map(topicRows.map(r => [r.topic.id, r.topic.name])),
     [topicRows],
   )
+  const { step: nextStep, plan: studyPlan, unfinished } = useNextStep(topicNameById)
   // Exams with flashcard topics to review: practice exists even without a mock.
   // From the DB (hasReviewContent), the same source the listing, school and
   // diagnostic pages use. null until known.
@@ -121,11 +121,12 @@ export default function TodayScreen() {
   const { refresh: refreshStats } = stats
   const { refresh: refreshCatalog } = catalog
   const { refresh: refreshPlan } = studyPlan
+  const { refresh: refreshUnfinished } = unfinished
   const reloadAll = useCallback(async () => {
     invalidate('home:')
     reloadAdmissions()
-    await Promise.all([refreshStats(), refreshCatalog(), refreshPlan()])
-  }, [refreshStats, refreshCatalog, refreshPlan, reloadAdmissions])
+    await Promise.all([refreshStats(), refreshCatalog(), refreshPlan(), refreshUnfinished()])
+  }, [refreshStats, refreshCatalog, refreshPlan, refreshUnfinished, reloadAdmissions])
 
   // Native pull-to-refresh re-reads local data; the web button also syncs
   // first (RefreshControl is dead on web).
@@ -168,14 +169,6 @@ export default function TodayScreen() {
       void cancelCountdownNotifications().catch(e => console.warn('[today] cancel countdowns:', e))
     }
   }, [focusedListings, stats.loading, stats.error, scheduleReminders])
-
-  const nextStep = pickNextStep({
-    items: studyPlan.items,
-    loading: studyPlan.loading,
-    error: !!studyPlan.error,
-    tomorrowItemCount: studyPlan.tomorrowItemCount,
-    topicNameById,
-  })
 
   // Every dated focused exam gets a tile (none hidden behind a cap).
   const countdownTiles = useMemo(

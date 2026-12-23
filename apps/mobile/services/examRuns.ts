@@ -84,7 +84,7 @@ export async function loadExamRun(db: DrizzleClient, runKey: string): Promise<Lo
   }
 }
 
-export interface UnfinishedExam { answered: number; total: number; expired: boolean }
+export interface UnfinishedExam { answered: number; total: number; expired: boolean; timed: boolean; sprint: boolean; updatedAt: number }
 
 /** Every mock exam left unfinished, by exam slug. */
 export async function listUnfinishedExams(db: DrizzleClient, now: number): Promise<Map<string, UnfinishedExam>> {
@@ -94,7 +94,7 @@ export async function listUnfinishedExams(db: DrizzleClient, now: number): Promi
     const total = safeParseJson<string[]>(row.questionIds, []).length
     if (total === 0) continue
     const answered = Object.keys(safeParseJson<Record<number, number>>(row.answers, {})).length
-    out.set(row.slug, { answered, total, expired: isRunExpired(row, now) })
+    out.set(row.slug, { answered, total, expired: isRunExpired(row, now), timed: row.endTime != null, sprint: row.mode === 'sprint', updatedAt: row.updatedAt })
   }
   return out
 }

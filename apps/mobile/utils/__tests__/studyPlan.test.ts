@@ -16,6 +16,12 @@ const weakTopic = (topicId: string, accuracy: number): WeakTopicInput => ({
   topicId, topicName: topicId, accuracy,
 })
 
+describe('the first diagnostic', () => {
+  it('is left out when that exam has no questions yet, instead of testing another exam', () => {
+    expect(generateStudyPlan(baseInput({ hasAnyReadinessData: false, hasDiagnostic: false }))).toEqual([])
+  })
+})
+
 function baseInput(overrides: Partial<GenerateStudyPlanInput> = {}): GenerateStudyPlanInput {
   return {
     today: WEDNESDAY,
@@ -23,6 +29,7 @@ function baseInput(overrides: Partial<GenerateStudyPlanInput> = {}): GenerateStu
     dueSrsCount: 0,
     weakTopics: [],
     hasAnyReadinessData: true,
+    hasDiagnostic: true,
     mockSectionRefId: null,
     ...overrides,
   }

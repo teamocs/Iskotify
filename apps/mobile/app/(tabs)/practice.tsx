@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useEffect } from 'react'
 import { View, Text, Pressable, RefreshControl } from 'react-native'
-import { router } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import {
   Search1Outlined, Calculator1Outlined, Notebook1Outlined, ClipboardOutlined,
@@ -11,7 +11,7 @@ import { usePracticeData, type TopicRow } from '../../hooks/usePracticeData'
 import { useFocusListings } from '../../hooks/useFocusListings'
 import { useDb } from '../../hooks/useDb'
 import { useSavedDecks, type SavedDeck } from '../../hooks/useSavedDecks'
-import { useExamRunPersistence } from '../../hooks/useExamRunPersistence'
+import { useNextStep } from '../../hooks/useNextStep'
 import { listRunnableBlueprints, type RunnableBlueprint } from '../../services/examBlueprints'
 import { cachedQuery, invalidate, subscribe } from '../../services/queryCache'
 import { getSubjectRecentAccuracy } from '../../services/homeAggregates'
@@ -19,10 +19,10 @@ import { subjectReadinessPct } from '../../utils/subjectReadiness'
 import { getDueCounts, type DueCounts } from '../../services/srsAggregates'
 import { syncOnLaunch } from '../../services/sync'
 import { orderBlueprintsForUser } from '../../utils/examBuilder'
-import { runKeyFor } from '../../utils/examRunPersistence'
-import { pickNextPractice, nextPracticeCopy, type NextPracticeInput } from '../../utils/nextPracticeAction'
+import { pickNextPractice, nextPracticeCopy } from '../../utils/nextPracticeAction'
 import { quickStartTiles, upcatInFocus, upcatSubtestHref, practiceFocusExam, UPCAT_SLUG, type QuickStartTile } from '../../utils/practiceQuickStart'
 import { isSchoolFocusSlug } from '../../utils/focusSlug'
+import type { NextStep } from '../../utils/todayNextStep'
 import { examSlugLabel } from '../../utils/diagnosticTarget'
 import { getUpcatSubtestAccuracy, hasTakenDiagnostic, hasReviewContent, type SubtestAccuracyRow } from '../../services/practiceSignals'
 import { SUBTESTS } from '../../utils/upcatExam'
@@ -36,14 +36,13 @@ import { InsetGroup, InsetRow } from '../../components/ui/InsetGroup'
 import { ListRow } from '../../components/ui/ListRow'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { Text as RoleText } from '../../components/ui/Text'
-import { ExamChips, MockHeroCard } from '../../components/practice/PracticeHero'
-import { Badge } from '../../components/ui/Badge'
+import { ExamChips, MockCard } from '../../components/practice/PracticeHero'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { WebRefreshButton } from '../../components/ui/WebRefreshButton'
 import { focusRing, type WebPressableState } from '../../components/ui/a11y'
-import { NextStepCard } from '../../components/practice/NextStepCard'
+import { NextStepCard } from '../../components/home/NextStepCard'
 import { QuickStartRow } from '../../components/practice/QuickStartRow'
 import { Sheet } from '../../components/ui/Sheet'
 import { DeckRow } from '../../components/practice/DeckRow'
@@ -55,17 +54,16 @@ import { confirmAction } from '../../utils/confirmAction'
 
 // Practice tab — redesign M2, direction C ("One Next Step").
 // Order of the page answers "what do I practise now?" before anything else:
-//   0. Quick start — Diagnostic, Sprint, Drill, Mistakes (P4; surface tiles)
-//   1. Next step   — ONE action, the tab's only maroon button
-//   2. Mock exams  — up to 4, focus exams first
-//   3. Subjects    — A–Z, readiness as a number
-//   4. Your decks  — saved topic bundles, with due counts
-//   5. Tools       — Estimated Admission Score (UPCAT focus only), Notes, Requirements
+//   1. Next step   — ONE action, the tab's only maroon button, the same step
+//                    Today shows (hooks/useNextStep) until the plan is done
+//   2. Quick start — Diagnostic, Sprint, Drill, Mistakes (P4; surface tiles)
+//   3. Mock exams  — one card, switched by the exam chips, focus exams first
+//   4. Subjects    — A–Z, readiness as a number
+//   5. Your decks  — saved topic bundles, with due counts
+//   6. Tools       — Estimated Admission Score (UPCAT focus only), Notes, Requirements
 // Readiness grids and My Focus live on Today/Progress now (no duplication).
 
 type Load<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error' }
-
-type InProgressRun = { slug: string; title: string; answered: number; total: number; updatedAt: number }
 
 // Prefixes (invalidate() matches by prefix): the per-exam signals end in the exam slug.
 const CACHE_KEYS = [
@@ -97,13 +95,18 @@ export default function PracticeScreen() {
   const { subjects, topicRows, cardCountByTopic, topicIdsByListingSlug, refresh, loaded } = usePracticeData()
   const { focusListings, loaded: focusLoaded } = useFocusListings()
   const { decks, createDeck, deleteDeck } = useSavedDecks()
-  const { loadRun } = useExamRunPersistence()
+  const topicNameById = useMemo(() => new Map(topicRows.map(r => [r.topic.id, r.topic.name])), [topicRows])
+  const { step: sharedStep, plan, unfinished } = useNextStep(topicNameById)
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [deckOpen, setDeckOpen] = useState(false)
   const [subtestOpen, setSubtestOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
-  // The exam chip picked for the mock hero (null: the focus exam's mock, else the first).
+  // The tab stays mounted: what decides the next step is read again on each
+  // visit, so a task just finished is never offered again (cached, so cheap).
+  const [visit, setVisit] = useState(0)
+  useFocusEffect(useCallback(() => { setVisit(v => v + 1) }, []))
+  // The exam chip picked for the mock card (null: the focus exam's mock, else the first).
   const [selectedExam, setSelectedExam] = useState<string | null>(null)
 
   // ── Data ─────────────────────────────────────────────────────────────────
@@ -137,7 +140,7 @@ export default function PracticeScreen() {
         if (!cancelled) setDueCounts({ total: 0, byTopic: {} })
       })
     return () => { cancelled = true }
-  }, [db, reloadKey])
+  }, [db, reloadKey, visit])
 
   // Open mistakes for the quick-start tile; null while loading or unreadable
   // (the tile then just says what Mistakes is, never shows an error).
@@ -201,7 +204,7 @@ export default function PracticeScreen() {
         if (!cancelled) setSubtestAccuracy([])
       })
     return () => { cancelled = true }
-  }, [db, reloadKey])
+  }, [db, reloadKey, visit])
 
   // Whether the focus exam's diagnostic was taken (so it is not offered again),
   // and whether that exam has topic reviews. undefined while loading.
@@ -223,7 +226,7 @@ export default function PracticeScreen() {
       if (!cancelled) setExamSignals({ slug, taken, hasReview })
     })
     return () => { cancelled = true }
-  }, [db, focusExamSlug, contentSlug, reloadKey])
+  }, [db, focusExamSlug, contentSlug, reloadKey, visit])
   const orderedBlueprints = useMemo(
     () => (blueprints.status === 'ready' ? orderBlueprintsForUser(blueprints.data, focusSlugs) : []),
     [blueprints, focusSlugs],
@@ -232,45 +235,6 @@ export default function PracticeScreen() {
     () => orderedBlueprints.find(b => focusSlugs.includes(b.slug)) ?? null,
     [orderedBlueprints, focusSlugs],
   )
-
-  // Unfinished runs of ANY published mock. The most recently saved one takes
-  // priority over everything else in the next step; every one gets an
-  // "In progress" badge on its row.
-  const [inProgress, setInProgress] = useState<Map<string, InProgressRun> | undefined>(undefined)
-  const blueprintSlugsKey = orderedBlueprints.map(b => b.slug).join('|')
-  useEffect(() => {
-    if (blueprints.status === 'loading') return
-    if (orderedBlueprints.length === 0) { setInProgress(new Map()); return }
-    let cancelled = false
-    Promise.all(orderedBlueprints.map(b =>
-      loadRun(runKeyFor('exam', b.slug))
-        .then(run => (run && run.questionIds.length > 0
-          ? {
-            slug: b.slug,
-            title: b.acronym,
-            answered: Object.keys(run.answers ?? {}).length,
-            total: run.questionIds.length,
-            updatedAt: run.updatedAt ?? 0,
-          }
-          : null))
-        .catch(() => null),
-    )).then(runs => {
-      if (cancelled) return
-      setInProgress(new Map(runs.filter((r): r is InProgressRun => r !== null).map(r => [r.slug, r])))
-    })
-    return () => { cancelled = true }
-    // loadRun is a fresh closure per render (thin hook wrapper); the slugs are what matter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blueprints.status, blueprintSlugsKey, reloadKey])
-
-  const resume = useMemo<NextPracticeInput['resume'] | undefined>(() => {
-    if (inProgress === undefined) return undefined
-    let latest: InProgressRun | null = null
-    for (const r of inProgress.values()) {
-      if (!latest || r.updatedAt > latest.updatedAt) latest = r
-    }
-    return latest ? { slug: latest.slug, title: latest.title, answered: latest.answered, total: latest.total } : null
-  }, [inProgress])
 
   // Weakest practised topic in the first focus exam's scope (all topics when no focus).
   const weakTopic = useMemo(() => {
@@ -282,7 +246,7 @@ export default function PracticeScreen() {
   }, [topicRows, topicIdsByListingSlug, focusSlugs])
 
   const nextCopy = useMemo(() => {
-    if (dueCounts === null || resume === undefined || blueprints.status === 'loading') return null
+    if (dueCounts === null || blueprints.status === 'loading') return null
     // Until the focus exam and its signals are known, no step (never a flash of a UPCAT step).
     if (focusExamSlug === undefined || subtestAccuracy === null || examSignals?.slug !== contentSlug) return null
     const runnable = blueprints.status === 'ready' ? blueprints.data : []
@@ -291,7 +255,6 @@ export default function PracticeScreen() {
         ?? focusListings.find(f => f.slug === focusExamSlug)?.title
         ?? examSlugLabel(focusExamSlug)
     return nextPracticeCopy(pickNextPractice({
-      resume,
       dueCount: dueCounts.total,
       weakTopic,
       focusMock: focusBlueprint
@@ -306,7 +269,12 @@ export default function PracticeScreen() {
         hasReview: examSignals.hasReview,
       },
     }))
-  }, [dueCounts, resume, blueprints, weakTopic, focusBlueprint, focusExamSlug, contentSlug, subtestAccuracy, examSignals, focusListings])
+  }, [dueCounts, blueprints, weakTopic, focusBlueprint, focusExamSlug, contentSlug, subtestAccuracy, examSignals, focusListings])
+
+  // Today's step while its plan is open. With the plan done, empty or
+  // unreadable there is always something else to practise here.
+  const nextStep: NextStep = sharedStep.kind === 'task' || sharedStep.kind === 'loading' ? sharedStep
+    : nextCopy ? { kind: 'task', minutes: null, ...nextCopy } : { kind: 'loading' }
 
   const quickTiles = useMemo(() => quickStartTiles({
     focusSlugs,
@@ -348,6 +316,8 @@ export default function PracticeScreen() {
 
   // ── Refresh ──────────────────────────────────────────────────────────────
   const [refreshing, setRefreshing] = useState(false)
+  const { refresh: refreshPlan } = plan
+  const { refresh: refreshUnfinished } = unfinished
   const reloadAll = useCallback(async (withSync: boolean) => {
     if (refreshing) return
     setRefreshing(true)
@@ -355,13 +325,13 @@ export default function PracticeScreen() {
       if (withSync) await syncOnLaunch(db)
       CACHE_KEYS.forEach(k => invalidate(k))
       setReloadKey(k => k + 1)
-      await refresh()
+      await Promise.all([refresh(), refreshPlan(), refreshUnfinished()])
     } catch (e) {
       console.warn('[practice] refresh failed:', e)
     } finally {
       setRefreshing(false)
     }
-  }, [db, refresh, refreshing])
+  }, [db, refresh, refreshPlan, refreshUnfinished, refreshing])
 
   const refreshCtl = useMemo(() => (
     <RefreshControl
@@ -384,6 +354,8 @@ export default function PracticeScreen() {
 
   // ── Sections ─────────────────────────────────────────────────────────────
 
+  const mock = orderedBlueprints.find(b => b.slug === selectedExam)
+    ?? focusBlueprint ?? orderedBlueprints[0] ?? null
   const mocksSection = (
     <View testID="practice-mocks">
       <SectionHeader
@@ -396,28 +368,28 @@ export default function PracticeScreen() {
         <SkeletonRows label="Loading mock exams" count={2} />
       ) : blueprints.status === 'error' ? (
         <ErrorState title="Couldn't load mock exams" onRetry={() => setBlueprintsTry(n => n + 1)} />
-      ) : orderedBlueprints.length === 0 ? (
+      ) : !mock ? (
         <EmptyState
           icon={<Lineicons icon={FileQuestionOutlined} size={24} color={t.textSecondary} />}
           title="No mock exams yet"
           body="Mock exams appear here once they are published for your exams."
         />
       ) : (
-        <RowGroup>
-          {orderedBlueprints.slice(0, 4).map(b => {
-            const running = inProgress?.has(b.slug) ?? false
-            return (
-              <ListRow
-                key={b.slug}
-                title={b.acronym}
-                subtitle={`${b.name} · ${b.items} items · ${minutes(b.minutes)}`}
-                accessibilityLabel={`${b.acronym}, ${b.name}, ${b.items} items, ${minutes(b.minutes)}${running ? ', in progress' : ''}`}
-                trailing={running ? <Badge label="In progress" tone="accent" /> : undefined}
-                onPress={() => go(`/practice/exam/${b.slug}`)}
-              />
-            )
-          })}
-        </RowGroup>
+        <View style={{ gap: spacing.md }}>
+          <ExamChips
+            chips={orderedBlueprints.map(b => ({ slug: b.slug, label: b.acronym }))}
+            selected={mock.slug}
+            onSelect={setSelectedExam}
+          />
+          <MockCard
+            acronym={mock.acronym}
+            name={mock.name}
+            items={mock.items}
+            minutesLabel={minutes(mock.minutes)}
+            unfinished={unfinished.runs.get(mock.slug)}
+            onOpen={() => go(`/practice/exam/${mock.slug}`)}
+          />
+        </View>
       )}
     </View>
   )
@@ -532,35 +504,10 @@ export default function PracticeScreen() {
     </Pressable>
   )
 
-  // iOS redesign P4: exam chips, then the full mock hero (the tab's ONE
-  // primary action), the ways to practise, and the next step (tinted while
-  // the hero shows). Only real figures: the blueprint's and the saved run's.
-  const heroBlueprint = orderedBlueprints.find(b => b.slug === selectedExam)
-    ?? focusBlueprint ?? orderedBlueprints[0] ?? null
-  const heroRun = heroBlueprint ? inProgress?.get(heroBlueprint.slug) ?? null : null
-  const hero = heroBlueprint ? (
-    <View style={{ gap: spacing.md }}>
-      <ExamChips
-        chips={orderedBlueprints.map(b => ({ slug: b.slug, label: b.acronym }))}
-        selected={heroBlueprint.slug}
-        onSelect={setSelectedExam}
-      />
-      <MockHeroCard
-        acronym={heroBlueprint.acronym}
-        name={heroBlueprint.name}
-        items={heroBlueprint.items}
-        minutesLabel={minutes(heroBlueprint.minutes)}
-        inProgress={heroRun ? { answered: heroRun.answered, total: heroRun.total } : null}
-        onBegin={() => go(`/practice/exam/${heroBlueprint.slug}`)}
-      />
-    </View>
-  ) : null
-
   const primary = (
     <View style={{ gap: spacing.xxl }}>
-      {hero}
+      <NextStepCard step={nextStep} onRetry={() => void refreshPlan()} />
       <QuickStartRow tiles={quickTiles} onPress={openQuickTile} />
-      <NextStepCard copy={nextCopy} onAction={go} primary={!hero} />
       {mocksSection}
       {subjectsSection}
     </View>

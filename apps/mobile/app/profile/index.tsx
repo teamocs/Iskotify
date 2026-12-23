@@ -24,22 +24,15 @@ import {
   Shield2Outlined,
   ClipboardOutlined,
 } from '@lineiconshq/free-icons'
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  runOnJS,
-} from 'react-native-reanimated'
-import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { useTheme } from '../../theme/ThemeContext'
 import { useDb } from '../../hooks/useDb'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
-import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useFocusListings, type FocusListing } from '../../hooks/useFocusListings'
 import { useNotifications } from '../../hooks/useNotifications'
 import { useHomeStats } from '../../hooks/useHomeStats'
 import { exportUserData, importUserData } from '../../services/export'
 import { confirmAction, notify } from '../../utils/confirmAction'
+import { confirmRemoveFocus } from '../../utils/confirmRemoveFocus'
 import { resetStudyData } from '../../services/resetStudyData'
 import { scholarshipProfileIncomplete, studentProfileFromSettings, type IncomeBracket } from '../../utils/scholarshipMatch'
 import { supabase } from '../../services/supabase'
@@ -62,7 +55,7 @@ import { Text } from '../../components/ui/Text'
 import { PressableScale } from '../../components/ui/Pressable'
 import { WebRefreshButton } from '../../components/ui/WebRefreshButton'
 import { decorative, focusRing, heading } from '../../components/ui/a11y'
-import { layout, motion, radius, spacing } from '../../theme/tokens'
+import { layout, radius, spacing } from '../../theme/tokens'
 import { useSyncStatus } from '../../hooks/useSyncStatus'
 import { signOutDevice } from '../../services/deviceSession'
 import { syncOnLaunch, pushBeforeSignOut, clearLocalAccountData } from '../../services/sync'
@@ -132,25 +125,10 @@ function IconButton({
   )
 }
 
-// ── Drag-to-reorder focus item ───────────────────────────────────────────────
-
-function DragHandle({ color }: { color: string }) {
-  // 6-dot grip, drawn (not a glyph).
-  const dot = { width: 4, height: 4, borderRadius: 2, backgroundColor: color }
-  return (
-    <View {...decorative} style={{ width: 20, alignItems: 'center', gap: 3, paddingVertical: 2 }}>
-      {[0, 1, 2].map(r => (
-        <View key={r} style={{ flexDirection: 'row', gap: 3 }}>
-          <View style={dot} />
-          <View style={dot} />
-        </View>
-      ))}
-    </View>
-  )
-}
+// ── Focus item: its place, then arrows and remove ───────────────────────────
 
 function FocusListItem({
-  item, index, total, onMoveUp, onMoveDown, onRemove, isDragging, onDragStart,
+  item, index, total, onMoveUp, onMoveDown, onRemove,
 }: {
   item: FocusListing
   index: number
@@ -158,74 +136,31 @@ function FocusListItem({
   onMoveUp: () => void
   onMoveDown: () => void
   onRemove: () => void
-  isDragging: boolean
-  onDragStart: () => void
 }) {
   const { theme: t } = useTheme()
-  const reduced = useReducedMotion()
-  const scale = useSharedValue(1)
-  const lifted = useSharedValue(0)
-  const liftedBg = t.surface2
-
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-    backgroundColor: lifted.value > 0.5 ? liftedBg : 'transparent',
-    zIndex: isDragging ? 10 : 1,
-  }))
-
-  // Long press lifts the row (visual cue). Under reduced motion the lift is
-  // an instant background change, with no scale spring.
-  const spring = motion.spring.snappy
-  const longPressGesture = Gesture.LongPress()
-    .minDuration(300)
-    .onStart(() => {
-      scale.value = reduced ? 1 : withSpring(1.02, spring)
-      lifted.value = 1
-      runOnJS(onDragStart)()
-    })
-    .onFinalize(() => {
-      scale.value = reduced ? 1 : withSpring(1, spring)
-      lifted.value = 0
-    })
-
   const isFirst = index === 0
   const isLast = index === total - 1
 
   return (
-    <GestureDetector gesture={longPressGesture}>
-      <Animated.View
-        style={[
-          animStyle,
-          {
-            flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: layout.rowMinHeight + 12,
-            paddingHorizontal: spacing.sm, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: t.divider,
-          },
-        ]}
-      >
-        <PressableScale
-          onPress={() => notify('Reorder', 'Long-press an exam to drag it, or use the up and down buttons.')}
-          accessibilityRole="button"
-          accessibilityLabel={`Reorder ${item.title}`}
-          accessibilityHint="Long-press to drag, or use the up and down buttons"
-          style={{ width: 32, height: layout.rowMinHeight, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <DragHandle color={t.textTertiary} />
-        </PressableScale>
+    <View
+      style={{
+        flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: layout.rowMinHeight + 12,
+        paddingLeft: spacing.lg, paddingRight: spacing.sm, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: t.divider,
+      }}
+    >
+      {/* Badge pins itself to flex-start; the wrapper centres it in the row. */}
+      <View style={{ alignSelf: 'center' }}>
+        <Badge label={`#${item.priority}`} tone="accent" />
+      </View>
 
-        {/* Badge pins itself to flex-start; the wrapper centres it in the row. */}
-        <View style={{ alignSelf: 'center' }}>
-          <Badge label={`#${item.priority}`} tone="accent" />
-        </View>
+      <Text role="body" numberOfLines={2} style={{ flex: 1, marginLeft: spacing.xs }}>
+        {item.title}
+      </Text>
 
-        <Text role="body" numberOfLines={2} style={{ flex: 1, marginLeft: spacing.xs }}>
-          {item.title}
-        </Text>
-
-        <IconButton icon={ChevronUpOutlined} label={`Move ${item.title} up`} onPress={onMoveUp} disabled={isFirst} />
-        <IconButton icon={ChevronDownOutlined} label={`Move ${item.title} down`} onPress={onMoveDown} disabled={isLast} />
-        <IconButton icon={XmarkOutlined} label={`Remove ${item.title} from your focus list`} onPress={onRemove} />
-      </Animated.View>
-    </GestureDetector>
+      <IconButton icon={ChevronUpOutlined} label={`Move ${item.title} up`} onPress={onMoveUp} disabled={isFirst} />
+      <IconButton icon={ChevronDownOutlined} label={`Move ${item.title} down`} onPress={onMoveDown} disabled={isLast} />
+      <IconButton icon={XmarkOutlined} label={`Remove ${item.title} from your focus list`} onPress={onRemove} />
+    </View>
   )
 }
 
@@ -260,7 +195,6 @@ export default function ProfileScreen() {
   const [status, setStatus] = useState<LoadStatus>('loading')
   const { focusListings: focusListingsData, moveListing, removeListing } = useFocusListings()
   const { theme: t } = useTheme()
-  const [draggingSlug, setDraggingSlug] = useState<string | null>(null)
   // Signed in = a live Supabase session OR a stored Google identity. Web
   // email/password students have a session but no Google id.
   const [hasSession, setHasSession] = useState(false)
@@ -578,7 +512,7 @@ export default function ProfileScreen() {
         ) : null}
       </View>
 
-      {/* Study: the exams in focus (drag or step to reorder), then reminders. */}
+      {/* Study: the exams in focus (arrows to reorder), then reminders. */}
       <View style={{ gap: spacing.xl }}>
         <View style={{ gap: spacing.sm - 2 }}>
           <Text role="footnote" color={t.textSecondary} {...heading(2)} style={{ paddingHorizontal: spacing.lg }}>
@@ -598,9 +532,7 @@ export default function ProfileScreen() {
                   total={focusListingsData.length}
                   onMoveUp={() => void moveListing(item.slug, 'up')}
                   onMoveDown={() => void moveListing(item.slug, 'down')}
-                  onRemove={() => void removeListing(item.slug)}
-                  isDragging={draggingSlug === item.slug}
-                  onDragStart={() => setDraggingSlug(item.slug)}
+                  onRemove={() => confirmRemoveFocus(() => void removeListing(item.slug))}
                 />
               ))
             )}
@@ -610,7 +542,7 @@ export default function ProfileScreen() {
           </View>
           {focusListingsData.length > 1 ? (
             <Text role="footnote" color={t.textSecondary} style={{ paddingHorizontal: spacing.lg }}>
-              Long-press an exam to drag it, or use the up and down buttons.
+              Use the arrows to choose which one comes first.
             </Text>
           ) : null}
         </View>

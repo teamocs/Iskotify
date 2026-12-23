@@ -17,7 +17,6 @@ import { useTheme } from '../../theme/ThemeContext'
  *     Screens still call the scroll hooks; without the provider they are
  *     no-ops (components/navigation/TabBarScrollContext.tsx).
  *   - SceneBlurTarget: only Android needs blur targets.
- *   - EdgeSwipeNavigator: iOS has its own gestures.
  *
  * Minimize (and the bar's content inset) follows the scroll view in each
  * screen's first-descendant chain, so every tab keeps its scroll view first

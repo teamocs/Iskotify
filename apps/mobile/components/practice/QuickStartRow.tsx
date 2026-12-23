@@ -36,7 +36,7 @@ interface Props {
  * two per line on phones and four across from medium up, each led by a
  * tinted 36pt icon tile. One button per tile with a spoken "Title, subtitle"
  * name, at least 88 tall and growing with Dynamic Type. Never the maroon
- * fill: the mock hero holds the screen's one primary action. A disabled tile
+ * fill: the next step holds the screen's one primary action. A disabled tile
  * (target still loading) is announced as such and ignores taps.
  */
 export function QuickStartRow({ tiles, onPress }: Props) {

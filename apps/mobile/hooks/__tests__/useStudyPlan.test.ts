@@ -47,6 +47,45 @@ describe('useStudyPlan', () => {
     expect(rows).toHaveLength(1)
   })
 
+  // Signing in on a new phone: the plan is made first, then the backup arrives.
+  it('swaps the first diagnostic for real work once the history arrives', async () => {
+    const db = makeDb()
+    mockDb = db
+    const { result } = renderHook(() => useStudyPlan())
+    await waitFor(() => expect(result.current.items).toHaveLength(1))
+    expect(result.current.items[0]!.kind).toBe('diagnostic')
+
+    const now = Date.now()
+    await db.insert(topics).values({ id: 't1', name: 'Algebra', subjectId: 'math', status: 'published' })
+    await db.insert(flashcards).values({ id: 'fc1', topicId: 't1', question: 'q', answer: 'a', explanation: 'e', status: 'published' })
+    await db.insert(flashcardSrs).values({ flashcardId: 'fc1', dueAt: now - 1000, intervalDays: 3, easeFactor: 2.5, repetitions: 1, lapses: 0 })
+    await act(async () => { await result.current.refresh() })
+
+    expect(result.current.items.map(i => i.kind)).toEqual(['srs_review'])
+    expect(await db.select().from(studyPlanItems)).toHaveLength(1)
+  })
+
+  it('keeps a diagnostic that was already done', async () => {
+    const db = makeDb()
+    mockDb = db
+    const { result } = renderHook(() => useStudyPlan())
+    await waitFor(() => expect(result.current.items).toHaveLength(1))
+    await act(async () => { await result.current.markComplete(result.current.items[0]!.id) })
+    await db.insert(userProgress).values({ flashcardId: 'x', correct: true, answeredAt: Date.now() })
+    await act(async () => { await result.current.refresh() })
+    expect(result.current.items).toMatchObject([{ kind: 'diagnostic', completedAt: expect.any(Number) }])
+  })
+
+  // Today and Practice are both mounted: on a new day they load together.
+  it('makes one plan when two screens load at the same moment', async () => {
+    const db = makeDb()
+    mockDb = db
+    const { result } = renderHook(() => [useStudyPlan(), useStudyPlan()] as const)
+    await waitFor(() => expect(result.current.every(p => !p.loading)).toBe(true))
+    expect(await db.select().from(studyPlanItems)).toHaveLength(1)
+    expect(result.current[0].items).toEqual(result.current[1].items)
+  })
+
   it('is idempotent per day — reloading does not duplicate rows', async () => {
     const db = makeDb()
     mockDb = db
