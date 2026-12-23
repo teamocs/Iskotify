@@ -86,6 +86,7 @@ export function useRecordSrs() {
     if (priors.length === 0) return priors
 
     scheduleWebPersist()
+    invalidate('practice:dueCounts')
 
     // Task I: best-effort "Today's Plan" mark-done bookkeeping. Fire-and-forget
     // — the real flashcard_srs upserts above are already committed, so a
@@ -105,6 +106,7 @@ export function useRecordSrs() {
         .onConflictDoUpdate({ target: flashcardSrs.flashcardId, set: state })
       : db.delete(flashcardSrs).where(eq(flashcardSrs.flashcardId, flashcardId)))))
     scheduleWebPersist()
+    invalidate('practice:dueCounts')
     invalidate('home:')
   }
 

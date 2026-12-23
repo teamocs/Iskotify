@@ -32,7 +32,6 @@ import { Sheet } from '../../components/ui/Sheet'
 import { decorative, focusRing } from '../../components/ui/a11y'
 import { LargeTitleHeader } from '../../components/navigation/LargeTitleHeader'
 import { DetailTopBar } from '../../components/explore/DetailTopBar'
-import { EdgeSwipeNavigator } from '../../components/EdgeSwipeNavigator'
 import { NoteCard } from '../../components/notes/NoteCard'
 import { NotesGrid, NotesSectionHeading, NotesSkeleton } from '../../components/notes/NotesGrid'
 
@@ -193,7 +192,7 @@ export default function NotesScreen() {
   }
 
   return (
-    <EdgeSwipeNavigator>
+    <>
       <Stack.Screen options={{ animation: 'slide_from_left', headerShown: false }} />
       <View style={{ flex: 1, backgroundColor: t.bg }}>
         <Screen
@@ -304,6 +303,6 @@ export default function NotesScreen() {
           </InsetGroup>
         </Sheet>
       </View>
-    </EdgeSwipeNavigator>
+    </>
   )
 }

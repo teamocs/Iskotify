@@ -1,24 +1,12 @@
 import { pickNextPractice, nextPracticeCopy, type NextPracticeInput } from '../nextPracticeAction'
 
 const none: NextPracticeInput = {
-  resume: null,
   dueCount: 0,
   weakTopic: null,
   focusMock: null,
 }
 
 describe('pickNextPractice', () => {
-  it('resumes an unfinished mock before anything else', () => {
-    const next = pickNextPractice({
-      ...none,
-      resume: { slug: 'upcat', title: 'UPCAT', answered: 12, total: 40 },
-      dueCount: 9,
-      weakTopic: { id: 't1', name: 'Fractions' },
-      focusMock: { slug: 'upcat', title: 'UPCAT', items: 40, minutes: 60 },
-    })
-    expect(next).toEqual({ kind: 'resume', slug: 'upcat', title: 'UPCAT', answered: 12, total: 40 })
-  })
-
   it('reviews due cards next, when any are due', () => {
     const next = pickNextPractice({ ...none, dueCount: 3, weakTopic: { id: 't1', name: 'Fractions' } })
     expect(next).toEqual({ kind: 'due', count: 3 })
@@ -83,8 +71,8 @@ describe('pickNextPractice', () => {
     expect(next.kind).toBe('mock')
   })
 
-  it('ignores a resume entry with no questions and a non-positive due count', () => {
-    const next = pickNextPractice({ ...none, resume: { slug: 'x', title: 'X', answered: 0, total: 0 }, dueCount: -1 })
+  it('ignores a non-positive due count', () => {
+    const next = pickNextPractice({ ...none, dueCount: -1 })
     expect(next).toEqual({ kind: 'diagnostic' })
   })
 
@@ -127,7 +115,7 @@ describe('pickNextPractice', () => {
     it("offers the general-cet diagnostic, never a school:<id> one", () => {
       const next = pickNextPractice({ ...none, focusExam: school })
       expect(next).toEqual({ kind: 'diagnostic', exam: 'general-cet' })
-      expect(nextPracticeCopy(next).href).toBe('/practice/diagnostic?exam=general-cet')
+      expect(nextPracticeCopy(next).route).toBe('/practice/diagnostic?exam=general-cet')
     })
 
     it("keeps the school's chooser (it shows the school name) when the diagnostic is done", () => {
@@ -151,37 +139,29 @@ describe('pickNextPractice', () => {
 })
 
 describe('nextPracticeCopy', () => {
-  it('names the action and routes to the saved run', () => {
-    const c = nextPracticeCopy({ kind: 'resume', slug: 'upcat', title: 'UPCAT', answered: 12, total: 40 })
-    expect(c.title).toBe('Finish your UPCAT mock')
-    expect(c.body).toBe('12 of 40 answered. Your answers and timer were saved.')
-    expect(c.actionLabel).toBe('Resume mock')
-    expect(c.href).toBe('/practice/exam/upcat')
-  })
-
   it('pluralises due cards and routes to the due queue', () => {
     expect(nextPracticeCopy({ kind: 'due', count: 1 }).title).toBe('Review 1 due card')
     const c = nextPracticeCopy({ kind: 'due', count: 7 })
     expect(c.title).toBe('Review 7 due cards')
     expect(c.actionLabel).toBe('Start review')
-    expect(c.href).toBe('/practice/due')
+    expect(c.route).toBe('/practice/due')
   })
 
   it('routes a topic drill to the topic', () => {
     const c = nextPracticeCopy({ kind: 'topic', topicId: 't1', topicName: 'Fractions' })
     expect(c.title).toBe('Drill Fractions')
-    expect(c.href).toBe('/practice/t1')
+    expect(c.route).toBe('/practice/t1')
   })
 
   it('describes a mock by its size and length, in hours when long', () => {
     const c = nextPracticeCopy({ kind: 'mock', slug: 'upcat', title: 'UPCAT', items: 180, minutes: 150 })
     expect(c.title).toBe('Take a UPCAT mock')
-    expect(c.body).toBe('180 items · 2.5 h. Or try a 30-minute Study Sprint from the same screen.')
-    expect(c.href).toBe('/practice/exam/upcat')
+    expect(c.detail).toBe('180 items · 2.5 h. Or try a 30-minute Study Sprint from the same screen.')
+    expect(c.route).toBe('/practice/exam/upcat')
   })
 
   it('describes a short mock in minutes', () => {
-    expect(nextPracticeCopy({ kind: 'mock', slug: 's', title: 'S', items: 20, minutes: 45 }).body)
+    expect(nextPracticeCopy({ kind: 'mock', slug: 's', title: 'S', items: 20, minutes: 45 }).detail)
       .toBe('20 items · 45 min. Or try a 30-minute Study Sprint from the same screen.')
   })
 
@@ -189,16 +169,16 @@ describe('nextPracticeCopy', () => {
     const c = nextPracticeCopy({ kind: 'subtest', subtest: 'Reading Comprehension' })
     expect(c.title).toBe('Drill Reading Comprehension')
     expect(c.actionLabel).toBe('Start drill')
-    expect(c.href).toBe('/practice/upcat/Reading%20Comprehension?mode=quick')
+    expect(c.route).toBe('/practice/upcat/Reading%20Comprehension?mode=quick')
   })
 
   it('routes the post-diagnostic drill to a subtest, or a mixed quick drill', () => {
     const one = nextPracticeCopy({ kind: 'drill', subtest: 'Science' })
     expect(one.title).toBe('Keep Science sharp')
-    expect(one.href).toBe('/practice/upcat/Science?mode=quick')
+    expect(one.route).toBe('/practice/upcat/Science?mode=quick')
     const mixed = nextPracticeCopy({ kind: 'drill', subtest: null })
     expect(mixed.title).toBe('Keep your skills sharp')
-    expect(mixed.href).toBe('/practice/upcat/all?mode=quick')
+    expect(mixed.route).toBe('/practice/upcat/all?mode=quick')
     expect(mixed.actionLabel).toBe('Start drill')
   })
 
@@ -206,21 +186,21 @@ describe('nextPracticeCopy', () => {
     const c = nextPracticeCopy({ kind: 'diagnostic' })
     expect(c.title).toBe('Find your starting point')
     expect(c.actionLabel).toBe('Take the diagnostic')
-    expect(c.href).toBe('/practice/diagnostic')
+    expect(c.route).toBe('/practice/diagnostic')
   })
 
   it("names the exam's own diagnostic for a non-UPCAT exam", () => {
     const c = nextPracticeCopy({ kind: 'diagnostic', exam: 'dcat-dlsu' })
     expect(c.actionLabel).toBe('Take the diagnostic')
-    expect(c.href).toBe('/practice/diagnostic?exam=dcat-dlsu')
+    expect(c.route).toBe('/practice/diagnostic?exam=dcat-dlsu')
   })
 
   it("routes a non-UPCAT exam's practice to its chooser, or its page when nothing is ready", () => {
     const ready = nextPracticeCopy({ kind: 'practise', slug: 'dcat-dlsu', label: 'DCAT', ready: true })
     expect(ready.title).toBe('Keep your DCAT practice going')
-    expect(ready.href).toBe('/practice/start/dcat-dlsu')
+    expect(ready.route).toBe('/practice/start/dcat-dlsu')
     const soon = nextPracticeCopy({ kind: 'practise', slug: 'dcat-dlsu', label: 'DCAT', ready: false })
     expect(soon.title).toBe('DCAT practice is coming soon')
-    expect(soon.href).toBe('/listings/dcat-dlsu')
+    expect(soon.route).toBe('/listings/dcat-dlsu')
   })
 })

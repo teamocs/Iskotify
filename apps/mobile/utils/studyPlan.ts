@@ -17,7 +17,8 @@
 //        same weekly cadence as services/notifications.ts's weak-areas nudge)
 // 3. A brand-new user with no due reviews, no weak topics, AND no practice
 //    history at all gets a single 'diagnostic' item instead — there's nothing
-//    to size a plan from yet.
+//    to size a plan from yet. When the exam they focus on has
+//    no questions yet there is no item (never another exam's test).
 // 4. A user with no due reviews and no weak topics but SOME practice history
 //    is "all caught up" — the generator returns an empty plan rather than
 //    inventing busywork; hooks/useStudyPlan.ts renders the all-done state.
@@ -50,6 +51,8 @@ export interface GenerateStudyPlanInput {
   weakTopics: WeakTopicInput[]
   /** True once the user has completed ANY practice activity, ever (not just today). */
   hasAnyReadinessData: boolean
+  /** The exam the student focuses on has a diagnostic (or nothing is in focus: UPCAT's). */
+  hasDiagnostic: boolean
   /** listingSlug of the nearest upcoming focused exam whose mock can run — the mock_section item's refId (null = no mock item). */
   mockSectionRefId: string | null
 }
@@ -98,11 +101,11 @@ export function isWeeklyMockDay(today: Date): boolean {
  * Pure and deterministic: same input always produces the same output.
  */
 export function generateStudyPlan(input: GenerateStudyPlanInput): StudyPlanItemDraft[] {
-  const { today, earliestExamDate, dueSrsCount, weakTopics, hasAnyReadinessData, mockSectionRefId } = input
+  const { today, earliestExamDate, dueSrsCount, weakTopics, hasAnyReadinessData, hasDiagnostic, mockSectionRefId } = input
 
   const noSignal = dueSrsCount === 0 && weakTopics.length === 0
   if (noSignal) {
-    if (!hasAnyReadinessData) {
+    if (!hasAnyReadinessData && hasDiagnostic) {
       return [{ kind: 'diagnostic', refId: '', targetCount: 1 }]
     }
     return [] // all caught up — nothing due, no weak spots

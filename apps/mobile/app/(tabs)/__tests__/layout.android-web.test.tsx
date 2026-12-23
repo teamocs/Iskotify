@@ -16,7 +16,6 @@ const mockMounts = { tabs: 0, tabsUnmounts: 0 }
 let mockTabBarProp: ((p: unknown) => React.ReactNode) | undefined
 let mockScreenLayout: ((p: unknown) => React.ReactNode) | undefined
 let mockBp: 'compact' | 'medium' | 'expanded' = 'compact'
-let mockSwipeEnabled: boolean | undefined
 
 jest.mock('expo-router', () => {
   const React = require('react')
@@ -50,12 +49,6 @@ jest.mock('../../../components/navigation/FloatingTabBar', () => ({
 }))
 jest.mock('../../../components/web/SidebarNav', () => ({
   SidebarNav: () => require('react').createElement(require('react-native').Text, { testID: 'sidebar-nav' }, 'sidebar'),
-}))
-jest.mock('../../../components/EdgeSwipeNavigator', () => ({
-  EdgeSwipeNavigator: ({ children, enabled }: { children: React.ReactNode; enabled?: boolean }) => {
-    mockSwipeEnabled = enabled
-    return children
-  },
 }))
 
 // The Android / web layout by its full name: jest-expo resolves the bare
@@ -102,14 +95,6 @@ describe('TabLayout across the desktop breakpoint', () => {
     mockBp = 'expanded'
     act(() => r.rerender(<TabLayout />))
     expect(renderTabBar().getByText('no-bar')).toBeTruthy()
-  })
-
-  it('turns edge-swipe navigation off beside the sidebar and on for phones', () => {
-    const r = render(<TabLayout />)
-    expect(mockSwipeEnabled).toBe(true)
-    mockBp = 'expanded'
-    r.rerender(<TabLayout />)
-    expect(mockSwipeEnabled).toBe(false)
   })
 
   it('never shows the sidebar on native, whatever the width', () => {

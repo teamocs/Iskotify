@@ -150,6 +150,33 @@ describe('AnalyticsDashboard (Progress)', () => {
     })
   })
 
+  describe('what to do next (F33)', () => {
+    const lead = () => within(screen.getByTestId('progress-insight'))
+
+    it('opens with one sentence and one action, before any number', () => {
+      const { router } = require('expo-router')
+      render(<AnalyticsDashboard />)
+      expect(lead().getByRole('header', { name: 'Science is your lowest subject' })).toBeTruthy()
+      fireEvent.press(lead().getByRole('button', { name: 'Practice Science' }))
+      expect(router.push).toHaveBeenCalledWith('/practice/upcat/Science?mode=quick')
+      const text = allText()
+      expect(text.indexOf('Science is your lowest subject')).toBeLessThan(text.indexOf('Exam readiness'))
+    })
+
+    it('does not ask for more answers when readiness simply could not be read', () => {
+      mockUseAnalytics.mockReturnValue({ ...data, mostMissedTopics: [] })
+      mockReadiness.mockReturnValue({ ...readiness, entries: [{ id: 's-sci', name: 'Science', pct: null }], error: true })
+      render(<AnalyticsDashboard />)
+      expect(screen.queryByTestId('progress-insight')).toBeNull()
+    })
+
+    it("with one exam picked, uses that exam's mistakes", () => {
+      render(<AnalyticsDashboard />)
+      fireEvent.press(screen.getByRole('radio', { name: 'UPCAT 2026' }))
+      expect(lead().getByText('You miss Fractions most often')).toBeTruthy()
+    })
+  })
+
   describe('exam filter', () => {
     it('is a radio group of exam chips (schools excluded) that re-scopes the numbers', () => {
       render(<AnalyticsDashboard />)
@@ -274,6 +301,16 @@ describe('AnalyticsDashboard (Progress)', () => {
     })
   })
 
+  describe('progress trend', () => {
+    it('gives the change in words, and names the first and latest value on the chart', () => {
+      render(<AnalyticsDashboard />)
+      expect(screen.getByText('50% to 70%, Aug 1 to Aug 8')).toBeTruthy()
+      const labels = screen.getAllByText(/^(100|70|50|0)%$/, { includeHiddenElements: true } as never).map((n: any) => [n.props.children].flat().join(''))
+      expect(labels).toEqual(expect.arrayContaining(['100%', '0%', '70%']))
+      expect(labels.filter((l: string) => l === '50%')).toHaveLength(2)
+    })
+  })
+
   describe('detail sections', () => {
     it('Pace is a disclosure: collapsed with a summary, expands on press', () => {
       render(<AnalyticsDashboard />)
@@ -296,8 +333,9 @@ describe('AnalyticsDashboard (Progress)', () => {
     it('mock history lists raw percentages with no band or verdict', () => {
       render(<AnalyticsDashboard />)
       const toggle = screen.getByRole('button', { name: /^Mock score history/ })
-      expect(within(toggle).getByText('Latest 92%')).toBeTruthy()
+      expect(within(toggle).getByText('Latest 92%, UPCAT mock')).toBeTruthy()
       fireEvent.press(toggle)
+      expect(screen.getAllByText('UPCAT mock')).toHaveLength(2)
       expect(screen.getByText('35%')).toBeTruthy()
       expect(screen.getByText('92%')).toBeTruthy()
       expect(allText()).not.toMatch(VERDICT)

@@ -10,6 +10,7 @@ import { buildBlueprintExam } from './examBuilder'
 import { groupSectionResults, questionSubtest } from './examSubmit'
 import { runKeyFor } from './examRunPersistence'
 import { focusContentSlug } from './focusSlug'
+import { practiceFocusExam, UPCAT_SLUG } from './practiceQuickStart'
 import type { ExamQuestion, RawUpcatPassage, RawUpcatQuestion } from './upcatExam'
 
 export type DiagnosticTarget =
@@ -22,7 +23,7 @@ export interface ResolveDiagnosticTargetInput {
   examParam?: string | null
   /** `?subject=<UPCAT subtest>` route param (only ever set by UPCAT-specific entry points). */
   subjectParam?: string | null
-  /** The student's focus exams in priority order (school-level entries are ignored: they match no blueprint). */
+  /** The student's focus exams in priority order. */
   focusSlugs: readonly string[]
   /** Slugs of published blueprints that can actually be built now (services/examBlueprints listRunnableBlueprints). */
   runnableSlugs: readonly string[]
@@ -31,8 +32,9 @@ export interface ResolveDiagnosticTargetInput {
 /**
  * resolveDiagnosticTarget — an explicit `?exam=` wins (and is honest when it
  * has no runnable blueprint; a school focus means its content exam, general-cet); otherwise a UPCAT subject scope keeps the UPCAT
- * diagnostic; otherwise the primary focus exam that has a runnable blueprint;
- * otherwise UPCAT (the original behaviour).
+ * diagnostic; otherwise the exam Practice works for (practiceFocusExam; a
+ * school studies general-cet) when it has a runnable blueprint; otherwise
+ * UPCAT (the original behaviour).
  */
 export function resolveDiagnosticTarget(input: ResolveDiagnosticTargetInput): DiagnosticTarget {
   const { examParam, subjectParam, focusSlugs, runnableSlugs } = input
@@ -44,8 +46,9 @@ export function resolveDiagnosticTarget(input: ResolveDiagnosticTargetInput): Di
     return runnableSlugs.includes(exam) ? fromSlug(exam) : { kind: 'unavailable', slug: exam }
   }
   if (subjectParam) return { kind: 'upcat' }
-  const primary = focusSlugs.find(s => runnableSlugs.includes(s))
-  return primary ? fromSlug(primary) : { kind: 'upcat' }
+  const focusExam = practiceFocusExam(focusSlugs, runnableSlugs)
+  const content = focusExam == null ? UPCAT_SLUG : focusContentSlug(focusExam)
+  return runnableSlugs.includes(content) ? fromSlug(content) : { kind: 'upcat' }
 }
 
 /** How an exam with no blueprint acronym is named in copy: its slug, in capitals ("dcat-dlsu" -> "DCAT-DLSU"). */

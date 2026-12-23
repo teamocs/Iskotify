@@ -113,6 +113,11 @@ jest.mock('../../../hooks/useNotifications', () => ({
   }),
 }))
 
+const mockResume = { value: null as any }
+jest.mock('../../../hooks/useUnfinishedMocks', () => ({
+  useUnfinishedMocks: () => ({ runs: new Map(), resume: mockResume.value, refresh: jest.fn() }),
+}))
+
 const mockUseStudyPlan = jest.fn()
 jest.mock('../../../hooks/useStudyPlan', () => ({
   useStudyPlan: () => mockUseStudyPlan(),
@@ -225,6 +230,7 @@ describe('Today', () => {
     mockUseHomeCatalog.mockReturnValue(emptyCatalog)
     mockReviewContentSlugs.mockReset().mockResolvedValue(new Set())
     mockUseStudyPlan.mockReturnValue(emptyStudyPlan)
+    mockResume.value = null
     mockAdmissionsRows.value = []
     mockAdmissionsRows.fail = false
   })

@@ -5,7 +5,9 @@ import { useDb } from './useDb'
 import { subscribe } from '../services/queryCache'
 import {
   gatherPlanInputs, getPlanItemsForDate, persistPlanItems, markPlanItemDone, markPlanItemOpen, getTomorrowDueSrsCount,
+  removeOpenDiagnostic, type StudyPlanItemRow,
 } from '../services/studyPlan'
+import type { DrizzleClient } from '../db/client'
 import { generateStudyPlan, formatPlanDate, type StudyPlanItemKind } from '../utils/studyPlan'
 
 export interface StudyPlanItem {
@@ -34,6 +36,54 @@ export interface UseStudyPlanResult {
 }
 
 const EMPTY_ITEMS: StudyPlanItem[] = []
+
+type DayPlan = { rows: StudyPlanItemRow[]; tomorrowItemCount: number }
+
+/** Today's rows, generated and saved when the day has none yet. */
+async function readDayPlan(db: DrizzleClient, planDate: string, today: Date): Promise<DayPlan> {
+  const saved = await getPlanItemsForDate(db, planDate)
+  // A first diagnostic may be a guess: on a new device the plan is made before
+  // the student's history arrives. It stays only while there is still none.
+  const guess = saved.length === 1 && saved[0]!.kind === 'diagnostic' && saved[0]!.completedAt == null ? saved[0]! : null
+  if (saved.length > 0 && !guess) return { rows: saved, tomorrowItemCount: 0 }
+
+  const now = today.getTime()
+  const input = await gatherPlanInputs(db, today)
+  const drafts = generateStudyPlan(input)
+  if (guess) {
+    if (drafts[0]?.kind === 'diagnostic') return { rows: saved, tomorrowItemCount: 0 }
+    await removeOpenDiagnostic(db, guess.id)
+  }
+  const rows = await persistPlanItems(db, planDate, drafts, now)
+  if (drafts.length > 0) return { rows, tomorrowItemCount: 0 }
+
+  // All caught up today: preview tomorrow's rough size. Weak topics don't have
+  // a "due by when" clock (accuracy doesn't shift overnight), and this branch
+  // only runs when weakTopics is already empty (utils/studyPlan.ts's noSignal),
+  // so the one signal that can differ tomorrow is the due-SRS count, re-fetched
+  // as of this time tomorrow (getTomorrowDueSrsCount routes through the same
+  // getDueCounts query today's count uses). Never persisted, purely a hint.
+  const tomorrow = new Date(now + 86_400_000)
+  const dueSrsCount = await getTomorrowDueSrsCount(db, tomorrow)
+  return { rows, tomorrowItemCount: generateStudyPlan({ ...input, today: tomorrow, dueSrsCount }).length }
+}
+
+/**
+ * Today and Practice both show the plan and reload on the same signals: they
+ * share one read, so a new day is never generated twice.
+ */
+const readsInFlight = new WeakMap<DrizzleClient, { planDate: string; read: Promise<DayPlan> }>()
+
+function loadDayPlan(db: DrizzleClient, today: Date): Promise<DayPlan> {
+  const planDate = formatPlanDate(today)
+  const current = readsInFlight.get(db)
+  if (current?.planDate === planDate) return current.read
+  const read = readDayPlan(db, planDate, today).finally(() => {
+    if (readsInFlight.get(db)?.read === read) readsInFlight.delete(db)
+  })
+  readsInFlight.set(db, { planDate, read })
+  return read
+}
 
 /**
  * useStudyPlan (Task I) — generates/loads today's "Today's Plan" items,
@@ -65,42 +115,12 @@ export function useStudyPlan(): UseStudyPlanResult {
     if (generatingRef.current) return
     generatingRef.current = true
     try {
-      const now = Date.now()
-      const today = new Date(now)
-      const planDate = formatPlanDate(today)
-
-      let rows = await getPlanItemsForDate(db, planDate)
-
-      if (rows.length === 0) {
-        const input = await gatherPlanInputs(db, today)
-        const drafts = generateStudyPlan(input)
-        rows = await persistPlanItems(db, planDate, drafts, now)
-
-        if (drafts.length === 0) {
-          // All caught up today — preview tomorrow's rough size. Weak topics
-          // don't have a "due by when" clock (accuracy doesn't shift overnight),
-          // and this branch only runs when weakTopics is already empty (see
-          // utils/studyPlan.ts's noSignal), so the one signal that can
-          // legitimately differ tomorrow is the due-SRS count: re-fetched as of
-          // this time tomorrow via services/studyPlan.ts's getTomorrowDueSrsCount
-          // (which itself routes through the same getDueCounts/dedupeByStem
-          // query today's count uses — never a second, drift-prone due query).
-          // Never persisted, purely a "N more tomorrow" hint.
-          const tomorrow = new Date(now + 86_400_000)
-          const tomorrowDueSrsCount = await getTomorrowDueSrsCount(db, tomorrow)
-          const tomorrowDraft = generateStudyPlan({ ...input, today: tomorrow, dueSrsCount: tomorrowDueSrsCount })
-          if (isMountedRef.current) setTomorrowItemCount(tomorrowDraft.length)
-        } else if (isMountedRef.current) {
-          setTomorrowItemCount(0)
-        }
-      } else if (isMountedRef.current) {
-        setTomorrowItemCount(0)
-      }
-
+      const { rows, tomorrowItemCount: tomorrow } = await loadDayPlan(db, new Date())
       if (isMountedRef.current) {
         setItems(rows.map(r => ({
           id: r.id, kind: r.kind, refId: r.refId, targetCount: r.targetCount, completedAt: r.completedAt,
         })))
+        setTomorrowItemCount(tomorrow)
         setError(false)
         setLoading(false)
       }

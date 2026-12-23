@@ -120,12 +120,13 @@ jest.mock('../../../hooks/useDb', () => ({
   useDb: jest.fn(),
 }))
 
+const mockFocus = { list: [] as any[], remove: jest.fn(), move: jest.fn() }
 jest.mock('../../../hooks/useFocusListings', () => ({
   useFocusListings: () => ({
-    focusListings: [],
+    focusListings: mockFocus.list,
     addListing: jest.fn(),
-    removeListing: jest.fn(),
-    moveListing: jest.fn(),
+    removeListing: mockFocus.remove,
+    moveListing: mockFocus.move,
     isInFocus: jest.fn().mockReturnValue(false),
     getPriority: jest.fn().mockReturnValue(null),
   }),
@@ -226,6 +227,31 @@ describe('ProfileScreen — empty DB', () => {
   it('renders the Your focus group', () => {
     render(<ProfileScreen />)
     expect(screen.getByRole('header', { name: 'Your focus' })).toBeTruthy()
+  })
+
+  // F23: it said "long-press to drag", which only lifted the row; the arrows do the work.
+  it('reorders with the arrows, and asks before taking an exam out', () => {
+    const { Alert } = require('react-native')
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    mockFocus.list = [
+      { slug: 'upcat', title: 'UPCAT', priority: 1, addedAt: 0, type: 'exam' },
+      { slug: 'acet', title: 'ACET', priority: 2, addedAt: 0, type: 'exam' },
+    ]
+    try {
+      render(<ProfileScreen />)
+      expect(screen.queryByText(/drag/i)).toBeNull()
+      expect(screen.getByText('Use the arrows to choose which one comes first.')).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: 'Move ACET up' }))
+      expect(mockFocus.move).toHaveBeenCalledWith('acet', 'up')
+      fireEvent.press(screen.getByRole('button', { name: 'Remove ACET from your focus list' }))
+      expect(mockFocus.remove).not.toHaveBeenCalled()
+      const buttons = alert.mock.calls[0]![2] as { text: string; onPress?: () => void }[]
+      buttons.find(b => b.text === 'Remove')!.onPress!()
+      expect(mockFocus.remove).toHaveBeenCalledWith('acet')
+    } finally {
+      mockFocus.list = []
+      alert.mockRestore()
+    }
   })
 
   // Review: the section headings sit directly under the h1 "Profile", so they

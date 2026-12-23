@@ -18,9 +18,9 @@ interface Props {
 export const DONE_FOR_TODAY = "That's today done. See you tomorrow."
 
 /**
- * The hero of Today (direction C, "One Next Step"): a white card (22pt
- * radius, shadowSm) naming the single task to do now, with the screen's only
- * maroon primary action. Eyebrow "One next step" and a time estimate, the
+ * The lead card of Today and Practice (direction C, "One Next Step"): a white
+ * card (22pt radius, shadowSm) naming the single task to do now, with the
+ * screen's only maroon primary action. Eyebrow "One next step" and a time estimate, the
  * task in title2, a one-line reason, then one full-width button.
  */
 export function NextStepCard({ step, onRetry }: Props) {
@@ -100,5 +100,5 @@ function doneBody(reason: 'complete' | 'empty', tomorrow: number): string {
   }
   return tomorrow > 0
     ? `You're ahead. ${tomorrow} item${tomorrow === 1 ? '' : 's'} will be due tomorrow.`
-    : "You're ahead of your plan. A short set keeps the streak going."
+    : 'Pick something short to practice.'
 }

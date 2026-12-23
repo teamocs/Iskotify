@@ -13,6 +13,9 @@ import { useSubjectReadiness } from '../../hooks/useSubjectReadiness'
 import { useSafeInsets } from '../../hooks/useSafeInsets'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { isSchoolFocusSlug } from '../../utils/focusSlug'
+import { missedTopicDetail, missedTopicHref, progressInsight } from '../../utils/progressInsight'
+import { trendSummary } from '../../utils/trendSummary'
+import { examSlugLabel } from '../../utils/diagnosticTarget'
 import { useTheme } from '../../theme/ThemeContext'
 import { layout, spacing } from '../../theme/tokens'
 import { Card } from '../ui/Card'
@@ -27,6 +30,7 @@ import { TwoColumn } from '../ui/TwoColumn'
 import { Text } from '../ui/Text'
 import { PressableScale } from '../ui/Pressable'
 import { decorative, focusRing } from '../ui/a11y'
+import { ProgressInsightCard } from './ProgressInsightCard'
 import { ProgressSection } from './ProgressSection'
 import { SubjectReadinessList } from './SubjectReadinessList'
 import { WeeklyChart } from './WeeklyChart'
@@ -43,8 +47,9 @@ function fmtDuration(ms: number): string {
   return `${m}m ${String(s).padStart(2, '0')}s`
 }
 
-function missedTopicHref(topicId: string, listingSlug: string): string {
-  return listingSlug ? `/practice/${topicId}?listingSlug=${encodeURIComponent(listingSlug)}` : `/practice/${topicId}`
+/** "UPCAT mock"; an old result saved without its exam is just a full mock. */
+function mockTitle(slug: string): string {
+  return slug ? `${examSlugLabel(slug)} mock` : 'Full mock'
 }
 
 const SHORT_DATE = new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric' })
@@ -84,8 +89,8 @@ interface Props {
 }
 
 /**
- * Progress: readiness and analytics (redesign M2, iOS language P4). Exam
- * readiness rings first, then the habit tiles (tabular StatNumbers), study
+ * Progress: readiness and analytics (redesign M2, iOS language P4). One
+ * sentence and one action first, then the exam readiness rings, then the habit tiles (tabular StatNumbers), study
  * time and readiness side by side on expanded widths; secondary detail sits
  * behind disclosures. Every figure is a neutral number: no verdict, no
  * pass/fail band, no pace status (owner, 2026-10-13).
@@ -122,7 +127,15 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
   const activeDays = analytics.weeklyData.filter(d => d.sessionCount > 0).length
   const weekMinutes = analytics.weeklyData.reduce((sum, d) => sum + (d.minutes ?? 0), 0)
 
-  const trendKnown = analytics.accuracyTrend.filter(p => p.accuracy !== null)
+  // Until readiness is read there is no telling which subject is lowest.
+  const readinessKnown = readiness.entries.some(e => e.pct != null)
+    || (readiness.entries.length > 0 && !readiness.loading && !readiness.error)
+  const insight = !readinessKnown ? null : progressInsight({
+    scope: activeSlug,
+    subjects: readiness.entries,
+    missedTopics: analytics.mostMissedTopics,
+    focusSlugs: focusListings.map(fl => fl.slug),
+  })
   const paceSummary = analytics.avgTime.overallAvgMs !== null
     ? `${fmtDuration(analytics.avgTime.overallAvgMs)} per question`
     : 'No timed questions yet'
@@ -180,6 +193,9 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
     const tile = { flexBasis: twoUp ? '22%' : '45%', flexGrow: 1 } as const
     content = (
       <View style={{ gap: spacing.xxl }}>
+        {!readinessKnown && readiness.loading ? <Skeleton height={148} />
+          : insight ? <ProgressInsightCard insight={insight} /> : null}
+
         {examRings.length > 0 ? <ExamReadinessCard items={examRings} /> : null}
 
         {/* Habit tiles: real counts only, tabular so they don't jitter. */}
@@ -217,7 +233,7 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
 
               <ProgressSection
                 title="Progress trend"
-                summary={trendKnown.length > 0 ? `Last ${analytics.accuracyTrend.length} weeks` : 'No activity yet'}
+                summary={trendSummary(analytics.accuracyTrend)}
               >
                 <TrendLineChart points={analytics.accuracyTrend} />
               </ProgressSection>
@@ -273,7 +289,7 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
                 {analytics.mostMissedTopics.length > 0 ? (
                   analytics.mostMissedTopics.map((m: ResolvedMissedTopic, i: number) => {
                     // Wrong answers and skips are reported separately — a skip isn't a conceptual error.
-                    const detail = `${m.wrongCount} wrong${m.skipCount > 0 ? `, ${m.skipCount} skipped` : ''}`
+                    const detail = missedTopicDetail(m)
                     const inner = (
                       <>
                         <View style={{ flex: 1, minWidth: 0 }}>
@@ -319,13 +335,13 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
               {latestMock ? (
                 <ProgressSection
                   title="Mock score history"
-                  summary={`Latest ${latestMock.pct}%`}
+                  summary={`Latest ${latestMock.pct}%, ${mockTitle(latestMock.listingSlug)}`}
                   collapsible
                 >
                   {analytics.mockAttemptHistory.slice(-8).reverse().map((mh: MockAttemptScore, i: number) => (
                     <Row key={`${mh.listingSlug}-${mh.completedAt}`} first={i === 0}>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text role="headline" numberOfLines={1}>Full mock</Text>
+                        <Text role="headline" numberOfLines={1}>{mockTitle(mh.listingSlug)}</Text>
                         <Text role="footnote" color={t.textSecondary}>{fmtDate(mh.completedAt)}</Text>
                       </View>
                       <RowNumber>{`${mh.pct}%`}</RowNumber>

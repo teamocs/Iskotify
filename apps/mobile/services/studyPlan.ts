@@ -20,7 +20,8 @@ import { getDueCounts } from './srsAggregates'
 import { listRunnableBlueprints } from './examBlueprints'
 import { getWeakTopicStats, getTopicNames, getPracticeDayIndices } from './homeAggregates'
 import { pickWeakTopics } from '../utils/weakness'
-import { isSchoolFocusSlug } from '../utils/focusSlug'
+import { focusContentSlug, isSchoolFocusSlug } from '../utils/focusSlug'
+import { practiceFocusExam, UPCAT_SLUG } from '../utils/practiceQuickStart'
 import { scheduleWebPersist } from '../db/webPersist'
 import { schedulePushUserData } from './pushScheduler'
 import {
@@ -100,12 +101,18 @@ export async function gatherPlanInputs(db: DrizzleClient, today: Date): Promise<
   const runnableSlugs = new Set(runnable.map(b => b.slug))
   const mockExam = upcoming.find(r => runnableSlugs.has(r.slug)) ?? null
 
+  // The same exam Practice works for (a school studies the general entrance exam).
+  const focusExam = practiceFocusExam(focusedRows.map(r => r.slug), [...runnableSlugs])
+  const content = focusExam == null ? UPCAT_SLUG : focusContentSlug(focusExam)
+  const hasDiagnostic = content === UPCAT_SLUG || runnableSlugs.has(content)
+
   return {
     today,
     earliestExamDate: nearest?.examDate ?? null,
     dueSrsCount: dueCounts.total,
     weakTopics,
     hasAnyReadinessData: dayIndices.length > 0,
+    hasDiagnostic,
     mockSectionRefId: mockExam?.slug ?? null,
   }
 }
@@ -140,6 +147,14 @@ export async function persistPlanItems(
   scheduleWebPersist()
   schedulePushUserData(db)
   return getPlanItemsForDate(db, planDate)
+}
+
+/** Takes out a first diagnostic nobody has done yet (hooks/useStudyPlan replaces it). */
+export async function removeOpenDiagnostic(db: DrizzleClient, id: number): Promise<void> {
+  await db.delete(studyPlanItems)
+    .where(and(eq(studyPlanItems.id, id), eq(studyPlanItems.kind, 'diagnostic'), isNull(studyPlanItems.completedAt)))
+  scheduleWebPersist()
+  schedulePushUserData(db)
 }
 
 /** Manual check-off — sets completedAt if not already set (idempotent). */

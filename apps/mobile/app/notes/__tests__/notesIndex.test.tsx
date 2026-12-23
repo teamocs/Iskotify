@@ -15,9 +15,6 @@ jest.mock('react-native-safe-area-context', () => ({
 }))
 jest.mock('@lineiconshq/react-native-lineicons', () => ({ Lineicons: () => null }))
 jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
-jest.mock('../../../components/EdgeSwipeNavigator', () => ({
-  EdgeSwipeNavigator: ({ children }: any) => children,
-}))
 
 const mockBp = { value: 'compact' as 'compact' | 'medium' | 'expanded' }
 jest.mock('../../../hooks/useBreakpoint', () => {

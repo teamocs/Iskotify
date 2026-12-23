@@ -1,8 +1,9 @@
 /**
- * Practice tab, direction C ("One Next Step"): pick the single practice action
- * the student should take now. Pure — the screen gathers the inputs.
+ * Practice's next step once today's plan has nothing open (hooks/useNextStep
+ * decides before that, for Today and Practice alike). Pure — the screen
+ * gathers the inputs.
  *
- * Priority: finish an unfinished mock → clear due flashcards (spaced review
+ * Priority: clear due flashcards (spaced review
  * decays fastest) → drill the weakest topic (a flashcard topic, else a UPCAT
  * subtest, so a student who only takes UPCAT drills/mocks still gets one) →
  * take the focus exam's mock → the diagnostic, for a student who has not taken
@@ -18,10 +19,9 @@
 import { WEAK_THRESHOLD } from './weakness'
 import { isSchoolFocusSlug, focusContentSlug } from './focusSlug'
 import { UPCAT_SLUG } from './practiceQuickStart'
+import type { PlanItemCopy } from './todayNextStep'
 
 export interface NextPracticeInput {
-  /** A saved, unfinished blueprint mock run (from examRuns). */
-  resume: { slug: string; title: string; answered: number; total: number } | null
   dueCount: number
   /** The weakest practised topic in the focus exam's scope, if any. */
   weakTopic: { id: string; name: string } | null
@@ -41,7 +41,6 @@ export interface NextPracticeInput {
 }
 
 export type NextPractice =
-  | { kind: 'resume'; slug: string; title: string; answered: number; total: number }
   | { kind: 'due'; count: number }
   | { kind: 'topic'; topicId: string; topicName: string }
   | { kind: 'subtest'; subtest: string }
@@ -54,12 +53,11 @@ export type NextPractice =
   | { kind: 'drill'; subtest: string | null }
 
 export function pickNextPractice(input: NextPracticeInput): NextPractice {
-  const { resume, dueCount, weakTopic, focusMock, subtestAccuracy = [], hasTakenDiagnostic = false, focusExam } = input
+  const { dueCount, weakTopic, focusMock, subtestAccuracy = [], hasTakenDiagnostic = false, focusExam } = input
   const otherExam = focusExam && focusExam.slug !== UPCAT_SLUG ? focusExam : null
   const lowest = subtestAccuracy.reduce<{ subtest: string; pct: number } | null>(
     (worst, s) => (!worst || s.pct < worst.pct ? s : worst), null,
   )
-  if (resume && resume.total > 0) return { kind: 'resume', ...resume }
   if (dueCount > 0) return { kind: 'due', count: dueCount }
   if (weakTopic) return { kind: 'topic', topicId: weakTopic.id, topicName: weakTopic.name }
   if (otherExam) {
@@ -79,12 +77,7 @@ function upcatDrillHref(subtest: string | null): string {
   return `/practice/upcat/${subtest ? encodeURIComponent(subtest) : 'all'}?mode=quick`
 }
 
-export interface NextPracticeCopy {
-  title: string
-  body: string
-  actionLabel: string
-  href: string
-}
+export type NextPracticeCopy = PlanItemCopy
 
 function duration(minutes: number): string {
   if (minutes < 60) return `${minutes} min`
@@ -94,71 +87,64 @@ function duration(minutes: number): string {
 /** Encouraging-but-exact copy for the next-step card (brand voice: calm on practice). */
 export function nextPracticeCopy(next: NextPractice): NextPracticeCopy {
   switch (next.kind) {
-    case 'resume':
-      return {
-        title: `Finish your ${next.title} mock`,
-        body: `${next.answered} of ${next.total} answered. Your answers and timer were saved.`,
-        actionLabel: 'Resume mock',
-        href: `/practice/exam/${next.slug}`,
-      }
     case 'due':
       return {
         title: `Review ${next.count} due card${next.count === 1 ? '' : 's'}`,
-        body: 'A quick spaced review keeps what you already learned from fading.',
+        detail: 'A quick spaced review keeps what you already learned from fading.',
         actionLabel: 'Start review',
-        href: '/practice/due',
+        route: '/practice/due',
       }
     case 'topic':
       return {
         title: `Drill ${next.topicName}`,
-        body: 'Your weakest topic right now. A short set here moves your readiness the most.',
+        detail: 'Your weakest topic right now. A short set here moves your readiness the most.',
         actionLabel: 'Start drill',
-        href: `/practice/${next.topicId}`,
+        route: `/practice/${next.topicId}`,
       }
     case 'subtest':
       return {
         title: `Drill ${next.subtest}`,
-        body: 'Your weakest subject right now. A short set here moves your readiness the most.',
+        detail: 'Your weakest subject right now. A short set here moves your readiness the most.',
         actionLabel: 'Start drill',
-        href: upcatDrillHref(next.subtest),
+        route: upcatDrillHref(next.subtest),
       }
     case 'mock':
       return {
         title: `Take a ${next.title} mock`,
-        body: `${next.items} items · ${duration(next.minutes)}. Or try a 30-minute Study Sprint from the same screen.`,
+        detail: `${next.items} items · ${duration(next.minutes)}. Or try a 30-minute Study Sprint from the same screen.`,
         actionLabel: 'Open mock exam',
-        href: `/practice/exam/${next.slug}`,
+        route: `/practice/exam/${next.slug}`,
       }
     case 'diagnostic':
       return {
         title: 'Find your starting point',
-        body: 'A short diagnostic shows which subjects to practise first. No timer pressure.',
+        detail: 'A short diagnostic shows which subjects to practise first. No timer pressure.',
         actionLabel: 'Take the diagnostic',
-        href: next.exam ? `/practice/diagnostic?exam=${encodeURIComponent(next.exam)}` : '/practice/diagnostic',
+        route: next.exam ? `/practice/diagnostic?exam=${encodeURIComponent(next.exam)}` : '/practice/diagnostic',
       }
     case 'practise':
       // A school-level focus has no page of its own here: its chooser always has general practice.
       return next.ready || isSchoolFocusSlug(next.slug)
         ? {
             title: `Keep your ${next.label} practice going`,
-            body: 'Nothing is due and nothing is weak. A short review keeps your skills moving.',
+            detail: 'Nothing is due and nothing is weak. A short review keeps your skills moving.',
             actionLabel: 'Choose practice',
-            href: `/practice/start/${encodeURIComponent(next.slug)}`,
+            route: `/practice/start/${encodeURIComponent(next.slug)}`,
           }
         : {
             title: `${next.label} practice is coming soon`,
-            body: 'There are no questions for this exam yet. Its dates and requirements are ready now.',
+            detail: 'There are no questions for this exam yet. Its dates and requirements are ready now.',
             actionLabel: 'Open exam page',
-            href: `/listings/${encodeURIComponent(next.slug)}`,
+            route: `/listings/${encodeURIComponent(next.slug)}`,
           }
     case 'drill':
       return {
         title: next.subtest ? `Keep ${next.subtest} sharp` : 'Keep your skills sharp',
-        body: next.subtest
+        detail: next.subtest
           ? 'Nothing is due and nothing is weak. A short drill in your lowest subject keeps it moving.'
           : 'Nothing is due and nothing is weak. A short mixed drill keeps all four subjects fresh.',
         actionLabel: 'Start drill',
-        href: upcatDrillHref(next.subtest),
+        route: upcatDrillHref(next.subtest),
       }
   }
 }
