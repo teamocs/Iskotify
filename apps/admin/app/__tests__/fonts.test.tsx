@@ -45,10 +45,16 @@ function scopeBlock(): string {
 describe('landing keeps Outfit and Lexend', () => {
   it('the root layout still loads both faces into the --font-heading / --font-body variables', () => {
     const layout = read('app/layout.tsx')
-    expect(layout).toMatch(/import\s*\{\s*Outfit,\s*Lexend\s*\}\s*from\s*["']next\/font\/google["']/)
-    expect(layout).toMatch(/Outfit\(\{[\s\S]*?variable:\s*["']--font-heading["']/)
-    expect(layout).toMatch(/Lexend\(\{[\s\S]*?variable:\s*["']--font-body["']/)
+    expect(layout).toMatch(/outfit = localFont\(\{\s*src: "\.\/fonts\/Outfit\.woff2",\s*weight: "400 900",\s*variable: "--font-heading"/)
+    expect(layout).toMatch(/lexend = localFont\(\{\s*src: "\.\/fonts\/Lexend\.woff2",\s*weight: "300 600",\s*variable: "--font-body"/)
     expect(layout).toMatch(/className=\{`\$\{outfit\.variable\} \$\{lexend\.variable\}`\}/)
+  })
+
+  it('a build never needs Google: the font files are in the repo', () => {
+    expect(read('app/layout.tsx')).not.toMatch(/from\s*["']next\/font\/google["']/)
+    for (const f of ['Outfit', 'Lexend']) {
+      expect(readFileSync(path.join(ROOT, `app/fonts/${f}.woff2`)).subarray(0, 4).toString()).toBe('wOF2')
+    }
   })
 
   it('the preset still reads those variables, with the faces as named fallbacks (not remapped globally)', () => {

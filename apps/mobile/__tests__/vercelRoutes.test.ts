@@ -63,5 +63,8 @@ describe('vercel.json ignoreCommand', () => {
     const file = path.join(root, '..', app, 'vercel.json')
     const { ignoreCommand } = JSON.parse(fs.readFileSync(file, 'utf8')) as { ignoreCommand: string }
     expect(ignoreCommand).toContain('git diff --quiet ${VERCEL_GIT_PREVIOUS_SHA:-HEAD^} HEAD')
+    // Vercel clones 10 commits. When the last deployed one is older, git exits 128,
+    // which Vercel reports as a failed deployment; 1 means "build it".
+    expect(ignoreCommand).toMatch(/ \|\| exit 1$/)
   })
 })
