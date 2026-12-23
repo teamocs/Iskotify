@@ -42,7 +42,6 @@ import {
 import { parseExploreSection, type ExploreSection } from '../../components/navigation/destinations'
 import { usesSystemTabBar } from '../../components/navigation/systemTabBar'
 import { SchoolsDirectory } from '../../components/schools/SchoolsDirectory'
-import { syncOnLaunch } from '../../services/sync'
 import { listRunnableBlueprints } from '../../services/examBlueprints'
 import { getSettings } from '../../services/settings'
 import { getListingMockBest, getListingAccuracy } from '../../services/homeAggregates'
@@ -55,6 +54,8 @@ import { aggregateDestinationCountries } from '../../utils/destinationCountries'
 import type { CountryWithCount } from '../../utils/destinationCountries'
 import type { CourseTabOption } from '../../utils/courseTabs'
 import { useSyncStatus } from '../../hooks/useSyncStatus'
+import { useRefresh } from '../../hooks/useRefresh'
+import { useUpdatedAgo } from '../../hooks/useUpdatedAgo'
 import { useSyncSettled } from '../../components/explore/useSyncSettled'
 import { useLatestRequest } from '../../components/explore/useLatestRequest'
 
@@ -212,7 +213,6 @@ export default function ExploreScreen() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [filterCount, setFilterCount] = useState(0)
 
-  const [refreshing, setRefreshing] = useState(false)
 
   // The section showing, readable from effects keyed on the URL alone.
   const tabRef = useRef(tab)
@@ -361,16 +361,14 @@ export default function ExploreScreen() {
   }, [loadDestinations])
 
   const [newsRefreshKey, setNewsRefreshKey] = useState(0)
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true)
-    try {
-      await syncOnLaunch(db)
-      setNewsRefreshKey(k => k + 1)
-      await loadListings()
-      // Sync invalidated the destinations cache; reload on the next visit.
-      setDestStatus('idle')
-    } finally { setRefreshing(false) }
-  }, [db, loadListings])
+  const reload = useCallback(async () => {
+    setNewsRefreshKey(k => k + 1)
+    await loadListings()
+    // Destinations re-read themselves when a sync clears their cache; only a failed read needs a push.
+    setDestStatus(s => (s === 'error' ? 'idle' : s))
+  }, [loadListings])
+  const { refreshing, refresh: onRefresh } = useRefresh(reload)
+  const updatedAgo = useUpdatedAgo()
 
   // ── Derived data ──────────────────────────────────────────────────────────
 
@@ -552,7 +550,7 @@ export default function ExploreScreen() {
 
   let body: React.ReactNode
   if (tab === 'news') {
-    body = <NewsFeed refreshKey={newsRefreshKey} />
+    body = <NewsFeed refreshKey={newsRefreshKey} refreshControl={refresh} />
   } else if (tab === 'universities') {
     body = (
       <SchoolsDirectory
@@ -561,6 +559,7 @@ export default function ExploreScreen() {
         bottomInset={listBottom}
         defaultRegion={userRegion ? canonicalizeRegion(userRegion) : null}
         listHeader={examsHeader}
+        refreshControl={refresh}
         filtersOpen={filtersOpen}
         onCloseFilters={() => setFiltersOpen(false)}
         onFilterCountChange={setFilterCount}
@@ -689,7 +688,7 @@ export default function ExploreScreen() {
   const header = (
     <TabHeader
       title="Explore"
-      eyebrow="Schools, scholarships, exams"
+      eyebrow={updatedAgo ?? 'Schools, scholarships, exams'}
       actions={(
         <>
           <WebRefreshButton onRefresh={onRefresh} refreshing={refreshing} iconOnly={bp === 'compact'} />

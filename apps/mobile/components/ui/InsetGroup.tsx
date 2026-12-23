@@ -138,7 +138,7 @@ export interface InsetRowProps {
   icon?: IconData
   iconTone?: IconTileTone
   iconSolid?: boolean
-  /** Any other leading node (Avatar, ProgressRing). Decorative for screen readers. */
+  /** Any other leading node (Avatar). Decorative for screen readers. */
   leading?: ReactNode
   /** Trailing value text (e.g. the current setting). The row's accessibility value. */
   value?: string

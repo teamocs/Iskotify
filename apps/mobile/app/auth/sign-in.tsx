@@ -210,7 +210,7 @@ export default function SignInScreen() {
 
   const handleForgotPassword = useCallback(async () => {
     if (!isValidEmail(email)) {
-      setEmailError('Enter your email above first, then tap Forgot password again.')
+      setEmailError('Enter your email above first, then tap “Forgot password?” again.')
       return
     }
     setSendingReset(true)
@@ -344,7 +344,7 @@ export default function SignInScreen() {
         {!isSignUp ? (
           <View style={{ alignItems: 'flex-end', marginTop: -spacing.sm, gap: spacing.xs }}>
             <Button
-              label={sendingReset ? 'Sending…' : 'Forgot?'}
+              label={sendingReset ? 'Sending…' : 'Forgot password?'}
               accessibilityLabel="Forgot password"
               variant="ghost"
               size="sm"

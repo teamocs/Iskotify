@@ -3,7 +3,7 @@ import { InsetRow } from './InsetGroup'
 interface Props {
   title: string
   subtitle?: string
-  /** Leading node (icon, Avatar, ProgressRing). Decorative for screen readers. */
+  /** Leading node (icon, Avatar). Decorative for screen readers. */
   leading?: React.ReactNode
   /** Trailing node (Badge, StatNumber, value text). */
   trailing?: React.ReactNode

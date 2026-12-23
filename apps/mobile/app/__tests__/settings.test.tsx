@@ -211,6 +211,21 @@ describe('SettingsScreen', () => {
     expect(screen.getAllByTestId('inset-group').length).toBe(7)
   })
 
+  it('turns vibration off on a phone; a browser has nothing to turn off', async () => {
+    const { vibrationOn, setVibrationOn } = require('../../lib/haptics')
+    Platform.OS = 'android'
+    const { unmount } = render(<SettingsScreen />)
+    fireEvent.press(await screen.findByRole('switch', { name: 'Vibration' }))
+    expect(vibrationOn()).toBe(false)
+    expect(screen.getByRole('switch', { name: 'Vibration', checked: false })).toBeTruthy()
+    setVibrationOn(true)
+    unmount()
+    Platform.OS = 'web'
+    render(<SettingsScreen />)
+    await screen.findByText('Student')
+    expect(screen.queryByRole('switch', { name: 'Vibration' })).toBeNull()
+  })
+
   it('has no on-device AI model controls: the student app ships no AI', () => {
     render(<SettingsScreen />)
     expect(screen.queryByRole('header', { name: 'Offline tools' })).toBeNull()

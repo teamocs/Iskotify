@@ -52,6 +52,7 @@ import { FadeIn } from '../../../components/ui/FadeIn'
 import { OpenChevron } from '../../../components/ui/OpenChevron'
 import { focusRing, type WebPressableState } from '../../../components/ui/a11y'
 import { useTheme } from '../../../theme/ThemeContext'
+import { success } from '../../../lib/haptics'
 import { spacing, radius, iosTextStyle } from '../../../theme/tokens'
 import { useBreakpoint } from '../../../hooks/useBreakpoint'
 import { goBackOr } from '../../../components/explore/DetailTopBar'
@@ -654,6 +655,7 @@ export default function BlueprintExam() {
     try {
       await submitRun()
       send('SUBMITTED')
+      success()
     } catch (err) {
       // A throw before results must not strand the student behind a dead guard:
       // back to answering, where they can submit again.

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { useLocalSearchParams, router } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
+import { goBackOr } from '../../../components/explore/DetailTopBar'
 import { and, inArray, eq } from 'drizzle-orm'
 import { useDb } from '../../../hooks/useDb'
 import { useFirstDownload } from '../../../hooks/useFirstDownload'
@@ -166,7 +167,7 @@ export default function DeckQuizScreen() {
         listingSlug={listingSlug}
         deckId={deckId}
         instant={instant}
-        onExit={() => router.back()}
+        onExit={() => goBackOr('/practice')}
       />
     )
   }
@@ -177,7 +178,7 @@ export default function DeckQuizScreen() {
         title={deckName}
         cards={stackCards}
         deckId={deckId}
-        onExit={() => router.back()}
+        onExit={() => goBackOr('/practice')}
       />
     )
   }

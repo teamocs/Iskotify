@@ -444,6 +444,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     try {
       await submitRun()
       send('SUBMITTED')
+      success()
     } catch (err) {
       // A throw before results must not strand the student behind a dead guard:
       // back to answering, where they can submit again.

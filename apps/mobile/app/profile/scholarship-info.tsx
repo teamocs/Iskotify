@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo, useCallback } from 'react'
 import { View, Text, TextInput, ScrollView } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { KeyboardScroll } from '../../components/ui/KeyboardScroll'
-import { router } from 'expo-router'
 import { useDb } from '../../hooks/useDb'
 import { getSettings, updateSettings } from '../../services/settings'
 import { grantSensitiveConsent } from '../../services/consent'
@@ -13,13 +12,15 @@ import { pushUserData } from '../../services/sync'
 import type { IncomeBracket } from '../../utils/scholarshipMatch'
 import { PH_PROVINCES } from '../../data/phProvinces'
 import { useTheme } from '../../theme/ThemeContext'
+import { AfterStart } from '../../components/AfterStart'
+import { checkGwaText } from '../../utils/estimatorInputs'
 import { spacing, radius, iosTextStyle } from '../../theme/tokens'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { PageTitle } from '../../components/ui/PageTitle'
 import { heading } from '../../components/ui/a11y'
 import { PressableScale } from '../../components/ui/Pressable'
-import { DetailTopBar } from '../../components/explore/DetailTopBar'
+import { DetailTopBar, goBackOr } from '../../components/explore/DetailTopBar'
 import { useBreakpoint, pagePadding, contentMaxWidth } from '../../hooks/useBreakpoint'
 import { FilterChip } from '../../components/ui/Chip'
 import { Skeleton } from '../../components/ui/Skeleton'
@@ -39,7 +40,7 @@ const INCOME_OPTIONS: { label: string; value: IncomeBracket | null }[] = [
   { label: 'Prefer not to say', value: null },
 ]
 
-export default function ScholarshipInfoScreen() {
+function ScholarshipInfo() {
   const db = useDb()
   const { theme: t } = useTheme()
   // A form reads best at the 720 reading measure on tablets and desktop.
@@ -112,9 +113,9 @@ export default function ScholarshipInfoScreen() {
     : PH_PROVINCES
 
   const handleSave = useCallback(async () => {
-    const gwaNum = consented && gwaText.trim() ? parseFloat(gwaText.trim()) : null
-    if (consented && gwaText.trim() && (isNaN(gwaNum!) || gwaNum! < 75 || gwaNum! > 100)) {
-      setGwaError('GWA must be between 75 and 100.')
+    const checked = checkGwaText(gwaText)
+    if (consented && checked.error) {
+      setGwaError(checked.error)
       return
     }
     setGwaError(null)
@@ -124,10 +125,10 @@ export default function ScholarshipInfoScreen() {
       // Without consent only the (non-sensitive) province is written.
       const schoolPatch = schoolChanged ? { school: school.trim(), schoolRegion: canonicalizeRegion(schoolRegion) } : {}
       await updateSettings(db, consented
-        ? { incomeBracket: incomePreferNotToSay ? null : incomeBracket, gwa: gwaNum, province: province.trim() || null, ...schoolPatch }
+        ? { incomeBracket: incomePreferNotToSay ? null : incomeBracket, gwa: checked.value, province: province.trim() || null, ...schoolPatch }
         : { province: province.trim() || null, ...schoolPatch })
       void pushUserData(db).catch(() => {})
-      router.back()
+      goBackOr('/profile')
     } catch (e) {
       console.warn('[scholarship-info] save error:', e)
       setSaveError("Couldn't save. Check your connection and try again.")
@@ -156,6 +157,7 @@ export default function ScholarshipInfoScreen() {
     setGwaError(null)
   }, [])
 
+  const gwaWarning = checkGwaText(gwaText).warning
   const hasStoredSensitive = incomeBracket !== null || incomePreferNotToSay || gwaText.trim() !== ''
 
   return (
@@ -235,7 +237,7 @@ export default function ScholarshipInfoScreen() {
               <Text style={hintStyle} maxFontSizeMultiplier={2}>Your latest general weighted average (percentage)</Text>
               <TextInput
                 accessibilityLabel="GWA (General Weighted Average)"
-                accessibilityHint="Your latest general weighted average, from 75 to 100"
+                accessibilityHint="Your latest general weighted average, as a percentage"
                 style={[inputStyle, gwaError ? { borderColor: t.dangerBorder } : null]}
                 placeholder="e.g. 90.5"
                 placeholderTextColor={t.textTertiary}
@@ -247,6 +249,10 @@ export default function ScholarshipInfoScreen() {
               {gwaError ? (
                 <Text accessibilityRole="alert" style={[iosTextStyle('footnote', t.danger), { marginTop: spacing.xs }]} maxFontSizeMultiplier={2}>
                   {gwaError}
+                </Text>
+              ) : gwaWarning ? (
+                <Text style={[iosTextStyle('footnote', t.warningStrong), { marginTop: spacing.xs }]} maxFontSizeMultiplier={2}>
+                  {gwaWarning}
                 </Text>
               ) : null}
             </Card>
@@ -333,4 +339,8 @@ export default function ScholarshipInfoScreen() {
       </KeyboardScroll>
     </SafeAreaView>
   )
+}
+
+export default function ScholarshipInfoScreen() {
+  return <AfterStart><ScholarshipInfo /></AfterStart>
 }

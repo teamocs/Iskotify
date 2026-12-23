@@ -666,17 +666,17 @@ describe('SignInScreen — iOS language', () => {
     expect(screen.getByTestId('auth-sheet')).toBeTruthy()
   })
 
-  it('Forgot? sends the reset link to the typed email', async () => {
+  it('Forgot password? sends the reset link to the typed email', async () => {
     mockSendPasswordReset.mockResolvedValue({ ok: true, data: undefined })
     render(<SignInScreen />)
     fireEvent.changeText(screen.getByPlaceholderText('you@example.com'), 'user@example.com')
-    expect(screen.getByText('Forgot?')).toBeTruthy()
+    expect(screen.getByText('Forgot password?')).toBeTruthy()
     fireEvent.press(screen.getByRole('button', { name: 'Forgot password' }))
     await waitFor(() => expect(mockSendPasswordReset).toHaveBeenCalledWith('user@example.com'))
     expect(await screen.findByText('Check your email for a reset link.')).toBeTruthy()
   })
 
-  it('Forgot? without an email says what to do first', async () => {
+  it('Forgot password? without an email says what to do first', async () => {
     render(<SignInScreen />)
     fireEvent.press(screen.getByRole('button', { name: 'Forgot password' }))
     expect(await screen.findByText(/Enter your email above first/)).toBeTruthy()

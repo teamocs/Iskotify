@@ -14,6 +14,7 @@ import {
   markSyncError,
   clearSyncError,
   BACKUP_FAILED_MESSAGE,
+  markUpdated,
   resetSyncStatus,
 } from '../syncStatus'
 
@@ -68,6 +69,17 @@ describe('markSyncStart', () => {
 })
 
 // ── 3. markSyncDone ───────────────────────────────────────────────────────────
+
+describe('markUpdated', () => {
+  it('keeps the time through a later failed sync', () => {
+    expect(getSyncStatus().updatedAt).toBeNull()
+    markUpdated(5000)
+    markSyncStart()
+    markSyncError('offline')
+    markSyncDone()
+    expect(getSyncStatus().updatedAt).toBe(5000)
+  })
+})
 
 describe('markSyncDone', () => {
   it('sets isSyncing=false and firstSyncDone=true', () => {

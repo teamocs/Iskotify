@@ -20,6 +20,8 @@ import { installPushFlushListeners } from '../services/pushFlushListeners'
 import { WebHead } from '../components/WebHead'
 import { WebSetupOverlay } from '../components/WebSetupOverlay'
 import { markFirstSyncDone } from '../services/syncStatus'
+import { loadVibration } from '../lib/haptics'
+import { AppReadyContext } from '../components/AfterStart'
 import { pruneOldTrashedNotesDb } from '../hooks/useNotes'
 import { userSettings, focusListings as focusListingsTable } from '../db/schema'
 import { eq } from 'drizzle-orm'
@@ -72,6 +74,7 @@ export default function RootLayout() {
   // Send any debounced backup edit as soon as the page is hidden / the app is
   // backgrounded, so a pull on the next launch cannot revert it.
   useEffect(() => installPushFlushListeners(), [])
+  useEffect(() => { void loadVibration() }, [])
 
   // ── Web: no SQLiteProvider (sql.js used instead via WebDrizzleProvider) ──
   if (Platform.OS === 'web') {
@@ -348,7 +351,9 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
       {/* Consent for the current Terms covers every route, deep links included. It
           starts checking once the launch routing below has run (`ready`). */}
       <ConsentGate enabled={ready}>
-        {Platform.OS === 'web' ? <RouteFade>{stack}</RouteFade> : stack}
+        <AppReadyContext.Provider value={ready}>
+          {Platform.OS === 'web' ? <RouteFade>{stack}</RouteFade> : stack}
+        </AppReadyContext.Provider>
       </ConsentGate>
       {Platform.OS === 'web' ? <WebDialogHost /> : null}
     </>

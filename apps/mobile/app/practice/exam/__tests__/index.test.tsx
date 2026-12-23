@@ -4,7 +4,7 @@ import ExamPicker from '../index'
 
 const mockPush = jest.fn()
 const mockBack = jest.fn()
-jest.mock('expo-router', () => ({ router: { push: (...a: any[]) => mockPush(...a), back: (...a: any[]) => mockBack(...a) }, useFocusEffect: (cb: any) => require('react').useEffect(cb, [cb]) }))
+jest.mock('expo-router', () => ({ router: { push: (...a: any[]) => mockPush(...a), back: (...a: any[]) => mockBack(...a), canGoBack: () => true }, useFocusEffect: (cb: any) => require('react').useEffect(cb, [cb]) }))
 const mockUnfinished = jest.fn()
 jest.mock('../../../../services/examRuns', () => ({ listUnfinishedExams: (...a: any[]) => mockUnfinished(...a) }))
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }: any) => children }))

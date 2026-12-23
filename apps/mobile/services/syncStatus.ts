@@ -14,16 +14,19 @@ export interface SyncStatus {
   firstSyncDone: boolean
   /** Message from the most recent failed sync, or null. Cleared by markSyncStart(). */
   lastError: string | null
+  /** When this device last finished updating from the server (ms), or null when unknown. */
+  updatedAt: number | null
 }
 
 // ── Module-private state ──────────────────────────────────────────────────────
 
-const INITIAL: SyncStatus = { isSyncing: false, firstSyncDone: false, lastError: null }
+const INITIAL: SyncStatus = { isSyncing: false, firstSyncDone: false, lastError: null, updatedAt: null }
 
 // Mutable current values — mutated in-place only via setters below.
 let _runs = 0 // overlapping syncs in flight; isSyncing is _runs > 0
 let _firstSyncDone = false
 let _lastError: string | null = null
+let _updatedAt: number | null = null
 
 // The cached snapshot object. Replaced (new object) only when a field changes.
 let _snapshot: SyncStatus = { ...INITIAL }
@@ -48,11 +51,12 @@ function _sync(): boolean {
   if (
     _snapshot.isSyncing === isSyncing &&
     _snapshot.firstSyncDone === _firstSyncDone &&
-    _snapshot.lastError === _lastError
+    _snapshot.lastError === _lastError &&
+    _snapshot.updatedAt === _updatedAt
   ) {
     return false
   }
-  _snapshot = { isSyncing, firstSyncDone: _firstSyncDone, lastError: _lastError }
+  _snapshot = { isSyncing, firstSyncDone: _firstSyncDone, lastError: _lastError, updatedAt: _updatedAt }
   return true
 }
 
@@ -117,6 +121,14 @@ export function markFirstSyncDone(): void {
   }
 }
 
+/** Records when the device last updated: now after a full pull, or the saved time at launch. */
+export function markUpdated(at: number): void {
+  _updatedAt = at
+  if (_sync()) {
+    _notify()
+  }
+}
+
 /**
  * Signal that a sync attempt failed. Sets lastError and notifies listeners.
  * Does NOT touch isSyncing — sync.ts's finally block (markSyncDone) runs after
@@ -153,7 +165,8 @@ export function resetSyncStatus(): void {
   _runs = 0
   _firstSyncDone = false
   _lastError = null
+  _updatedAt = null
   // Force a new object regardless of current snapshot identity.
-  _snapshot = { isSyncing: false, firstSyncDone: false, lastError: null }
+  _snapshot = { ...INITIAL }
   _listeners.clear()
 }

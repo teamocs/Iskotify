@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { router, useFocusEffect } from 'expo-router'
+import { goBackOr } from '../../../components/explore/DetailTopBar'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { ChevronLeftOutlined, FileQuestionOutlined } from '@lineiconshq/free-icons'
 import { useDb } from '../../../hooks/useDb'
@@ -99,7 +100,7 @@ export default function ExamPicker() {
 
   const back = (
     <Pressable
-      onPress={() => router.back()}
+      onPress={() => goBackOr('/practice')}
       accessibilityRole="button"
       accessibilityLabel="Back"
       style={(s) => {

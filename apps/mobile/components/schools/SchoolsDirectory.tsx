@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactElement } from 'react'
-import { View } from 'react-native'
+import { View, type RefreshControlProps } from 'react-native'
 import { router } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
@@ -90,6 +90,7 @@ interface SchoolsDirectoryProps {
   defaultRegion?: string | null
   /** Optional element scrolled above the school list (e.g. Explore's Entrance exams). */
   listHeader?: ReactElement | null
+  refreshControl?: ReactElement<RefreshControlProps>
   /** The host's Filters button opens the filter sheet. */
   filtersOpen?: boolean
   onCloseFilters?: () => void
@@ -98,7 +99,7 @@ interface SchoolsDirectoryProps {
 }
 
 export function SchoolsDirectory({
-  query, onClearQuery, bottomInset = spacing.xxxl, defaultRegion = null, listHeader = null,
+  query, onClearQuery, bottomInset = spacing.xxxl, defaultRegion = null, listHeader = null, refreshControl,
   filtersOpen = false, onCloseFilters, onFilterCountChange,
 }: SchoolsDirectoryProps) {
   const db = useDb()
@@ -256,6 +257,7 @@ export function SchoolsDirectory({
         keyExtractor={keyOf}
         renderItem={renderSchool}
         ListHeaderComponent={header}
+        refreshControl={refreshControl}
         contentContainerStyle={{ paddingBottom: bottomInset }}
         ListEmptyComponent={
           <EmptyState

@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react'
-import { router } from 'expo-router'
 import { inArray } from 'drizzle-orm'
 import { useDb } from '../../../hooks/useDb'
 import { useFirstDownload } from '../../../hooks/useFirstDownload'
@@ -16,7 +15,7 @@ import { FlashcardStack, toStackCards, type StackCard } from '../../../component
 import { SessionEmpty, SessionError, SessionLoading } from '../../../components/practice/SessionStates'
 import { StillDownloading } from '../../../components/StillDownloading'
 import { Screen } from '../../../components/ui/Screen'
-import { DetailTopBar } from '../../../components/explore/DetailTopBar'
+import { DetailTopBar, goBackOr } from '../../../components/explore/DetailTopBar'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -130,7 +129,7 @@ export default function DueReviewScreen() {
       title="Due today"
       cards={stackCards}
       deckId="__due__"
-      onExit={() => router.back()}
+      onExit={() => goBackOr('/practice')}
     />
   )
 }

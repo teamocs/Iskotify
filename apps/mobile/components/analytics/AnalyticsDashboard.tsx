@@ -12,6 +12,8 @@ import { useFocusListings } from '../../hooks/useFocusListings'
 import { useSubjectReadiness } from '../../hooks/useSubjectReadiness'
 import { useSafeInsets } from '../../hooks/useSafeInsets'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
+import { useRefresh } from '../../hooks/useRefresh'
+import { UpdatedAgo } from '../ui/UpdatedAgo'
 import { isSchoolFocusSlug } from '../../utils/focusSlug'
 import { missedTopicDetail, missedTopicHref, progressInsight } from '../../utils/progressInsight'
 import { trendSummary } from '../../utils/trendSummary'
@@ -113,11 +115,9 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
   const { refresh } = analytics
   const [showAllSessions, setShowAllSessions] = useState(false)
 
-  const [refreshing, setRefreshing] = useState(false)
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true)
-    try { await Promise.all([refresh(), readiness.refresh()]) } finally { setRefreshing(false) }
-  }, [refresh, readiness])
+  const { refresh: refreshReadiness } = readiness
+  const reload = useCallback(() => Promise.all([refresh(), refreshReadiness()]), [refresh, refreshReadiness])
+  const { refreshing, refresh: onRefresh } = useRefresh(reload)
 
   const examFilters = focusListings.filter(fl => !isSchoolFocusSlug(fl.slug))
   const scopeTitle = activeSlug === 'overall'
@@ -387,6 +387,7 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
       {header}
       {filters}
       {content}
+      <View style={{ paddingTop: spacing.xl }}><UpdatedAgo /></View>
     </>
   )
 

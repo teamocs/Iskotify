@@ -18,11 +18,13 @@ import {
   Alarm1Outlined,
   CalendarDaysOutlined,
   BarChart4Outlined,
+  PhoneOutlined,
 } from '@lineiconshq/free-icons'
 import { useDb } from '../hooks/useDb'
 import { userSettings } from '../db/schema'
 import { remindersSupported } from '../utils/remindersSupported'
 import { useTheme } from '../theme/ThemeContext'
+import { AfterStart } from '../components/AfterStart'
 import { layout, radius, spacing } from '../theme/tokens'
 import { InfoPage } from '../components/info/InfoPage'
 import { InsetGroup, InsetRow } from '../components/ui/InsetGroup'
@@ -35,6 +37,7 @@ import { RemindersBlocked } from '../components/reminders/RemindersBlocked'
 import { useNotifications } from '../hooks/useNotifications'
 import { useHomeStats } from '../hooks/useHomeStats'
 import { useAnswerStyle } from '../hooks/useAnswerStyle'
+import { setVibrationOn, vibrationOn } from '../lib/haptics'
 import { getSettings } from '../services/settings'
 import { setAnalyticsOptIn } from '../services/consent'
 import { applyAnalyticsConsent } from '../services/analyticsConsent'
@@ -47,7 +50,7 @@ const version = Constants.expoConfig?.version ?? '1.0.0'
  * group that says what it is for, switch rows that toggle on a tap anywhere on
  * the row. Light-only: there is no appearance setting.
  */
-export default function SettingsScreen() {
+function Settings() {
   const db = useDb()
   const { theme: t } = useTheme()
   const [profileName, setProfileName] = useState('Student')
@@ -110,6 +113,7 @@ export default function SettingsScreen() {
   }
 
   const [answerStyle, setAnswerStyle] = useAnswerStyle()
+  const [vibration, setVibration] = useState(vibrationOn)
 
   const gap = { marginBottom: spacing.xxl }
 
@@ -133,6 +137,17 @@ export default function SettingsScreen() {
           switchValue={answerStyle === 'as-you-go'}
           onSwitchChange={on => setAnswerStyle(on ? 'as-you-go' : 'at-end')}
         />
+        {/* A browser has no vibration to turn off (lib/haptics). */}
+        {Platform.OS === 'web' ? null : (
+          <InsetRow
+            title="Vibration"
+            subtitle="A light tap when you answer, grade a card or finish"
+            icon={PhoneOutlined}
+            numberOfLines={4}
+            switchValue={vibration}
+            onSwitchChange={next => { setVibration(next); setVibrationOn(next) }}
+          />
+        )}
       </InsetGroup>
 
       {remindersSupported ? (
@@ -217,4 +232,8 @@ export default function SettingsScreen() {
       <Text role="caption" color={t.textSecondary} style={{ textAlign: 'center' }}>{`Iskotify v${version}`}</Text>
     </InfoPage>
   )
+}
+
+export default function SettingsScreen() {
+  return <AfterStart><Settings /></AfterStart>
 }

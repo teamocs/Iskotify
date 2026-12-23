@@ -1,16 +1,10 @@
-/**
- * The bottom navigation (iOS redesign P2c): the floating glass capsule with
- * exactly four destinations (Today / Practice / Explore / Progress) and a
- * separate search circle. `TabBar` stays a re-export for one release.
- * Detailed behaviour lives in navigation/__tests__/FloatingTabBar.test.tsx.
- */
+/** The four tabs, and which one each route belongs to. */
 import React from 'react'
 import { render, screen } from '@testing-library/react-native'
-import { TabBar } from '../TabBar'
-import { FloatingTabBar } from '../navigation/FloatingTabBar'
-import { activeDestination, TAB_DESTINATIONS } from '../navigation/destinations'
+import { FloatingTabBar } from '../FloatingTabBar'
+import { activeDestination, SEARCH_DESTINATION, TAB_DESTINATIONS } from '../destinations'
 
-jest.mock('../../hooks/useSafeInsets', () => ({ useSafeInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }))
+jest.mock('../../../hooks/useSafeInsets', () => ({ useSafeInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }))
 
 const ROUTE_NAMES = ['index', 'practice', 'explore', 'progress', 'search']
 
@@ -24,13 +18,9 @@ function makeProps(activeName: string) {
   } as any
 }
 
-describe('TabBar (re-export)', () => {
-  it('is the floating tab bar', () => {
-    expect(TabBar).toBe(FloatingTabBar)
-  })
-
+describe('the tab bar', () => {
   it('shows exactly the four destinations, in order, and never legacy or Profile routes', () => {
-    render(<TabBar {...makeProps('index')} />)
+    render(<FloatingTabBar {...makeProps('index')} />)
     expect(screen.getAllByRole('tab').map(t => t.props.accessibilityLabel)).toEqual(['Today', 'Practice', 'Explore', 'Progress'])
     for (const old of ['Home', 'Exams', 'Lists', 'Updates', 'Profile']) expect(screen.queryByText(old)).toBeNull()
   })
@@ -42,7 +32,6 @@ describe('destinations', () => {
   })
 
   it('gives Explore and Search different icons', () => {
-    const { SEARCH_DESTINATION } = require('../navigation/destinations')
     expect(TAB_DESTINATIONS.find(d => d.name === 'explore')!.icon).not.toBe(SEARCH_DESTINATION.icon)
   })
 

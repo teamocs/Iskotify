@@ -2,7 +2,7 @@ import { eq, asc, inArray, sql, and, lte } from 'drizzle-orm'
 import { invalidate } from './queryCache'
 import { scheduleWebPersist } from '../db/webPersist'
 import { hasSensitiveConsent, mergeConsent, SENSITIVE_CLEARED, type ConsentSnapshot } from '../utils/consent'
-import { markSyncStart, markSyncDone, markSyncError, clearSyncError, BACKUP_FAILED_MESSAGE } from './syncStatus'
+import { getSyncStatus, markSyncStart, markSyncDone, markSyncError, markUpdated, clearSyncError, BACKUP_FAILED_MESSAGE } from './syncStatus'
 import { forgetPremiumState } from './premiumState'
 export { BACKUP_FAILED_MESSAGE } from './syncStatus'
 import { isSchoolFocusSlug } from '../utils/focusSlug'
@@ -1012,6 +1012,8 @@ export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions 
     ])
     const settings = settingsRows[0]
     if (!settings) return
+    // Opened offline: say how old the saved data is.
+    if (settings.lastSyncedAt > 0 && getSyncStatus().updatedAt === null) markUpdated(settings.lastSyncedAt + SYNC_CURSOR_MARGIN_MS)
 
     let slugs = focusRows.map(r => r.listingSlug)
     if (slugs.length === 0 && settings.selectedListingSlug) slugs = [settings.selectedListingSlug]
@@ -1588,6 +1590,8 @@ export async function syncOnLaunch(db: DrizzleClient, opts: SyncOnLaunchOptions 
           .run()
       }
     })
+
+    if (!sectionsReadFailed) markUpdated(Date.now())
 
     // Invalidate all query caches so screens reflect fresh synced data
     invalidate('')

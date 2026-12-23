@@ -16,6 +16,7 @@ import { examTileDate } from '../../../components/home/ExamCountdowns'
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
+  useIsFocused: () => true,
 }))
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -174,13 +175,9 @@ const emptyStats = {
 
 const emptyCatalog = {
   examListings: [] as Array<{ slug: string; title: string; examDate: number | null }>,
-  scholarshipListings: [] as any[],
   blueprintSlugs: [] as string[],
   blueprintInfo: new Map<string, { acronym: string; name: string }>(),
   listingMockBest: new Map<string, number>(),
-  profile: {},
-  clusters: new Set<string>(),
-  region: '',
   loaded: true,
   error: false,
   refresh: jest.fn().mockResolvedValue(undefined),

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import { View } from 'react-native'
+import { View, type ScrollViewProps } from 'react-native'
 import { router } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
@@ -172,7 +172,7 @@ function NewsColumn({ status, download, items, onOpen, onRetry }: {
  * screen header and safe area; this renders the body only. On desktop the
  * dates column sits beside the news column.
  */
-export function NewsFeed({ refreshKey = 0 }: { refreshKey?: number } = {}) {
+export function NewsFeed({ refreshKey = 0, refreshControl }: { refreshKey?: number; refreshControl?: ScrollViewProps['refreshControl'] } = {}) {
   const db = useDb()
   const twoUp = columnCount(useBreakpoint()) === 2
   const [items, setItems] = useState<FeedItem[]>([])
@@ -334,7 +334,7 @@ export function NewsFeed({ refreshKey = 0 }: { refreshKey?: number } = {}) {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenScroll testID="news-scroll" tabBarInset padded={false} contentContainerStyle={{ paddingTop: spacing.xs }}>
+      <ScreenScroll testID="news-scroll" tabBarInset padded={false} refreshControl={refreshControl} contentContainerStyle={{ paddingTop: spacing.xs }}>
         <View
           testID="news-columns"
           style={twoUp

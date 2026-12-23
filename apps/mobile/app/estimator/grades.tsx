@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { View, Text, Pressable, Switch } from 'react-native'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { KeyboardScroll } from '../../components/ui/KeyboardScroll'
-import { router } from 'expo-router'
 import { useDb } from '../../hooks/useDb'
 import { useTheme } from '../../theme/ThemeContext'
+import { AfterStart } from '../../components/AfterStart'
 import { spacing, radius, iosTextStyle, weight } from '../../theme/tokens'
 import { useBreakpoint, columnCount } from '../../hooks/useBreakpoint'
 import { Screen } from '../../components/ui/Screen'
@@ -16,13 +16,13 @@ import { TextField } from '../../components/ui/TextField'
 import { FilterChip } from '../../components/ui/Chip'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { decorative, focusRing, heading, type WebPressableState } from '../../components/ui/a11y'
-import { DetailTopBar } from '../../components/explore/DetailTopBar'
+import { DetailTopBar, goBackOr } from '../../components/explore/DetailTopBar'
 import { getSettings, updateSettings } from '../../services/settings'
 import { grantSensitiveConsent } from '../../services/consent'
 import { hasSensitiveConsent } from '../../utils/consent'
 import { SensitiveConsentToggle } from '../../components/consent/SensitiveConsentToggle'
 import { WithdrawSensitiveButton } from '../../components/consent/WithdrawSensitiveButton'
-import { validateGwa, gwaFailingWarning } from '../../utils/estimatorInputs'
+import { checkGwaText } from '../../utils/estimatorInputs'
 
 // ── School type options ───────────────────────────────────────────────────────
 const SCHOOL_TYPE_OPTIONS: { label: string; value: string }[] = [
@@ -46,36 +46,8 @@ const CAMPUS_OPTIONS = [
   'UP Open University',
 ]
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-function parseGwaText(text: string): number | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  const n = parseFloat(trimmed)
-  if (!isFinite(n)) return null
-  return n
-}
-
-function validateGwaText(text: string): string | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null // empty is fine (optional)
-  const n = parseFloat(trimmed)
-  if (!isFinite(n)) return 'Enter a valid number.'
-  const result = validateGwa(n)
-  if (result === null) return 'Must be between 0 and 100.'
-  return null
-}
-
-/** Non-blocking "this looks like a typo" notice — never withholds saving. */
-function warningForGwaText(text: string): string | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  const n = parseFloat(trimmed)
-  if (!isFinite(n)) return null
-  return gwaFailingWarning(n)
-}
-
 // ── Component ─────────────────────────────────────────────────────────────────
-export default function EstimatorGradesScreen() {
+function EstimatorGrades() {
   const db = useDb()
   const { theme: t } = useTheme()
   const twoUp = columnCount(useBreakpoint()) === 2
@@ -138,10 +110,10 @@ export default function EstimatorGradesScreen() {
 
   // ── Validation ────────────────────────────────────────────────────────────
   function validateAll(): boolean {
-    const e8 = validateGwaText(g8Text)
-    const e9 = validateGwaText(g9Text)
-    const e10 = validateGwaText(g10Text)
-    const e11 = validateGwaText(g11Text)
+    const e8 = checkGwaText(g8Text).error
+    const e9 = checkGwaText(g9Text).error
+    const e10 = checkGwaText(g10Text).error
+    const e11 = checkGwaText(g11Text).error
     setG8Error(e8)
     setG9Error(e9)
     setG10Error(e10)
@@ -177,17 +149,17 @@ export default function EstimatorGradesScreen() {
     try {
       const patch: Parameters<typeof updateSettings>[1] = {}
       if (consented) {
-        patch.hsGwaG8 = parseGwaText(g8Text)
-        patch.hsGwaG9 = parseGwaText(g9Text)
-        patch.hsGwaG10 = parseGwaText(g10Text)
-        patch.hsGwaG11 = parseGwaText(g11Text)
+        patch.hsGwaG8 = checkGwaText(g8Text).value
+        patch.hsGwaG9 = checkGwaText(g9Text).value
+        patch.hsGwaG10 = checkGwaText(g10Text).value
+        patch.hsGwaG11 = checkGwaText(g11Text).value
         patch.isIndigenous = isIndigenous
       }
       patch.schoolType = schoolType
       patch.targetCampus = targetCampus
 
       await updateSettings(db, patch)
-      router.back()
+      goBackOr('/estimator')
     } catch (e) {
       console.warn('[estimator/grades] save error:', e)
       setSaveFailed(true)
@@ -199,10 +171,10 @@ export default function EstimatorGradesScreen() {
   // Non-blocking notice (Finding 5): 0 < GWA < 60 is almost always a typo —
   // DepEd's passing mark is 60 — but it's a value validateGwa() still accepts,
   // so this never withholds saving. Only shown when there's no blocking error.
-  const g8Warning = g8Error ? null : warningForGwaText(g8Text)
-  const g9Warning = g9Error ? null : warningForGwaText(g9Text)
-  const g10Warning = g10Error ? null : warningForGwaText(g10Text)
-  const g11Warning = g11Error ? null : warningForGwaText(g11Text)
+  const g8Warning = g8Error ? null : checkGwaText(g8Text).warning
+  const g9Warning = g9Error ? null : checkGwaText(g9Text).warning
+  const g10Warning = g10Error ? null : checkGwaText(g10Text).warning
+  const g11Warning = g11Error ? null : checkGwaText(g11Text).warning
 
   const header = <DetailTopBar bare fallbackHref="/estimator" />
 
@@ -445,4 +417,8 @@ export default function EstimatorGradesScreen() {
       </KeyboardScroll>
     </Screen>
   )
+}
+
+export default function EstimatorGradesScreen() {
+  return <AfterStart><EstimatorGrades /></AfterStart>
 }
