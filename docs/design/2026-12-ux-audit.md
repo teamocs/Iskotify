@@ -295,9 +295,9 @@ Fix: copy the pattern in `app/profile/scholarship-info.tsx`, which handles both.
 
 **F43. Low. Exam words on non-exam sessions.** "Leave the exam?" and "Loading exam" on drills and mistakes (`upcat/[subtest].tsx:357, 509`), "Exit exam" on quizzes (`FlashcardExam.tsx:299`). S.
 
-**F44. Low. Case and duplicates.** "Export Data", "Sign Out" against sentence case; feedback and legal rows appear in both Profile (:680-683) and Settings (`settings:260-270`). S.
+**F44. Low. Case and duplicates.** "Export Data", "Sign Out" against sentence case; feedback and legal rows appear in both Profile (:680-683) and Settings (`settings:260-270`). S. **Done**: rows read "Export data", "Import data" and "Reset app data", with the Privacy Policy and Terms changed to match (owner approved 2026-12-23).
 
-**F45. Low. Filipino phrases against the English UI decision.** "Para sa mga Iskolar ng Bayan" on sign-in (`03-signin.png`); "Tara, simulan na natin." in the frozen landing (`landing.tsx:192`). Confirm they are intended brand lines. S.
+**F45. Low. Filipino phrases against the English UI decision.** "Para sa mga Iskolar ng Bayan" on sign-in (`03-signin.png`); "Tara, simulan na natin." in the frozen landing (`landing.tsx:192`). Confirm they are intended brand lines. S. With the content reviewer for a wording check (2026-12-23).
 
 **F46. Low. Dead code.** `ui/AppButton`, `ui/PillButton`, `ui/ProgressRing`, `components/TabBar.tsx`, `home/RecommendedScholarships` with `scholarships/MatchPill`. S.
 

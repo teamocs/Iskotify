@@ -97,7 +97,7 @@ describe.each(PAGES)('%s page', (_n, Page, title, primaries) => {
 describe('Help copy matches the current app', () => {
   it('uses the four current destinations and no retired features', () => {
     render(<HelpScreen />)
-    expect(screen.queryByText(/Change Focus|Export Data|Listings screen|AI Study Feedback|bell icon/)).toBeNull()
+    expect(screen.queryByText(/Change Focus|Export data|Listings screen|AI Study Feedback|bell icon/)).toBeNull()
   })
 
   it('shows the support address as text a student can copy', () => {
@@ -169,7 +169,7 @@ describe('Privacy copy (shared with the website via @iskotify/utils/privacy-poli
   it('drops the retired AI Coach and the Export-Data-in-Settings claim', () => {
     render(<PrivacyScreen />)
     expect(screen.queryByText(/AI Coach/)).toBeNull()
-    expect(screen.queryByText(/Export Data (feature )?in Settings/)).toBeNull()
+    expect(screen.queryByText(/Export data (feature )?in Settings/)).toBeNull()
     expect(allText()).not.toMatch(/encrypted SQLite/)
   })
 

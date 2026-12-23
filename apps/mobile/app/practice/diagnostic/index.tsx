@@ -652,7 +652,8 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
 
   if (run.status === 'prestart') {
     const diagnosticName = isBlueprint ? `${examLabel} diagnostic` : 'diagnostic'
-    const timeLeft = savedRunRef.current ? timeLeftLabel(thawRun(savedRunRef.current, Date.now()), Date.now()) : ''
+    const now = Date.now() // read once: a stopped clock must not lose time while the page draws
+    const timeLeft = savedRunRef.current ? timeLeftLabel(thawRun(savedRunRef.current, now), now) : ''
     return (
       <Screen header={<DetailTopBar bare fallbackHref={homeHref} />}>
         <PageTitle

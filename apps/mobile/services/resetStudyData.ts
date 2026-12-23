@@ -20,7 +20,7 @@ import {
 
 /**
  * Every local table that holds a student's own study data. The phone's
- * "Reset App Data" clears all of them.
+ * "Reset app data" clears all of them.
  *
  * Deliberately NOT here:
  *  - notes, note_labels, note_label_assignments: a student's notes are kept.
