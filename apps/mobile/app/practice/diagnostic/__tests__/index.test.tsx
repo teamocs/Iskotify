@@ -526,6 +526,21 @@ describe('DiagnosticExam', () => {
       expect(saved.endTime).toBeGreaterThanOrEqual(tapped + 2 * 60_000)
     })
 
+    it('the time left does not depend on how slow the page is: the clock is read once', async () => {
+      mockSearchParams = { subject: 'Science' }
+      const left = Date.now() - 60 * 60_000
+      mockLoadRun.mockResolvedValue(savedRun({ updatedAt: left, endTime: left + 90_000 }))
+      const realNow = Date.now
+      let reads = 0
+      const slow = jest.spyOn(Date, 'now').mockImplementation(() => realNow() + ++reads * 5)
+      try {
+        render(<DiagnosticExam />)
+        expect(await screen.findByText(/the clock stopped when you left: /)).toHaveTextContent(/: 2 minutes left\.$/)
+      } finally {
+        slow.mockRestore()
+      }
+    })
+
     it('coming back an hour later resumes with the time that was left', async () => {
       mockSearchParams = { subject: 'Science' }
       const left = Date.now() - 60 * 60_000
