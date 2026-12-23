@@ -5,6 +5,7 @@ import { XmarkOutlined, StopwatchOutlined, Flag1Outlined, Flag1Solid } from '@li
 import { useTheme } from '../../../theme/ThemeContext'
 import { layout, radius, spacing, weight } from '../../../theme/tokens'
 import { selection } from '../../../lib/haptics'
+import { secondsUntil } from '../../../utils/sectionClock'
 import { decorative } from '../../ui/a11y'
 import { Glass } from '../../ui/Glass'
 import { Text } from '../../ui/Text'
@@ -64,12 +65,17 @@ function useLowTimeNote(label: string, secs: number): string | null {
   return note
 }
 
-export interface RunnerTimer {
+interface TimerCapsuleProps {
   /** Spoken name ("Time left", "Section time left"). */
   label: string
   secs: number
   /** The clock that matters most right now (the section clock when there is one). */
   emphasis: boolean
+}
+
+export type RunnerTimer = Omit<TimerCapsuleProps, 'secs'> & {
+  /** When this clock runs out (epoch ms). */
+  endTime: number
 }
 
 /**
@@ -78,7 +84,7 @@ export interface RunnerTimer {
  * change is never hue-only, and crossing 5 minutes or 1 minute says so in words
  * beside the clock for a few seconds.
  */
-export function TimerCapsule({ label, secs, emphasis }: RunnerTimer) {
+export function TimerCapsule({ label, secs, emphasis }: TimerCapsuleProps) {
   const { theme: t } = useTheme()
   const note = useLowTimeNote(label, secs)
   const low = secs <= LOW_TIME_SECS || note != null
@@ -111,6 +117,23 @@ export function TimerCapsule({ label, secs, emphasis }: RunnerTimer) {
   )
 }
 
+/**
+ * The seconds live here, not in the runner screens: a tick redraws one capsule
+ * instead of the question, its choices and the question list (UX audit F41).
+ * The screens keep their own watch on the end time to submit or move on.
+ */
+function LiveTimer({ label, endTime, emphasis, ticking }: RunnerTimer & { ticking: boolean }) {
+  const [secs, setSecs] = useState(() => secondsUntil(endTime))
+  useEffect(() => {
+    if (!ticking) return
+    const tick = () => setSecs(secondsUntil(endTime))
+    tick()
+    const id = setInterval(tick, 1000)
+    return () => clearInterval(id)
+  }, [endTime, ticking])
+  return <TimerCapsule label={label} secs={secs} emphasis={emphasis} />
+}
+
 export interface RunnerTopBarProps {
   /** The subtest / section / set name, centred. */
   title: string
@@ -125,6 +148,8 @@ export interface RunnerTopBarProps {
   marked?: boolean
   /** Countdown capsules, most important first. */
   timers?: RunnerTimer[]
+  /** False while the run is paused or being submitted: the clocks stand still. */
+  ticking?: boolean
 }
 
 /**
@@ -134,7 +159,7 @@ export interface RunnerTopBarProps {
  * Text sits on glass in textPrimary/textSecondary (never accentText).
  */
 export function RunnerTopBar({
-  title, position, total, answered, onLeave, leaveLabel = 'Leave', onMark, marked = false, timers = [],
+  title, position, total, answered, onLeave, leaveLabel = 'Leave', onMark, marked = false, timers = [], ticking = true,
 }: RunnerTopBarProps) {
   const { theme: t } = useTheme()
   const spacer = <View style={{ width: layout.headerButton.hit }} />
@@ -162,7 +187,7 @@ export function RunnerTopBar({
       <View style={{ gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>
         {timers.length ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm }}>
-            {timers.map(tm => <TimerCapsule key={tm.label} {...tm} />)}
+            {timers.map(tm => <LiveTimer key={tm.label} {...tm} ticking={ticking} />)}
           </View>
         ) : null}
         <ProgressBar value={total ? answered / total : 0} label={`Answered ${answered} of ${total}`} height={4} />

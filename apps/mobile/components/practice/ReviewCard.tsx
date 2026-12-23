@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { View } from 'react-native'
 import { QuestionFigure } from './QuestionFigure'
 import { useTheme } from '../../theme/ThemeContext'
@@ -53,8 +54,11 @@ export function reviewStatusLine(correctIndex: number, selectedIndex: number | u
  *   is always in words, never colour alone; the card itself stays neutral;
  * - the rationale, per-option "why it's wrong" rows (only when the data has
  *   them), and an optional strategy-tip chip.
+ *
+ * Memoised: a long review adds cards a few at a time, and the ones already
+ * drawn must not be drawn again.
  */
-export function ReviewCard({
+export const ReviewCard = memo(function ReviewCard({
   index, questionText, options, correctIndex, selectedIndex, explanation, optionExplanations, strategyTip,
   imageUrl, imageAlt, imageWidth, imageHeight, aiAssisted,
 }: ReviewCardProps) {
@@ -142,4 +146,4 @@ export function ReviewCard({
       />
     </View>
   )
-}
+})

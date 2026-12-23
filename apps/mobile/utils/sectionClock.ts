@@ -31,6 +31,11 @@ export function advanceSectionClocks(args: {
   return { finished: false, sectionIdx, sectionEndTime }
 }
 
+/** Whole seconds from now until `endTime`, never below zero. */
+export function secondsUntil(endTime: number, now = Date.now()): number {
+  return Math.max(0, Math.round((endTime - now) / 1000))
+}
+
 /** Clamp a question index into [floor, ceil). `ceil` undefined leaves the top free. */
 export function clampNavIndex(i: number, floor: number, ceil: number | undefined): number {
   const upper = ceil === undefined ? Infinity : ceil - 1
