@@ -151,6 +151,13 @@ export async function markPlanItemDone(db: DrizzleClient, id: number, now: numbe
   schedulePushUserData(db)
 }
 
+/** Take a tick back: the task is open again. */
+export async function markPlanItemOpen(db: DrizzleClient, id: number): Promise<void> {
+  await db.update(studyPlanItems).set({ completedAt: null }).where(eq(studyPlanItems.id, id))
+  scheduleWebPersist()
+  schedulePushUserData(db)
+}
+
 async function openItemsForToday(db: DrizzleClient, now: number) {
   const planDate = formatPlanDate(new Date(now))
   return db.select().from(studyPlanItems)

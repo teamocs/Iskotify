@@ -10,6 +10,8 @@ import {
 } from '@lineiconshq/free-icons'
 import { useDb } from '../../hooks/useDb'
 import { useFocusListings } from '../../hooks/useFocusListings'
+import { useSaveToFocus } from '../../hooks/useSaveToFocus'
+import { Snackbar } from '../../components/ui/Snackbar'
 import { useCourseTabOptions } from '../../hooks/useCourseTabOptions'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { listings as listingsTable, careerCourses, careerCountries as countriesTable, careerDestinations as destinationsTable } from '../../db/schema'
@@ -162,7 +164,9 @@ const renderCountry = (c: CountryWithCount) => (
 
 export default function ExploreScreen() {
   const db = useDb()
-  const { focusListings } = useFocusListings()
+  const focus = useFocusListings()
+  const { focusListings } = focus
+  const { saved, toggle: toggleSave, message: saveMessage, dismiss: dismissSaveMessage } = useSaveToFocus(focus)
   // Focus priority by slug, stable while the Focus list is, so renderExam is
   // not re-created on every render (the hook's getPriority is).
   const focusPriority = useMemo(
@@ -467,10 +471,12 @@ export default function ExploreScreen() {
         source={officialSourceLine(l.externalUrl)}
         badges={badges}
         onPress={() => openListing(l.slug)}
+        saved={saved.has(l.slug)}
+        onToggleSave={() => toggleSave(l.slug)}
         accessibilityHint="Opens the exam: dates, requirements and mock practice"
       />
     )
-  }, [blueprintSlugs, listingMockBest, listingAccuracy, focusPriority])
+  }, [blueprintSlugs, listingMockBest, listingAccuracy, focusPriority, saved, toggleSave])
 
   const renderScholarship = useCallback((l: ListingRow) => {
     const badges: BadgeSpec[] = []
@@ -488,10 +494,12 @@ export default function ExploreScreen() {
         source={officialSourceLine(l.externalUrl)}
         badges={badges}
         onPress={() => openListing(l.slug)}
+        saved={saved.has(l.slug)}
+        onToggleSave={() => toggleSave(l.slug)}
         accessibilityHint="Opens the scholarship: deadline, eligibility and how to apply"
       />
     )
-  }, [matchStatusMap])
+  }, [matchStatusMap, saved, toggleSave])
 
   // ── Section bodies ────────────────────────────────────────────────────────
 
@@ -741,27 +749,33 @@ export default function ExploreScreen() {
   // no-op. Revisit when it ships; until then verify on a device.
   if (systemBar) {
     return (
-      <Screen scroll={false} width="wide">
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-          <View style={{ flex: 1, flexDirection: 'column-reverse' }}>
-            {bodyView}
-            <View>
-              {header}
-              {controls}
+      <>
+        <Screen scroll={false} width="wide">
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+            <View style={{ flex: 1, flexDirection: 'column-reverse' }}>
+              {bodyView}
+              <View>
+                {header}
+                {controls}
+              </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Screen>
+          </KeyboardAvoidingView>
+        </Screen>
+        <Snackbar message={saveMessage} onDismiss={dismissSaveMessage} />
+      </>
     )
   }
 
   return (
-    <Screen scroll={false} width="wide" header={header}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        {controls}
-        {bodyView}
-      </KeyboardAvoidingView>
-    </Screen>
+    <>
+      <Screen scroll={false} width="wide" header={header}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+          {controls}
+          {bodyView}
+        </KeyboardAvoidingView>
+      </Screen>
+      <Snackbar message={saveMessage} onDismiss={dismissSaveMessage} />
+    </>
   )
 }
 

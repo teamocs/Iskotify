@@ -1,6 +1,5 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { AccessibilityInfo, AppState, View, ScrollView, StyleSheet } from 'react-native'
-import { NavigationContext } from '@react-navigation/native'
+import { useEffect, useMemo, useState } from 'react'
+import { AccessibilityInfo, View, ScrollView, StyleSheet } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { XmarkOutlined } from '@lineiconshq/free-icons'
@@ -8,9 +7,7 @@ import { useTheme } from '../../theme/ThemeContext'
 import { motion, radius, spacing, type Theme } from '../../theme/tokens'
 import { usePlatformCapabilities } from '../../hooks/usePlatformCapabilities'
 import { useBreakpoint, pagePadding, contentMaxWidth } from '../../hooks/useBreakpoint'
-import { useRecordSrs, useSrsStates } from '../../hooks/useRecordSrs'
-import { useRecordProgress } from '../../hooks/useRecordProgress'
-import { useRecordSession } from '../../hooks/useRecordSession'
+import { useReviewRun, type GradedCard } from '../../hooks/useReviewRun'
 import { GRADES, formatIntervalDays, previewIntervals, type Grade } from '../../utils/srs'
 import { GlassIconButton } from '../navigation/GlassIconButton'
 import { Text } from '../ui/Text'
@@ -18,6 +15,7 @@ import { Button } from '../ui/Button'
 import { ProgressBar } from '../ui/ProgressBar'
 import { Screen } from '../ui/Screen'
 import { EmptyState } from '../ui/EmptyState'
+import { FadeIn } from '../ui/FadeIn'
 import { PressableScale } from '../ui/Pressable'
 import { WebTopSpacer } from '../ui/WebTopSpacer'
 import { decorative, focusRing, heading } from '../ui/a11y'
@@ -45,8 +43,6 @@ export interface FlashcardStackProps {
   onExit: () => void
 }
 
-interface GradedCard { id: string; grade: Grade; at: number }
-
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 /** The two cards under the top card: scale and how far each sits lower. */
@@ -58,23 +54,15 @@ export const STACK_DEPTH = [
 /** Spoken and visible grade names. */
 export const GRADE_LABEL: Record<Grade, string> = { again: 'Again', hard: 'Hard', good: 'Good', easy: 'Easy' }
 
-const GRADE_TONE: Record<Exclude<Grade, 'good'>, { bg: keyof Theme; fg: keyof Theme }> = {
+const GRADE_TONE: Record<Grade, { bg: keyof Theme; fg: keyof Theme }> = {
   again: { bg: 'dangerSurface', fg: 'dangerStrong' },
   hard: { bg: 'warningSurface', fg: 'warningStrong' },
+  good: { bg: 'accentSurface', fg: 'accentText' },
   easy: { bg: 'successSurface', fg: 'successStrong' },
 }
 
 /** Shown (and announced) for a card whose row has no answer text yet. */
 export const NO_ANSWER = 'No answer saved yet'
-
-/**
- * Owner decision 2026-10-13: only Good and Easy count as a correct answer
- * (progress, the session score, the SRS correct flag). Hard is still a pass
- * for scheduling — it is just not counted as knowing the card.
- */
-export function gradeIsCorrect(g: Grade): boolean {
-  return g === 'good' || g === 'easy'
-}
 
 /** Same floor as Button size md, so the four grades line up. */
 const GRADE_MIN_HEIGHT = 48
@@ -111,10 +99,6 @@ export function toStackCards(served: { id?: string }[], rows: CardRowLike[]): St
   return out
 }
 
-function warn(label: string) {
-  return (err: unknown) => console.warn(`[FlashcardStack] ${label} failed:`, err)
-}
-
 // ── Component ─────────────────────────────────────────────────────────────────
 
 /**
@@ -126,36 +110,23 @@ function warn(label: string) {
  *
  * One primary action at a time: Show answer, then Good, then Done.
  *
- * Persistence is best-effort and never blocks the stack: each grade schedules
- * its card at once; progress and one session row are written on finishing
- * (or on leaving with at least one card graded). No question_attempts rows —
- * there is no option pick to record.
+ * A card graded Again comes back a few cards later, and the last grade can be
+ * undone (hooks/useReviewRun, which also saves the run). No question_attempts
+ * rows: there is no option pick to record.
  */
 export function FlashcardStack({ title, cards, deckId, onExit }: FlashcardStackProps) {
   const { theme: t } = useTheme()
   const { reduceMotion } = usePlatformCapabilities()
   const bp = useBreakpoint()
-  const { recordSrs } = useRecordSrs()
-  const { recordProgress } = useRecordProgress()
-  const { recordSession } = useRecordSession()
 
   const ids = useMemo(() => cards.map(c => c.id), [cards])
-  const { states, loaded } = useSrsStates(ids)
+  const run = useReviewRun(ids, deckId)
+  const { index } = run
+  const card = cards.find(c => c.id === run.currentId)
 
-  const [index, setIndex] = useState(0)
   const [revealed, setRevealed] = useState(false)
-  const [graded, setGraded] = useState<GradedCard[]>([])
-  const [done, setDone] = useState(false)
-
-  const startRef = useRef(Date.now())
-  const shownAtRef = useRef(Date.now())
-  // M1: what is graded is saved however the student leaves. gradedRef is the
-  // latest list (for unmount / beforeRemove / background handlers),
-  // flushedRef how many of them already reached user_progress, and
-  // sessionRef whether the one session row was written.
-  const gradedRef = useRef<GradedCard[]>([])
-  const flushedRef = useRef(0)
-  const sessionRef = useRef(false)
+  // The grade whose card is on its way out; null after an undo.
+  const [leaving, setLeaving] = useState<Grade | null>(null)
 
   // ── Motion: flip on reveal, rise from the stack on advance ─────────────────
   const flip = useSharedValue(0)   // rotateY degrees
@@ -193,95 +164,33 @@ export function FlashcardStack({ title, cards, deckId, onExit }: FlashcardStackP
     rise.value = withSpring(1, motion.spring.smooth)
   }
 
-  // ── Recording ──────────────────────────────────────────────────────────────
-  /**
-   * Writes the graded cards not yet in user_progress and, when `final`, the
-   * run's one session row. Idempotent: each card is written once and the
-   * session once, whichever of finish / Exit / unmount / beforeRemove /
-   * background gets there first. Never blocks the UI.
-   */
-  function recordRun(list: GradedCard[], final: boolean) {
-    const fresh = list.slice(flushedRef.current)
-    flushedRef.current = list.length
-    const writeSession = final && !sessionRef.current && list.length > 0
-    if (writeSession) sessionRef.current = true
-    if (fresh.length === 0 && !writeSession) return
-    void (async () => {
-      // Progress first, then the session (its backup push should carry both).
-      if (fresh.length > 0) {
-        try {
-          await recordProgress(fresh.map(g => ({ flashcardId: g.id, correct: gradeIsCorrect(g.grade), answeredAt: g.at })))
-        } catch (err) { warn('recordProgress')(err) }
-      }
-      if (writeSession) {
-        try {
-          await recordSession({
-            listingSlug: '',
-            topicId: '',
-            deckId,
-            score: list.filter(g => gradeIsCorrect(g.grade)).length,
-            total: list.length,
-            startTime: startRef.current,
-            kind: 'flashcard',
-          })
-        } catch (err) { warn('recordSession')(err) }
-      }
-    })()
-  }
-  const recordRunRef = useRef(recordRun)
-  recordRunRef.current = recordRun
-
-  // Leaving by any route saves: unmount (iOS swipe-back, Android back, a
-  // router.back()), the navigator's beforeRemove (fires before the exit
-  // animation), and the app going to the background (it may be killed there:
-  // progress is flushed, the session waits for the run to end).
-  const navigation = useContext(NavigationContext)
-  useEffect(() => {
-    const offRemove = navigation?.addListener?.('beforeRemove', () => recordRunRef.current(gradedRef.current, true))
-    const sub = AppState.addEventListener('change', next => {
-      if (next === 'background') recordRunRef.current(gradedRef.current, false)
-    })
-    return () => {
-      offRemove?.()
-      sub?.remove?.()
-      recordRunRef.current(gradedRef.current, true)
-    }
-  }, [navigation])
-
   function reveal() {
     if (revealed) return
     setRevealed(true)
     animateReveal()
     // M2: iOS VoiceOver ignores accessibilityLiveRegion, so say the answer.
-    const shown = cards[index]
-    if (shown) AccessibilityInfo.announceForAccessibility(`Answer: ${shown.answer || NO_ANSWER}`)
+    if (card) AccessibilityInfo.announceForAccessibility(`Answer: ${card.answer || NO_ANSWER}`)
   }
 
   function grade(g: Grade) {
-    const card = cards[index]
     if (!card || !revealed) return
-    const now = Date.now()
-    try {
-      void recordSrs([{ flashcardId: card.id, correct: gradeIsCorrect(g), elapsedMs: now - shownAtRef.current, grade: g }])
-        .catch(warn('recordSrs'))
-    } catch (err) { warn('recordSrs')(err) }
-
-    const next = [...graded, { id: card.id, grade: g, at: now }]
-    gradedRef.current = next
-    setGraded(next)
-    if (index + 1 >= cards.length) {
-      recordRun(next, true)
-      setDone(true)
-      return
-    }
-    setIndex(index + 1)
+    run.grade(g)
+    setLeaving(g)
     setRevealed(false)
-    shownAtRef.current = now
     animateAdvance()
   }
 
+  // The card comes back with its answer showing: it only needs a new grade.
+  function undo() {
+    run.undo()
+    setLeaving(null)
+    setRevealed(true)
+    animateAdvance()
+    AccessibilityInfo.announceForAccessibility('Grade undone. Choose again.')
+  }
+
   function exit() {
-    recordRun(graded, true)
+    run.saveAndLeave()
     onExit()
   }
 
@@ -301,11 +210,12 @@ export function FlashcardStack({ title, cards, deckId, onExit }: FlashcardStackP
   }
 
   // ── Summary ────────────────────────────────────────────────────────────────
-  if (done) return <StackSummary graded={graded} onDone={onExit} />
+  if (run.done || !card) return <StackSummary graded={run.graded} onDone={onExit} />
 
-  const card = cards[index]!
-  const remaining = cards.length - index - 1
-  const intervals = loaded ? previewIntervals(states.get(card.id) ?? null, Date.now()) : null
+  const remaining = run.total - index - 1
+  const intervals = run.currentState !== undefined ? previewIntervals(run.currentState, Date.now()) : null
+  const lastGrade = run.graded[index - 1]?.grade
+  const cameBack = run.graded.some(g => g.id === card.id)
   const column = {
     width: '100%' as const,
     maxWidth: contentMaxWidth('reading'),
@@ -332,12 +242,22 @@ export function FlashcardStack({ title, cards, deckId, onExit }: FlashcardStackP
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text role="headline" chrome numberOfLines={1}>{title}</Text>
             <Text role="footnote" chrome color={t.textSecondary} style={{ fontVariant: ['tabular-nums'] }}>
-              {`Card ${index + 1} of ${cards.length}`}
+              {`Card ${index + 1} of ${run.total}${cameBack ? ' · Another look' : ''}`}
             </Text>
           </View>
+          {run.canUndo && lastGrade ? (
+            <Button
+              label="Undo"
+              accessibilityLabel={`Undo ${GRADE_LABEL[lastGrade]}`}
+              accessibilityHint="Brings the last card back to grade again"
+              variant="ghost"
+              size="sm"
+              onPress={undo}
+            />
+          ) : null}
         </View>
         <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.sm }}>
-          <ProgressBar value={cards.length ? index / cards.length : 0} label={`Reviewed ${index} of ${cards.length}`} height={4} />
+          <ProgressBar value={index / run.total} label={`Reviewed ${index} of ${run.total}`} height={4} />
         </View>
       </View>
 
@@ -369,7 +289,7 @@ export function FlashcardStack({ title, cards, deckId, onExit }: FlashcardStackP
               ))}
 
             <Animated.View
-              key={card.id}
+              key={`${card.id}-${index}`}
               testID="stack-top"
               style={[cardShape, { padding: spacing.xxl, gap: spacing.lg, minHeight: 280 }, topStyle]}
             >
@@ -390,6 +310,8 @@ export function FlashcardStack({ title, cards, deckId, onExit }: FlashcardStackP
                 </View>
               ) : null}
             </Animated.View>
+
+            {leaving && !reduceMotion ? <LeavingCard key={index} grade={leaving} bottom={stackPad} /> : null}
           </View>
         </View>
       </ScrollView>
@@ -421,6 +343,42 @@ export function FlashcardStack({ title, cards, deckId, onExit }: FlashcardStackP
         </View>
       </View>
     </SafeAreaView>
+  )
+}
+
+// ── The graded card leaving ───────────────────────────────────────────────────
+
+/**
+ * The card just graded, blank but for its grade, dropping toward the button
+ * that was pressed. Decorative, and gone in a moment; not drawn under Reduce
+ * Motion, where the next card only crossfades.
+ */
+function LeavingCard({ grade, bottom }: { grade: Grade; bottom: number }) {
+  const { theme: t } = useTheme()
+  const tone = GRADE_TONE[grade]
+  const side = grade === 'again' || grade === 'good' ? -1 : 1
+  const gone = useSharedValue(0)
+  useEffect(() => { gone.value = withTiming(1, { duration: motion.duration.bar }) }, [gone])
+  const style = useAnimatedStyle(() => ({
+    opacity: 1 - gone.value,
+    transform: [{ translateX: side * 72 * gone.value }, { translateY: 140 * gone.value }, { scale: 1 - 0.3 * gone.value }],
+  }))
+  return (
+    <Animated.View
+      testID="stack-leaving"
+      pointerEvents="none"
+      {...decorative}
+      style={[
+        {
+          position: 'absolute', top: 0, left: 0, right: 0, bottom,
+          borderRadius: radius.sheet, borderCurve: 'continuous', backgroundColor: t[tone.bg],
+          alignItems: 'center', justifyContent: 'center',
+        },
+        style,
+      ]}
+    >
+      <Text role="title3" color={t[tone.fg]}>{GRADE_LABEL[grade]}</Text>
+    </Animated.View>
   )
 }
 
@@ -468,18 +426,22 @@ function GradeButton({ grade, days, onPress }: { grade: Exclude<Grade, 'good'>; 
 
 function StackSummary({ graded, onDone }: { graded: GradedCard[]; onDone: () => void }) {
   const { theme: t } = useTheme()
+  // Each card counts once, by its first grade: the same numbers as Progress.
+  const firsts = graded.filter(g => !g.repeat)
+  const cameBack = new Set(graded.filter(g => g.repeat).map(g => g.id)).size
   const counts = GRADES
-    .map(g => ({ g, n: graded.filter(x => x.grade === g).length }))
+    .map(g => ({ g, n: firsts.filter(x => x.grade === g).length }))
     .filter(c => c.n > 0)
-  const total = graded.length
+  const total = firsts.length
   return (
     <Screen>
       <View style={{ gap: spacing.lg, paddingTop: spacing.xl }}>
         <Text role="largeTitle" {...heading(1)}>Review done</Text>
         <Text role="body" color={t.textSecondary} style={{ fontVariant: ['tabular-nums'] }}>
           {total === 1 ? 'You reviewed 1 card.' : `You reviewed ${total} cards.`}
+          {cameBack > 0 ? ` ${cameBack === 1 ? '1 card came back' : `${cameBack} cards came back`} for another look.` : ''}
         </Text>
-        {counts.length > 0 ? (
+        <FadeIn>
           <View
             style={{
               borderRadius: radius.group, borderCurve: 'continuous', backgroundColor: t.surface,
@@ -498,7 +460,7 @@ function StackSummary({ graded, onDone }: { graded: GradedCard[]; onDone: () => 
               </View>
             ))}
           </View>
-        ) : null}
+        </FadeIn>
         <Button label="Done" onPress={onDone} size="lg" fullWidth />
       </View>
     </Screen>

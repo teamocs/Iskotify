@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { Bell1Outlined } from '@lineiconshq/free-icons'
 import { useDb } from '../hooks/useDb'
+import { scheduleWebPersist } from '../db/webPersist'
 import { resultWatches, listings as listingsTable } from '../db/schema'
 import { useTheme } from '../theme/ThemeContext'
 import { Screen } from '../components/ui/Screen'
@@ -118,6 +119,7 @@ export default function ResultsTrackerScreen() {
   const removeWatch = useCallback(async (slug: string) => {
     try {
       await db.delete(resultWatches).where(eq(resultWatches.slug, slug))
+      scheduleWebPersist()
       setWatches(prev => prev.filter(w => w.slug !== slug))
     } catch (e) {
       console.warn('[ResultsTracker] removeWatch failed:', e)

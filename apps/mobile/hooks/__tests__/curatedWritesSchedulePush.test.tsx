@@ -19,6 +19,7 @@ let mockDb: DrizzleClient
 jest.mock('../useDb', () => ({ useDb: () => mockDb }))
 jest.mock('expo-router', () => ({ useFocusEffect: (cb: () => void | (() => void)) => require('react').useEffect(cb, [cb]) }))
 jest.mock('../../services/notifications', () => ({
+  readNotificationPermission: jest.fn().mockResolvedValue('granted'),
   requestNotificationPermissions: jest.fn().mockResolvedValue(true),
   scheduleIskotifyNotifications: jest.fn().mockResolvedValue(undefined),
   cancelAllIskotifyNotifications: jest.fn().mockResolvedValue(undefined),
@@ -114,7 +115,7 @@ describe('focus listings', () => {
 describe('settings hooks', () => {
   it('useNotifications reminder hour / weekly summary / master toggle schedule a push', async () => {
     raw.exec(`INSERT INTO user_settings (id) VALUES (1)`)
-    const { result } = renderHook(() => useNotifications())
+    const { result } = renderHook(() => useNotifications([]))
     await waitFor(() => expect(result.current.ready).toBe(true))
     await act(async () => { await result.current.setReminderHour(18, []) })
     expect(mockSchedule).toHaveBeenCalledTimes(1)

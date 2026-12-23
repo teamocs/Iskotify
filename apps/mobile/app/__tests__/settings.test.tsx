@@ -45,16 +45,16 @@ jest.mock('expo-constants', () => ({
   default: { expoConfig: { version: '1.2.3' } },
 }))
 
-jest.mock('../../hooks/useDb', () => ({
-  useDb: () => ({
-    select: jest.fn(() => ({
-      from: jest.fn(() => ({
-        where: jest.fn(() => ({
-          limit: jest.fn().mockResolvedValue([]),
-        })),
-      })),
-    })),
-  }),
+jest.mock('../../hooks/useDb', () => {
+  // One database for the screen's life, like the real one.
+  const db = { select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }) }
+  return { useDb: () => db }
+})
+jest.mock('../../services/notifications', () => ({
+  readNotificationPermission: jest.fn().mockResolvedValue('granted'),
+  requestNotificationPermissions: jest.fn().mockResolvedValue(true),
+  scheduleIskotifyNotifications: jest.fn().mockResolvedValue(undefined),
+  cancelAllIskotifyNotifications: jest.fn().mockResolvedValue(undefined),
 }))
 
 

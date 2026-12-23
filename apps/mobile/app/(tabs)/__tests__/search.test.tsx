@@ -32,6 +32,8 @@ const mockSync = { value: { isSyncing: false, firstSyncDone: true, lastError: nu
 jest.mock('../../../hooks/useSyncStatus', () => ({ useSyncStatus: () => mockSync.value }))
 jest.mock('../../../components/explore/useSyncSettled', () => ({ useSyncSettled: () => 0 }))
 jest.mock('../../../hooks/useProfileName', () => ({ useProfileName: () => 'Ana Reyes' }))
+const mockFocus = { focusListings: [] as { slug: string }[], addListing: jest.fn(async () => {}), removeListing: jest.fn(async () => {}) }
+jest.mock('../../../hooks/useFocusListings', () => ({ useFocusListings: () => mockFocus }))
 jest.mock('../../../services/settings', () => ({ getSettings: jest.fn().mockResolvedValue({}) }))
 const mockSyncOnLaunch = jest.fn().mockResolvedValue(undefined)
 jest.mock('../../../services/sync', () => ({ syncOnLaunch: (...a: unknown[]) => mockSyncOnLaunch(...a) }))
@@ -113,7 +115,7 @@ describe('Search screen states', () => {
     render(<SearchScreen />)
     await waitFor(() => expect(screen.getByTestId('search-empty')).toBeTruthy())
     expect(screen.getByText('Coming up')).toBeTruthy()
-    expect(screen.getByLabelText(/DOST-SEI Undergraduate Scholarship/)).toBeTruthy()
+    expect(screen.getByLabelText(/^DOST-SEI Undergraduate Scholarship/)).toBeTruthy()
     expect(screen.queryByText('Recent searches')).toBeNull()
   })
 
@@ -131,7 +133,8 @@ describe('Search screen states', () => {
     fireEvent.changeText(screen.getByTestId('search-input'), 'dost')
     await waitFor(() => expect(screen.getByTestId('search-results')).toBeTruthy())
     expect(screen.getByText('Scholarships')).toBeTruthy()
-    const card = screen.getByLabelText(/DOST-SEI Undergraduate Scholarship/)
+    const card = screen.getByLabelText(/^DOST-SEI Undergraduate Scholarship/)
+    expect(screen.getByRole('button', { name: 'Add DOST-SEI Undergraduate Scholarship to Focus' })).toBeTruthy()
     expect(card.props.accessibilityLabel).toMatch(/Apply by/)
     expect(card.props.accessibilityLabel).toMatch(/Official site: sei\.dost\.gov\.ph/)
   })

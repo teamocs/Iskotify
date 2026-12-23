@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { inArray } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { useDb } from './useDb'
 import { flashcardSrs } from '../db/schema'
 import type { DrizzleClient } from '../db/client'
@@ -18,6 +18,14 @@ export interface SrsReviewInput {
    * is scheduled as-is and `correct`/`elapsedMs` are not used to derive one.
    */
   grade?: Grade
+  /** The card came back in the same run after Again: grade it though it is not due yet. */
+  relearn?: boolean
+}
+
+/** What a review replaced, so it can be taken back. null: the card had no schedule. */
+export interface SrsPrior {
+  flashcardId: string
+  state: SrsCardState | null
 }
 
 function rowToState(row: typeof flashcardSrs.$inferSelect): SrsCardState {
@@ -48,24 +56,25 @@ function rowToState(row: typeof flashcardSrs.$inferSelect): SrsCardState {
 export function useRecordSrs() {
   const db = useDb()
 
-  async function recordSrs(reviews: SrsReviewInput[]): Promise<void> {
-    if (reviews.length === 0) return
+  /** Resolves with what each scheduled review replaced (skipped cards are absent). */
+  async function recordSrs(reviews: SrsReviewInput[]): Promise<SrsPrior[]> {
+    if (reviews.length === 0) return []
 
     const ids = reviews.map(r => r.flashcardId)
     const existingRows = await db.select().from(flashcardSrs).where(inArray(flashcardSrs.flashcardId, ids))
     const existingById = new Map(existingRows.map(r => [r.flashcardId, r]))
     const now = Date.now()
     // Reviews that actually advanced a schedule (new card, or due now).
-    let scheduledCount = 0
+    const priors: SrsPrior[] = []
 
     for (const review of reviews) {
       const existingRow = existingById.get(review.flashcardId)
       // The ladder assumes one review per due date: a card that isn't due yet
       // keeps its schedule (re-answering it in a topic quiz must neither push it
       // up the ladder nor lapse it).
-      if (existingRow && existingRow.dueAt > now) continue
-      scheduledCount++
+      if (existingRow && existingRow.dueAt > now && !review.relearn) continue
       const prior = existingRow ? rowToState(existingRow) : null
+      priors.push({ flashcardId: review.flashcardId, state: prior })
       const nextState = review.grade
         ? scheduleReview(prior, review.grade, now)
         : applyReview(prior, review.correct, review.elapsedMs, now)
@@ -74,7 +83,7 @@ export function useRecordSrs() {
         .onConflictDoUpdate({ target: flashcardSrs.flashcardId, set: nextState })
     }
 
-    if (scheduledCount === 0) return
+    if (priors.length === 0) return priors
 
     scheduleWebPersist()
 
@@ -82,12 +91,24 @@ export function useRecordSrs() {
     // — the real flashcard_srs upserts above are already committed, so a
     // failure here must never surface to the caller (same convention as
     // useRecordSession's markPlanItemsDoneForSession call).
-    void markPlanItemsDoneForSrsReview(db, scheduledCount)
+    void markPlanItemsDoneForSrsReview(db, priors.length)
       .then(() => invalidate('home:'))
       .catch(err => console.warn('[useRecordSrs] plan bookkeeping failed:', err))
+    return priors
   }
 
-  return { recordSrs }
+  /** Undo: puts each card's schedule back to what the review replaced. */
+  async function restoreSrs(priors: SrsPrior[]): Promise<void> {
+    if (priors.length === 0) return
+    await Promise.all(priors.map(({ flashcardId, state }) => (state
+      ? db.insert(flashcardSrs).values({ flashcardId, ...state })
+        .onConflictDoUpdate({ target: flashcardSrs.flashcardId, set: state })
+      : db.delete(flashcardSrs).where(eq(flashcardSrs.flashcardId, flashcardId)))))
+    scheduleWebPersist()
+    invalidate('home:')
+  }
+
+  return { recordSrs, restoreSrs }
 }
 
 /**

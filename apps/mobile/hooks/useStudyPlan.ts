@@ -4,7 +4,7 @@ import { InteractionManager } from 'react-native'
 import { useDb } from './useDb'
 import { subscribe } from '../services/queryCache'
 import {
-  gatherPlanInputs, getPlanItemsForDate, persistPlanItems, markPlanItemDone, getTomorrowDueSrsCount,
+  gatherPlanInputs, getPlanItemsForDate, persistPlanItems, markPlanItemDone, markPlanItemOpen, getTomorrowDueSrsCount,
 } from '../services/studyPlan'
 import { generateStudyPlan, formatPlanDate, type StudyPlanItemKind } from '../utils/studyPlan'
 
@@ -28,6 +28,8 @@ export interface UseStudyPlanResult {
   /** Optimistic check-off. Resolves true once saved; false when the write
    *  failed and the item was reverted from the DB (the UI announces it). */
   markComplete: (id: number) => Promise<boolean>
+  /** Takes a tick back, saved and reverted the same way. */
+  markIncomplete: (id: number) => Promise<boolean>
   refresh: () => Promise<void>
 }
 
@@ -41,7 +43,8 @@ const EMPTY_ITEMS: StudyPlanItem[] = []
  * services/studyPlan.ts's gatherPlanInputs) and persisted.
  *
  * Completion has two paths:
- *   - Manual check-off via markComplete() (optimistic, reconciled on failure).
+ *   - Manual check-off via markComplete(), taken back by markIncomplete()
+ *     (both optimistic, reconciled on failure).
  *   - Automatic: hooks/useRecordSession.ts and hooks/useRecordSrs.ts call
  *     services/studyPlan.ts's markPlanItemsDoneForSession /
  *     markPlanItemsDoneForSrsReview as fire-and-forget bookkeeping after a
@@ -139,9 +142,21 @@ export function useStudyPlan(): UseStudyPlanResult {
     }
   }, [db, load])
 
+  const markIncomplete = useCallback(async (id: number): Promise<boolean> => {
+    setItems(prev => prev.map(it => it.id === id ? { ...it, completedAt: null } : it))
+    try {
+      await markPlanItemOpen(db, id)
+      return true
+    } catch (e) {
+      console.error('[useStudyPlan] markIncomplete error:', e)
+      await load()
+      return false
+    }
+  }, [db, load])
+
   const allDone = items.length > 0 && items.every(i => i.completedAt != null)
 
   return useMemo(() => ({
-    items, loading, error, allDone, tomorrowItemCount, markComplete, refresh: load,
-  }), [items, loading, error, allDone, tomorrowItemCount, markComplete, load])
+    items, loading, error, allDone, tomorrowItemCount, markComplete, markIncomplete, refresh: load,
+  }), [items, loading, error, allDone, tomorrowItemCount, markComplete, markIncomplete, load])
 }

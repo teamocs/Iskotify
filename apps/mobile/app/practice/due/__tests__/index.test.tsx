@@ -1,6 +1,7 @@
 import React from 'react'
 import { render, screen, act, fireEvent } from '@testing-library/react-native'
 import DueReviewScreen from '../index'
+import { invalidate } from '../../../../services/queryCache'
 
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), push: jest.fn(), replace: jest.fn(), canGoBack: () => true },
@@ -28,6 +29,9 @@ jest.mock('../../../../components/practice/FlashcardExam', () => ({
     return <Text testID="exam">mcq</Text>
   },
 }))
+
+const mockBank = jest.fn(async () => ({ size: 0, syncedAt: 1 }))
+jest.mock('../../../../services/questionBank', () => ({ readQuestionBank: () => mockBank() }))
 
 const mockGetDueFlashcards = jest.fn()
 jest.mock('../../../../services/srsAggregates', () => ({
@@ -108,6 +112,22 @@ describe('DueReviewScreen (Task H)', () => {
     expect(screen.queryByText(/←/)).toBeNull()
     fireEvent.press(screen.getByRole('button', { name: 'Back to Practice' }))
     expect(router.back).toHaveBeenCalled()
+  })
+})
+
+describe('DueReviewScreen: opened before the first download', () => {
+  it('says the cards are still coming, never "All caught up", then opens them', async () => {
+    invalidate('')
+    mockBank.mockResolvedValue({ size: 0, syncedAt: 0 })
+    mockGetDueFlashcards.mockReset().mockResolvedValue([])
+    mockDbInstance = makeDb([makeCardRow('c1')])
+    render(<DueReviewScreen />)
+    expect(await screen.findByText('Getting your due cards')).toBeTruthy()
+    expect(screen.queryByText('All caught up')).toBeNull()
+    mockGetDueFlashcards.mockResolvedValue([{ flashcardId: 'c1', topicId: 't1', dueAt: 1 }])
+    mockBank.mockResolvedValue({ size: 1, syncedAt: 5 })
+    await act(async () => { invalidate('') })
+    expect(await screen.findByTestId('stack')).toBeTruthy()
   })
 })
 

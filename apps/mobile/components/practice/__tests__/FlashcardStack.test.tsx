@@ -31,10 +31,11 @@ jest.mock('../../../hooks/usePlatformCapabilities', () => ({
 }))
 
 const mockRecordSrs = jest.fn()
+const mockRestoreSrs = jest.fn()
 let mockStates = new Map<string, SrsCardState>()
 let mockLoaded = true
 jest.mock('../../../hooks/useRecordSrs', () => ({
-  useRecordSrs: () => ({ recordSrs: mockRecordSrs }),
+  useRecordSrs: () => ({ recordSrs: mockRecordSrs, restoreSrs: mockRestoreSrs }),
   useSrsStates: () => ({ states: mockStates, loaded: mockLoaded }),
 }))
 
@@ -85,7 +86,8 @@ beforeEach(() => {
   mockStates = new Map([
     ['c1', { ...newSrsState(), repetitions: 1, intervalDays: 1, dueAt: Date.now() - DAY_MS, lastGrade: 'good' }],
   ])
-  mockRecordSrs.mockResolvedValue(undefined)
+  mockRecordSrs.mockResolvedValue([])
+  mockRestoreSrs.mockResolvedValue(undefined)
   mockRecordProgress.mockResolvedValue(undefined)
   mockRecordSession.mockResolvedValue(undefined)
 })
@@ -252,7 +254,9 @@ describe('FlashcardStack — summary and recording', () => {
     await grade(/^Good/)
     await grade(/^Again/)
     await grade(/^Good/)
+    await grade(/^Good/) // the Again card, back for another look
     expect(screen.getByRole('header', { name: 'Review done' })).toBeTruthy()
+    expect(screen.getByText('You reviewed 3 cards. 1 card came back for another look.')).toBeTruthy()
     expect(screen.getByText('2 Good')).toBeTruthy()
     expect(screen.getByText('1 Again')).toBeTruthy()
     expect(screen.queryByText(/Hard|Easy/)).toBeNull()
@@ -266,6 +270,7 @@ describe('FlashcardStack — summary and recording', () => {
     await grade(/^Good/)
     await grade(/^Again/)
     await grade(/^Easy/)
+    await grade(/^Good/)
     expect(mockRecordProgress).toHaveBeenCalledTimes(1)
     const rows = mockRecordProgress.mock.calls[0]![0]
     expect(rows.map((r: any) => [r.flashcardId, r.correct])).toEqual([['c1', true], ['c2', false], ['c3', true]])
@@ -300,10 +305,12 @@ describe('FlashcardStack — summary and recording', () => {
     await grade(/^Hard/)
     await grade(/^Good/)
     await grade(/^Easy/)
+    await grade(/^Good/)
     const rows = mockRecordProgress.mock.calls[0]![0]
     expect(rows.map((r: any) => r.correct)).toEqual([false, false, true, true])
+    // The first grade is the score; the second look only moves the schedule.
     expect(mockRecordSession.mock.calls[0]![0]).toMatchObject({ score: 2, total: 4 })
-    expect(mockRecordSrs.mock.calls.map(c => c[0][0].correct)).toEqual([false, false, true, true])
+    expect(mockRecordSrs.mock.calls.map(c => [c[0][0].correct, c[0][0].relearn])).toEqual([[false, false], [false, false], [true, false], [true, false], [true, true]])
   })
 
   it('a failed progress/session write still reaches the summary', async () => {
@@ -374,6 +381,61 @@ describe('FlashcardStack — saving on leave', () => {
     expect(mockRecordProgress.mock.calls[1]![0].map((r: any) => r.flashcardId)).toEqual(['c2', 'c3'])
     expect(mockRecordSession).toHaveBeenCalledTimes(1)
     expect(mockRecordSession.mock.calls[0]![0]).toMatchObject({ score: 2, total: 3 })
+    sub.mockRestore()
+  })
+})
+
+describe('FlashcardStack — Again comes back', () => {
+  it('shows an Again card once more after five others, says so, and grows the count', async () => {
+    renderStack(8)
+    await grade(/^Again/)
+    expect(screen.getByText('Card 2 of 9')).toBeTruthy()
+    for (let i = 0; i < 5; i++) await grade(/^Good/)
+    expect(screen.getByText('Question 1')).toBeTruthy()
+    expect(screen.getByText('Card 7 of 9 · Another look')).toBeTruthy()
+  })
+
+  it('a card on its second look is offered from the schedule its Again gave it', async () => {
+    renderStack(1)
+    await grade(/^Again/)
+    fireEvent.press(screen.getByRole('button', { name: 'Show answer' }))
+    expect(screen.getByRole('button', { name: 'Good, next review in 1 day' })).toBeTruthy()
+  })
+})
+
+describe('FlashcardStack — undo', () => {
+  it('is offered only after a grade', async () => {
+    renderStack(3)
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull()
+    await grade(/^Good/)
+    expect(screen.getByRole('button', { name: 'Undo Good' })).toBeTruthy()
+  })
+
+  it('brings the card back with its answer, puts its schedule back, and counts only the new grade', async () => {
+    const prior = [{ flashcardId: 'c1', state: mockStates.get('c1')! }]
+    mockRecordSrs.mockResolvedValueOnce(prior)
+    const { unmount } = render(<FlashcardStack title="Due today" cards={cards(3)} deckId="__due__" onExit={jest.fn()} />)
+    await grade(/^Again/)
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Undo Again' })) })
+    expect(mockRestoreSrs).toHaveBeenCalledWith(prior)
+    expect(screen.getByText('Answer 1')).toBeTruthy()
+    expect(screen.getByText('Card 1 of 3')).toBeTruthy()
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: /^Good/ })) })
+    await act(async () => { unmount() })
+    expect(mockRecordProgress.mock.calls[0]![0].map((r: any) => [r.flashcardId, r.correct])).toEqual([['c1', true]])
+    expect(mockRecordSession.mock.calls[0]![0]).toMatchObject({ score: 1, total: 1 })
+  })
+
+  it('a grade already saved when the app went to the background can no longer be undone', async () => {
+    let onChange: ((s: string) => void) | undefined
+    const sub = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, cb: (s: string) => void) => {
+      onChange = cb
+      return { remove: jest.fn() }
+    }) as never)
+    renderStack(3)
+    await grade(/^Good/)
+    await act(async () => { onChange!('background') })
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull()
     sub.mockRestore()
   })
 })

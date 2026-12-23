@@ -11,6 +11,9 @@ import {
   Globe1Outlined,
 } from '@lineiconshq/free-icons'
 import { useDb } from '../../../hooks/useDb'
+import { useFocusListings } from '../../../hooks/useFocusListings'
+import { useSaveToFocus } from '../../../hooks/useSaveToFocus'
+import { Snackbar } from '../../../components/ui/Snackbar'
 import { useSyncStatus } from '../../../hooks/useSyncStatus'
 import { useTheme } from '../../../theme/ThemeContext'
 import { spacing } from '../../../theme/tokens'
@@ -73,6 +76,8 @@ export default function SearchScreen() {
   const { theme: t } = useTheme()
   const sync = useSyncStatus()
   const syncSettled = useSyncSettled()
+
+  const { saved, toggle: toggleSave, message: saveMessage, dismiss: dismissSaveMessage } = useSaveToFocus(useFocusListings())
 
   const [status, setStatus] = useState<LoadStatus>('loading')
   const [attempt, setAttempt] = useState(0)
@@ -170,8 +175,10 @@ export default function SearchScreen() {
       accessibilityHint={l.type === 'exam'
         ? 'Opens the exam: dates, requirements and mock practice'
         : 'Opens the scholarship: deadline, eligibility and how to apply'}
+      saved={saved.has(l.slug)}
+      onToggleSave={() => toggleSave(l.slug)}
     />
-  ), [remember, query])
+  ), [remember, query, saved, toggleSave])
 
   const renderSchool = useCallback((s: SearchSchool) => (
     <ListingCard
@@ -293,42 +300,45 @@ export default function SearchScreen() {
   }
 
   return (
-    <Screen
-      tabBarInset
-      headerScrolls
-      width="wide"
-      header={<TabHeader title="Search" subtitle="Schools, scholarships and entrance exams" />}
-    >
-      {nativeField ? (
-        <NativeSearchField query={query} onChangeQuery={setQuery} onSubmit={remember} />
-      ) : barHostsField ? null : (
-        <View style={{ paddingBottom: spacing.lg }}>
-          <SearchField
-            testID="search-input"
-            value={query}
-            onChangeText={setQuery}
-            onSubmit={() => remember(query)}
-            placeholder={PLACEHOLDER}
-            accessibilityLabel="Search schools, scholarships and exams"
-          />
-        </View>
-      )}
-      <Text
-        testID="search-status"
-        role="caption"
-        color={t.textSecondary}
-        accessibilityLiveRegion="polite"
-        aria-live="polite"
-        style={statusText ? { paddingBottom: spacing.sm } : null}
+    <>
+      <Screen
+        tabBarInset
+        headerScrolls
+        width="wide"
+        header={<TabHeader title="Search" subtitle="Schools, scholarships and entrance exams" />}
       >
-        {statusText}
-      </Text>
-      {body}
-      {/* While typing in the bar's field, the keyboard covers the bottom of
-          the page: grow the end of the list by its height so the last
-          results can still scroll above it. */}
-      {(barHostsField || nativeField) && Platform.OS !== 'web' ? <KeyboardSpacer /> : null}
-    </Screen>
+        {nativeField ? (
+          <NativeSearchField query={query} onChangeQuery={setQuery} onSubmit={remember} />
+        ) : barHostsField ? null : (
+          <View style={{ paddingBottom: spacing.lg }}>
+            <SearchField
+              testID="search-input"
+              value={query}
+              onChangeText={setQuery}
+              onSubmit={() => remember(query)}
+              placeholder={PLACEHOLDER}
+              accessibilityLabel="Search schools, scholarships and exams"
+            />
+          </View>
+        )}
+        <Text
+          testID="search-status"
+          role="caption"
+          color={t.textSecondary}
+          accessibilityLiveRegion="polite"
+          aria-live="polite"
+          style={statusText ? { paddingBottom: spacing.sm } : null}
+        >
+          {statusText}
+        </Text>
+        {body}
+        {/* While typing in the bar's field, the keyboard covers the bottom of
+            the page: grow the end of the list by its height so the last
+            results can still scroll above it. */}
+        {(barHostsField || nativeField) && Platform.OS !== 'web' ? <KeyboardSpacer /> : null}
+      </Screen>
+      <Snackbar message={saveMessage} onDismiss={dismissSaveMessage} />
+    </>
   )
 }
 

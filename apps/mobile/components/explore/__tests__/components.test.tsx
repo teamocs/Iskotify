@@ -26,6 +26,17 @@ import { aria } from '../../../test-utils/aria'
 const ICON = {} as never
 
 describe('ListingCard', () => {
+  it('a listing that can be saved has a save button beside the row, each with its own name', () => {
+    const onPress = jest.fn()
+    const onToggleSave = jest.fn()
+    const { rerender } = render(<ListingCard icon={ICON} title="UPCAT" onPress={onPress} onToggleSave={onToggleSave} />)
+    fireEvent.press(screen.getByRole('button', { name: 'Add UPCAT to Focus' }))
+    expect(onToggleSave).toHaveBeenCalledTimes(1)
+    expect(onPress).not.toHaveBeenCalled()
+    rerender(<ListingCard icon={ICON} title="UPCAT" onPress={onPress} saved onToggleSave={onToggleSave} />)
+    expect(screen.getByRole('button', { name: 'UPCAT is in Focus. Remove from Focus' })).toBeTruthy()
+  })
+
   it('is one button whose name carries title, meta and every badge', () => {
     const onPress = jest.fn()
     render(

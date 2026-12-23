@@ -9,6 +9,7 @@ import { DrizzleProvider } from '../db'
 import { ThemeProvider } from '../theme/ThemeContext'
 import { lightTheme, radius, weight } from '../theme/tokens'
 import { useDb } from '../hooks/useDb'
+import { NotificationTaps } from '../components/NotificationTaps'
 import { RouteFade } from '../components/web/RouteFade'
 import { BootScreen } from '../components/web/BootScreen'
 import { profileScreenOptions } from '../components/navigation/profileSheet'
@@ -341,6 +342,7 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
     <>
       <StatusBar style="dark" />
       <AnalyticsScreenTracker />
+      <NotificationTaps enabled={ready} />
       {/* Web, signed out: only the auth, legal and guest-diagnostic routes, on every navigation. */}
       <WebGuestRouteGuard enabled={ready} />
       {/* Consent for the current Terms covers every route, deep links included. It

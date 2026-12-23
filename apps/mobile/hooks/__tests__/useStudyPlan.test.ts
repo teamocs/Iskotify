@@ -127,6 +127,21 @@ describe('useStudyPlan', () => {
     expect(rows[0]!.completedAt).not.toBeNull()
   })
 
+  it('markIncomplete takes the tick back, on screen and in the table', async () => {
+    const db = makeDb()
+    mockDb = db
+    const { result } = renderHook(() => useStudyPlan())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    const id = result.current.items[0]!.id
+    await act(async () => { await result.current.markComplete(id) })
+    let saved: boolean | undefined
+    await act(async () => { saved = await result.current.markIncomplete(id) })
+    expect(saved).toBe(true)
+    expect(result.current.items[0]!.completedAt).toBeNull()
+    expect(result.current.allDone).toBe(false)
+    expect((await db.select().from(studyPlanItems))[0]!.completedAt).toBeNull()
+  })
+
   it('markComplete reports whether it saved: true on success, false (and reverted) on a write failure', async () => {
     const db = makeDb()
     mockDb = db

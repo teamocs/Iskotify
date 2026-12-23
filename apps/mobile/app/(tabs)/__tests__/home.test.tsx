@@ -103,8 +103,14 @@ jest.mock('../../../hooks/useHomeCatalog', () => ({
 }))
 
 const mockToggle = jest.fn()
+const mockSetHour = jest.fn()
+const mockToggleWeekly = jest.fn()
+const mockBlocked = { value: false }
 jest.mock('../../../hooks/useNotifications', () => ({
-  useNotifications: () => ({ enabled: true, ready: true, schedule: jest.fn(), toggle: mockToggle }),
+  useNotifications: () => ({
+    enabled: true, blocked: mockBlocked.value, ready: true, schedule: jest.fn(), toggle: mockToggle,
+    dailyReminderHour: 18, weeklySummaryEnabled: false, setReminderHour: mockSetHour, toggleWeeklySummary: mockToggleWeekly,
+  }),
 }))
 
 const mockUseStudyPlan = jest.fn()
@@ -128,6 +134,7 @@ const emptyStudyPlan = {
   allDone: false,
   tomorrowItemCount: 0,
   markComplete: jest.fn().mockResolvedValue(undefined),
+  markIncomplete: jest.fn().mockResolvedValue(undefined),
   refresh: jest.fn().mockResolvedValue(undefined),
 }
 
@@ -261,12 +268,36 @@ describe('Today', () => {
       fireEvent.press(screen.getByRole('button', { name: 'Study reminders' }))
       expect(screen.getByRole('header', { name: 'Study reminders' })).toBeTruthy()
       expect(screen.getByText('Daily practice reminder')).toBeTruthy()
-      expect(screen.getByText('Weekly weak-areas nudge')).toBeTruthy()
-      expect(screen.getByText('Exam countdown alerts')).toBeTruthy()
+      expect(screen.getByText('Exam and deadline countdowns')).toBeTruthy()
       const sw = screen.getByRole('switch', { name: 'Send study reminders' })
       expect(aria(sw, 'aria-checked')).toBe(true)
       fireEvent.press(sw)
       expect(mockToggle).toHaveBeenCalled()
+    })
+
+    it('shows the hour and the weekly setting as saved, and changes them here', () => {
+      render(<HomeScreen />)
+      fireEvent.press(screen.getByRole('button', { name: 'Study reminders' }))
+      expect(screen.getByText('6:00 PM')).toBeTruthy()
+      expect(screen.queryByText(/9:00 AM|naming your next step/)).toBeNull()
+      fireEvent(screen.getByRole('adjustable', { name: 'Daily reminder time' }), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } })
+      expect(mockSetHour).toHaveBeenCalledWith(19, expect.anything())
+      const weekly = screen.getByRole('switch', { name: 'Weekly weak-areas reminder' })
+      expect(aria(weekly, 'aria-checked')).toBe(false)
+      fireEvent.press(weekly)
+      expect(mockToggleWeekly).toHaveBeenCalled()
+    })
+
+    it('says why and opens the phone settings when notifications are not allowed', () => {
+      const { Linking } = require('react-native')
+      const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined)
+      mockBlocked.value = true
+      render(<HomeScreen />)
+      fireEvent.press(screen.getByRole('button', { name: 'Study reminders' }))
+      fireEvent.press(screen.getByRole('button', { name: 'Open Settings' }))
+      expect(open).toHaveBeenCalled()
+      mockBlocked.value = false
+      open.mockRestore()
     })
 
     it('closes from the Sheet close button', async () => {
@@ -405,14 +436,15 @@ describe('Today', () => {
       expect(flat.color).toBe(lightTheme.textSecondary)
     })
 
-    it('a done item stays checked but is not interactive (there is no un-complete)', () => {
+    it('tapping a done item takes the tick back', () => {
       const markComplete = jest.fn()
-      mockUseStudyPlan.mockReturnValue({ ...emptyStudyPlan, markComplete, items: [planItem({ id: 1, completedAt: 5 })] })
+      const markIncomplete = jest.fn().mockResolvedValue(true)
+      mockUseStudyPlan.mockReturnValue({ ...emptyStudyPlan, markComplete, markIncomplete, items: [planItem({ id: 1, completedAt: 5 })] })
       render(<HomeScreen />)
       const box = screen.getByRole('checkbox', { name: 'Practice Algebra' })
       expect(aria(box, 'aria-checked')).toBe(true)
-      expect(aria(box, 'aria-disabled')).toBe(true)
       fireEvent.press(box)
+      expect(markIncomplete).toHaveBeenCalledWith(1)
       expect(markComplete).not.toHaveBeenCalled()
     })
 

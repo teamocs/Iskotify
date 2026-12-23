@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
 import { router } from 'expo-router'
 import { Bell1Outlined, Bell1Solid } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
@@ -81,13 +81,15 @@ export function TodayHeader({ fullName, streakDays, remindersOn, onOpenReminders
             {eyebrowDate(new Date())}
           </Text>
           {refreshControl}
-          <GlassIconButton
-            icon={remindersOn ? Bell1Solid : Bell1Outlined}
-            onPress={onOpenReminders}
-            accessibilityLabel="Study reminders"
-            accessibilityHint="Opens the study reminder settings"
-            accessibilityValue={{ text: remindersOn ? 'On' : 'Off' }}
-          />
+          {Platform.OS === 'web' ? null : ( // a browser cannot send them (utils/remindersSupported)
+            <GlassIconButton
+              icon={remindersOn ? Bell1Solid : Bell1Outlined}
+              onPress={onOpenReminders}
+              accessibilityLabel="Study reminders"
+              accessibilityHint="Opens the study reminder settings"
+              accessibilityValue={{ text: remindersOn ? 'On' : 'Off' }}
+            />
+          )}
           <Pressable
             onPress={() => router.push('/profile')}
             accessibilityRole="button"

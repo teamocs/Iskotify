@@ -223,9 +223,9 @@ describe('ProfileScreen — empty DB', () => {
     expect(texts.join(' ')).not.toMatch(/[\p{Extended_Pictographic}↪⚠⠿›]/u)
   })
 
-  it('renders the Exams in focus group', () => {
+  it('renders the Your focus group', () => {
     render(<ProfileScreen />)
-    expect(screen.getByRole('header', { name: 'Exams in focus' })).toBeTruthy()
+    expect(screen.getByRole('header', { name: 'Your focus' })).toBeTruthy()
   })
 
   // Review: the section headings sit directly under the h1 "Profile", so they
@@ -235,7 +235,7 @@ describe('ProfileScreen — empty DB', () => {
     render(<ProfileScreen />)
     await screen.findByText('Student')
     expect(aria(screen.getByRole('header', { name: 'Profile' }), 'aria-level')).toBe(1)
-    for (const name of ['Exams in focus', 'Study', 'Help', 'Your data']) {
+    for (const name of ['Your focus', 'Study', 'Help', 'Your data']) {
       expect(aria(screen.getByRole('header', { name }), 'aria-level')).toBe(2)
     }
   })
