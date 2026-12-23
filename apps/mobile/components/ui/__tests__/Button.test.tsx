@@ -2,8 +2,6 @@ import React from 'react'
 import { Text, StyleSheet } from 'react-native'
 import { render, screen, fireEvent } from '@testing-library/react-native'
 import { Button } from '../Button'
-import { AppButton } from '../AppButton'
-import { PillButton } from '../PillButton'
 import { aria } from '../../../test-utils/aria'
 import { iosTextStyles, lightTheme, radius } from '../../../theme/tokens'
 type ReactTestInstance = typeof screen.UNSAFE_root
@@ -114,18 +112,7 @@ describe('Button', () => {
   })
 })
 
-describe('AppButton / PillButton (thin wrappers over Button)', () => {
-  it('AppButton keeps its API and a11y', () => {
-    const onPress = jest.fn()
-    render(<AppButton label="Save" onPress={onPress} />)
-    fireEvent.press(screen.getByRole('button', { name: 'Save' }))
-    expect(onPress).toHaveBeenCalled()
-  })
-
-  it('PillButton stays pill-shaped (the capsule radius) and keeps its leading slot', () => {
-    render(<PillButton label="Next" leading={<Text testID="lead">›</Text>} onPress={() => {}} />)
-    const btn = screen.getByRole('button', { name: 'Next' })
-    expect(flat(btn).borderRadius).toBe(radius.capsule)
-    expect(screen.getByTestId('lead', { includeHiddenElements: true })).toBeTruthy()
-  })
+it('shape="pill" is the capsule radius', () => {
+  render(<Button label="Next" shape="pill" onPress={() => {}} />)
+  expect(flat(screen.getByRole('button', { name: 'Next' })).borderRadius).toBe(radius.capsule)
 })

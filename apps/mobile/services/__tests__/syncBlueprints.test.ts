@@ -4,6 +4,7 @@ import * as schema from '../../db/schema'
 import { CREATE_SQL, MIGRATIONS } from '../../db/client'
 import type { DrizzleClient } from '../../db/client'
 import { syncOnLaunch } from '../sync'
+import { getSyncStatus, resetSyncStatus } from '../syncStatus'
 
 // Logic audit B6 + B7: blueprint sections are REPLACED per blueprint when a
 // pull touches that blueprint (a section the admin removed must disappear from
@@ -165,10 +166,15 @@ describe('B6: blueprint sections are replaced per blueprint', () => {
     const { raw, db } = makeDb(LAST)
     seedLocalSections(raw, 'dost-sei', ['dost-sei:1', 'dost-sei:2', 'dost-sei:3'])
     failFullSections = true
+    resetSyncStatus()
     tables.exam_blueprints = [blueprintRow('dost-sei', AFTER)]
     tables.exam_blueprint_sections = [sectionRow('dost-sei:1', 'dost-sei', AFTER)]
     await syncOnLaunch(db)
     expect(localIds(raw, 'dost-sei')).toEqual(['dost-sei:1', 'dost-sei:2', 'dost-sei:3'])
+    expect(getSyncStatus().updatedAt).toBe(LAST + 60_000) // still the last full update
+    failFullSections = false
+    await syncOnLaunch(db)
+    expect(getSyncStatus().updatedAt).toBeGreaterThan(LAST + 60_000)
   })
 })
 

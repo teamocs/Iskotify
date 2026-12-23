@@ -35,6 +35,7 @@ import { resultCounts } from '../../../components/practice/resultsCopy'
 import { isReached } from '../../../utils/examSubmit'
 import { DetailTopBar, goBackOr } from '../../../components/explore/DetailTopBar'
 import { useTheme } from '../../../theme/ThemeContext'
+import { success } from '../../../lib/haptics'
 import { spacing, iosTextStyle } from '../../../theme/tokens'
 import { useBreakpoint } from '../../../hooks/useBreakpoint'
 import { ExamReviewSheet } from '../../../components/practice/ExamReviewSheet'
@@ -452,6 +453,7 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
     try {
       await submitRun()
       send('SUBMITTED')
+      success()
     } catch (err) {
       // A throw before results must not strand the student behind a dead guard:
       // back to answering, where they can submit again.

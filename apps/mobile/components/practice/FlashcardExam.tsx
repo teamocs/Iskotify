@@ -214,6 +214,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
     } finally {
       setSubmitting(false)
       setPhase('results')
+      success()
     }
   }
 

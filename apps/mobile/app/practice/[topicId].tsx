@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
-import { useLocalSearchParams, router } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
+import { goBackOr } from '../../components/explore/DetailTopBar'
 import { and, eq } from 'drizzle-orm'
 import { useDb } from '../../hooks/useDb'
 import { useFirstDownload } from '../../hooks/useFirstDownload'
@@ -153,7 +154,7 @@ export default function QuizScreen() {
         listingSlug={listingSlug}
         topicId={topicId}
         instant={instant}
-        onExit={() => router.back()}
+        onExit={() => goBackOr('/practice')}
       />
     )
   }

@@ -167,6 +167,20 @@ export function gwaFailingWarning(n: number): string | null {
   return 'Below 60 is a failing grade in DepEd — check for a typo.'
 }
 
+// --- checkGwaText ---
+/** One grade as typed, checked the same way on every form. Empty is fine: grades are optional. */
+export function checkGwaText(text: string): { value: number | null; error: string | null; warning: string | null } {
+  // Some keyboards offer only a decimal comma.
+  const trimmed = text.trim().replace(',', '.')
+  if (!trimmed) return { value: null, error: null, warning: null }
+  const n = Number(trimmed)
+  if (!isFinite(n)) return { value: null, error: 'Enter a number, like 90.5.', warning: null }
+  if (validateGwa(n) === null) return { value: null, error: 'Enter a grade from 0 to 100.', warning: null }
+  // A 1.0 to 5.0 grade saved as a percentage would rule the student out of every scholarship.
+  if (n <= 5) return { value: null, error: 'Enter a percentage, like 90.5, not a 1.0 to 5.0 grade.', warning: null }
+  return { value: n, error: null, warning: gwaFailingWarning(n) }
+}
+
 // --- isTargetCampusFar ---
 export function isTargetCampusFar(campus?: string, region?: string): boolean {
   if (!campus || !region) return false

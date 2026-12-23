@@ -17,7 +17,6 @@ import { cachedQuery, invalidate, subscribe } from '../../services/queryCache'
 import { getSubjectRecentAccuracy } from '../../services/homeAggregates'
 import { subjectReadinessPct } from '../../utils/subjectReadiness'
 import { getDueCounts, type DueCounts } from '../../services/srsAggregates'
-import { syncOnLaunch } from '../../services/sync'
 import { orderBlueprintsForUser } from '../../utils/examBuilder'
 import { pickNextPractice, nextPracticeCopy } from '../../utils/nextPracticeAction'
 import { quickStartTiles, upcatInFocus, upcatSubtestHref, practiceFocusExam, UPCAT_SLUG, type QuickStartTile } from '../../utils/practiceQuickStart'
@@ -41,6 +40,7 @@ import { Skeleton } from '../../components/ui/Skeleton'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { WebRefreshButton } from '../../components/ui/WebRefreshButton'
+import { UpdatedAgo } from '../../components/ui/UpdatedAgo'
 import { focusRing, type WebPressableState } from '../../components/ui/a11y'
 import { NextStepCard } from '../../components/home/NextStepCard'
 import { QuickStartRow } from '../../components/practice/QuickStartRow'
@@ -50,6 +50,7 @@ import { PracticeSearchSheet, NewDeckSheet, type SearchEntry } from '../../compo
 import { AnswerStyleControl } from '../../components/practice/AnswerStyleControl'
 import { useAnswerStyle } from '../../hooks/useAnswerStyle'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
+import { useRefresh } from '../../hooks/useRefresh'
 import { confirmAction } from '../../utils/confirmAction'
 
 // Practice tab — redesign M2, direction C ("One Next Step").
@@ -315,33 +316,24 @@ export default function PracticeScreen() {
   ], [subjects, topicRows, orderedBlueprints])
 
   // ── Refresh ──────────────────────────────────────────────────────────────
-  const [refreshing, setRefreshing] = useState(false)
   const { refresh: refreshPlan } = plan
   const { refresh: refreshUnfinished } = unfinished
-  const reloadAll = useCallback(async (withSync: boolean) => {
-    if (refreshing) return
-    setRefreshing(true)
-    try {
-      if (withSync) await syncOnLaunch(db)
-      CACHE_KEYS.forEach(k => invalidate(k))
-      setReloadKey(k => k + 1)
-      await Promise.all([refresh(), refreshPlan(), refreshUnfinished()])
-    } catch (e) {
-      console.warn('[practice] refresh failed:', e)
-    } finally {
-      setRefreshing(false)
-    }
-  }, [db, refresh, refreshPlan, refreshUnfinished, refreshing])
+  const reloadAll = useCallback(async () => {
+    CACHE_KEYS.forEach(k => invalidate(k))
+    setReloadKey(k => k + 1)
+    await Promise.all([refresh(), refreshPlan(), refreshUnfinished()])
+  }, [refresh, refreshPlan, refreshUnfinished])
+  const { refreshing, refresh: onRefresh } = useRefresh(reloadAll)
 
   const refreshCtl = useMemo(() => (
     <RefreshControl
       refreshing={refreshing}
-      onRefresh={() => { void reloadAll(false) }}
+      onRefresh={onRefresh}
       tintColor={t.accent}
       colors={[t.accent]}
       progressBackgroundColor={t.surface}
     />
-  ), [refreshing, reloadAll, t.accent, t.surface])
+  ), [refreshing, onRefresh, t.accent, t.surface])
 
   const deckTotal = (d: SavedDeck) => d.topicIds.reduce((n, id) => n + (cardCountByTopic[id] ?? 0), 0)
   const deckDue = (d: SavedDeck) => d.topicIds.reduce((n, id) => n + (dueCounts?.byTopic[id] ?? 0), 0)
@@ -533,14 +525,15 @@ export default function PracticeScreen() {
             actions={(
               <>
                 {searchButton}
-                <WebRefreshButton onRefresh={() => reloadAll(true)} refreshing={refreshing} iconOnly={bp === 'compact'} />
+                <WebRefreshButton onRefresh={onRefresh} refreshing={refreshing} iconOnly={bp === 'compact'} />
               </>
             )}
           />
         )}
       >
-        <View style={{ paddingTop: spacing.sm }}>
+        <View style={{ paddingTop: spacing.sm, gap: spacing.xxl }}>
           <TwoColumn primary={primary} secondary={secondary} />
+          <UpdatedAgo />
         </View>
       </Screen>
 

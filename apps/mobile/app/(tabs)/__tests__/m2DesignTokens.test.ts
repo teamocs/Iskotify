@@ -22,7 +22,6 @@ const FILES = [
   'components/home/ExamCountdowns.tsx',
   'components/home/TodaySectionHeader.tsx',
   'components/home/ScholarshipProfilePrompt.tsx',
-  'components/home/RecommendedScholarships.tsx',
   'components/analytics/AnalyticsDashboard.tsx',
   'components/analytics/ProgressSection.tsx',
   'components/analytics/SubjectReadinessList.tsx',

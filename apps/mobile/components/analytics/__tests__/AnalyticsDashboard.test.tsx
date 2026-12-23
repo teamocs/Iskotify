@@ -9,6 +9,9 @@ import { countPrimaryActions } from '../../../test-utils/primaryActions'
 // ErrorState), with sentence-case labels and readable, labelled charts.
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }))
+const mockDb = {}
+jest.mock('../../../hooks/useDb', () => ({ useDb: () => mockDb }))
+jest.mock('../../../services/sync', () => ({ syncOnLaunch: jest.fn().mockResolvedValue(undefined) }))
 jest.mock('@lineiconshq/react-native-lineicons', () => ({ Lineicons: () => null }))
 
 const mockBp = { value: 'compact' as 'compact' | 'medium' | 'expanded' }

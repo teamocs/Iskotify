@@ -1,6 +1,7 @@
 import { Platform } from 'react-native'
 import * as Haptics from 'expo-haptics'
-import { selection, success } from '../haptics'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { loadVibration, selection, setVibrationOn, success, vibrationOn } from '../haptics'
 
 const selectionAsync = Haptics.selectionAsync as jest.Mock
 
@@ -45,5 +46,27 @@ describe('haptics.success()', () => {
     Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true })
     success()
     expect(notify).not.toHaveBeenCalled()
+  })
+})
+
+describe('the vibration setting', () => {
+  const notify = Haptics.notificationAsync as jest.Mock
+  afterEach(async () => { await AsyncStorage.clear(); await loadVibration() })
+
+  it('is on until turned off, then nothing vibrates', () => {
+    expect(vibrationOn()).toBe(true)
+    setVibrationOn(false)
+    selectionAsync.mockClear()
+    notify.mockClear()
+    selection()
+    success()
+    expect(selectionAsync).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('is remembered on this device', async () => {
+    await AsyncStorage.setItem('settings:vibration', 'off')
+    await loadVibration()
+    expect(vibrationOn()).toBe(false)
   })
 })

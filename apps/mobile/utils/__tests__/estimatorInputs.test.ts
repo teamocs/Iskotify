@@ -1,4 +1,4 @@
-import { computeHsGwa, isTargetCampusFar, validateGwa, gwaFailingWarning } from '../estimatorInputs'
+import { checkGwaText, computeHsGwa, isTargetCampusFar, validateGwa, gwaFailingWarning } from '../estimatorInputs'
 
 describe('computeHsGwa', () => {
   it('averages provided grades, skipping null/undefined', () => {
@@ -16,6 +16,21 @@ describe('validateGwa', () => {
     expect(validateGwa(-1)).toBeNull(); expect(validateGwa(NaN)).toBeNull()
   })
 })
+describe('checkGwaText', () => {
+  it.each([
+    ['', null, null], ['  ', null, null], ['90.5', 90.5, null], [' 74 ', 74, null], ['90,5', 90.5, null],
+    ['90abc', null, 'Enter a number, like 90.5.'], ['9.0.5', null, 'Enter a number, like 90.5.'],
+    ['1.75', null, 'Enter a percentage, like 90.5, not a 1.0 to 5.0 grade.'],
+    ['101', null, 'Enter a grade from 0 to 100.'], ['-1', null, 'Enter a grade from 0 to 100.'],
+  ])('"%s" reads as %s', (text, value, error) => {
+    expect(checkGwaText(text)).toMatchObject({ value, error })
+  })
+
+  it('warns about a likely typo without blocking it', () => {
+    expect(checkGwaText('45')).toMatchObject({ value: 45, error: null, warning: expect.stringMatching(/typo/) })
+  })
+})
+
 describe('gwaFailingWarning', () => {
   it('warns for a grade between 0 and 60 (exclusive of 0) — a DepEd failing mark', () => {
     expect(gwaFailingWarning(45)).toMatch(/Below 60 is a failing grade in DepEd/i)

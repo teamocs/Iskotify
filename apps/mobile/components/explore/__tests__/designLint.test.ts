@@ -39,7 +39,6 @@ const FILES = [
   'components/schools/SchoolFiltersSheet.tsx',
   'components/schools/schoolModel.ts',
   'components/schools/schoolSheet.ts',
-  'components/scholarships/MatchPill.tsx',
   'components/career/AiImpactCard.tsx',
   'components/updates/NewsDetailModal.tsx',
   'components/RequirementsChecklist.tsx',

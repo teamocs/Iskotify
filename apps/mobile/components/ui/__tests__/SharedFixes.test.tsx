@@ -1,6 +1,6 @@
 /**
  * Redesign M2 shared fixes (brief Part B): Sheet keyboard avoidance, ListRow
- * web hover, InfoBanner's action target, MatchPill contrast.
+ * web hover, InfoBanner's action target.
  */
 import React from 'react'
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput } from 'react-native'

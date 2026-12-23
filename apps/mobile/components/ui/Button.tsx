@@ -44,7 +44,7 @@ const VARIANTS: Record<ButtonVariant, Colors> = {
 }
 
 /**
- * The app's one button. AppButton and PillButton are thin wrappers over it.
+ * The app's one button.
  * The label is in the headline role (subheadline semibold at `sm`), corners
  * are the 14pt continuous button radius (or a capsule), and a press settles
  * to 0.97 (PressableScale; it only dims under Reduce Motion).

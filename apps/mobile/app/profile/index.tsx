@@ -19,14 +19,12 @@ import {
   Crown3Outlined,
   PlusOutlined,
   Bell1Outlined,
-  Comment1Outlined,
-  Bug1Outlined,
-  Shield2Outlined,
-  ClipboardOutlined,
 } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
+import { AfterStart } from '../../components/AfterStart'
 import { useDb } from '../../hooks/useDb'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
+import { useRefresh } from '../../hooks/useRefresh'
 import { useFocusListings, type FocusListing } from '../../hooks/useFocusListings'
 import { useNotifications } from '../../hooks/useNotifications'
 import { useHomeStats } from '../../hooks/useHomeStats'
@@ -54,11 +52,11 @@ import { ErrorState } from '../../components/ui/ErrorState'
 import { Text } from '../../components/ui/Text'
 import { PressableScale } from '../../components/ui/Pressable'
 import { WebRefreshButton } from '../../components/ui/WebRefreshButton'
+import { UpdatedAgo } from '../../components/ui/UpdatedAgo'
 import { decorative, focusRing, heading } from '../../components/ui/a11y'
 import { layout, radius, spacing } from '../../theme/tokens'
-import { useSyncStatus } from '../../hooks/useSyncStatus'
 import { signOutDevice } from '../../services/deviceSession'
-import { syncOnLaunch, pushBeforeSignOut, clearLocalAccountData } from '../../services/sync'
+import { pushBeforeSignOut, clearLocalAccountData } from '../../services/sync'
 import { usePremium } from '../../hooks/usePremium'
 import { formatAccessDate } from '../../utils/premiumLimits'
 import { remindersSupported } from '../../utils/remindersSupported'
@@ -186,7 +184,7 @@ function leaveSignedOut(href: Parameters<typeof router.replace>[0]) {
   router.replace(href)
 }
 
-export default function ProfileScreen() {
+function Profile() {
   const db = useDb()
   // P3: the Full Access row exists only with the paywall flag on.
   const premium = usePremium()
@@ -200,7 +198,6 @@ export default function ProfileScreen() {
   const [hasSession, setHasSession] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
-  const sync = useSyncStatus()
   // Study reminders: the same master switch as Settings > Notifications.
   const { focusedListings: reminderListings } = useHomeStats()
   const { enabled: remindersOn, blocked: remindersBlocked, toggle: toggleReminders, dailyReminderHour } = useNotifications(reminderListings)
@@ -273,25 +270,7 @@ export default function ProfileScreen() {
     void checkSession()
   }, [loadProfile, checkSession]))
 
-  const [refreshing, setRefreshing] = useState(false)
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true)
-    try { await loadProfile() } finally { setRefreshing(false) }
-  }, [loadProfile])
-
-  // Web-only refresh: run a full sync then reload profile data.
-  const webRefresh = useCallback(async () => {
-    if (refreshing || sync.isSyncing) return
-    setRefreshing(true)
-    try {
-      await syncOnLaunch(db)
-      await loadProfile()
-    } catch (e) {
-      console.warn('[profile] webRefresh error:', e)
-    } finally {
-      setRefreshing(false)
-    }
-  }, [db, loadProfile, refreshing, sync.isSyncing])
+  const { refreshing, refresh: onRefresh } = useRefresh(loadProfile)
 
   const retry = useCallback(() => {
     setStatus('loading')
@@ -357,18 +336,18 @@ export default function ProfileScreen() {
 
   function handleSignOut() {
     confirmAction(
-      'Sign Out?',
+      'Sign out?',
       'Your cloud backup is safe. Signing out clears your personal data from this device so the next person on it can’t see it.',
-      'Sign Out',
+      'Sign out',
       async () => {
         // Unsynced edits can't be pushed once signed out; try now.
         if (await pushBeforeSignOut(db)) return signOutNow()
         confirmAction(
           'Some work isn’t backed up yet',
           'Your latest changes are only on this device, and signing out removes them. Connect to the internet and try again to keep them.',
-          'Sign Out Anyway',
+          'Sign out anyway',
           () => void signOutNow(),
-          { destructive: true, cancelLabel: 'Stay Signed In' },
+          { destructive: true, cancelLabel: 'Stay signed in' },
         )
       },
       { destructive: true },
@@ -388,7 +367,7 @@ export default function ProfileScreen() {
     confirmAction(
       resetTitle,
       resetMessage,
-      Platform.OS === 'web' ? 'Clear & start over' : 'Reset Everything',
+      Platform.OS === 'web' ? 'Clear & start over' : 'Reset everything',
       async () => {
         resetAnalytics()
         await signOutPremium(db)
@@ -600,7 +579,7 @@ export default function ProfileScreen() {
         {/* Signing out wipes the device. A guest has no cloud copy, so they never see it. */}
         {signedIn ? (
           <InsetRow
-            title="Sign Out"
+            title="Sign out"
             subtitle="Sign out on this device"
             icon={ExitOutlined}
             iconTone="danger"
@@ -611,14 +590,7 @@ export default function ProfileScreen() {
         ) : null}
       </InsetGroup> : null}
 
-      <InsetGroup header="Help" headerLevel={2} inset={false}>
-        <InsetRow title="Leave feedback" icon={Comment1Outlined} iconTone="neutral" onPress={() => router.push('/settings/leave-feedback')} />
-        <InsetRow title="Report a bug" icon={Bug1Outlined} iconTone="neutral" onPress={() => router.push('/settings/report-bug')} />
-        <InsetRow title="Privacy policy" icon={Shield2Outlined} iconTone="neutral" onPress={() => router.push('/privacy')} />
-        <InsetRow title="Terms of service" icon={ClipboardOutlined} iconTone="neutral" onPress={() => router.push('/terms')} />
-      </InsetGroup>
-
-      {/* The name "Your data" is in the Privacy Policy, the Terms and iskotify.ph/delete-account. */}
+      {/* The Privacy Policy and the Terms name "Your data", "Export Data" and "Reset App Data": change them together. */}
       <InsetGroup header="Your data" headerLevel={2} inset={false} footer={signedIn
         ? 'Signing out clears this device. Your cloud backup stays. Reset and delete cannot be undone.'
         : 'Your progress is saved on this device only. Reset cannot be undone.'}>
@@ -694,7 +666,7 @@ export default function ProfileScreen() {
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text role="title1" {...heading(1)} maxFontSizeMultiplier={1.4}>Profile</Text>
         </View>
-        <WebRefreshButton onRefresh={webRefresh} refreshing={refreshing} iconOnly={bp === 'compact'} />
+        <WebRefreshButton onRefresh={onRefresh} refreshing={refreshing} iconOnly={bp === 'compact'} />
         <IconButton icon={Gear1Outlined} label="Settings" onPress={() => router.push('/settings')} />
         {Platform.OS === 'web' ? null : (
           <Button
@@ -707,6 +679,7 @@ export default function ProfileScreen() {
       </View>
 
       <TwoColumn primary={primary} secondary={secondary} />
+      <View style={{ paddingTop: spacing.xl }}><UpdatedAgo /></View>
 
       <DeleteAccountSheet
         visible={deleteOpen}
@@ -723,4 +696,8 @@ export default function ProfileScreen() {
       />
     </Screen>
   )
+}
+
+export default function ProfileScreen() {
+  return <AfterStart><Profile /></AfterStart>
 }

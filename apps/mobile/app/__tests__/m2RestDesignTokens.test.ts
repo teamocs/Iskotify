@@ -41,7 +41,6 @@ const FILES = [
   'components/ui/WebRefreshButton.tsx',
   'components/ui/ListRow.tsx',
   'components/ui/Sheet.tsx',
-  'components/scholarships/MatchPill.tsx',
 ]
 
 const HEX_COLOR = /(?<!&)#[0-9a-fA-F]{3,8}\b/g
@@ -130,7 +129,6 @@ const P4_FILES = [
   'components/ui/InfoBanner.tsx',
   'components/ui/PageTitle.tsx',
   'components/ui/PageTransition.tsx',
-  'components/ui/ProgressRing.tsx',
   'components/ui/SearchField.tsx',
   'components/ui/SectionHeader.tsx',
   'components/ui/Sheet.tsx',

@@ -6,6 +6,7 @@ import { reviewQueue } from '../utils/reviewQueue'
 import { useRecordSrs, useSrsStates, type SrsPrior } from './useRecordSrs'
 import { useRecordProgress } from './useRecordProgress'
 import { useRecordSession } from './useRecordSession'
+import { selection, success } from '../lib/haptics'
 
 export interface GradedCard {
   id: string
@@ -150,7 +151,12 @@ export function useReviewRun(ids: string[], deckId: string) {
 
     const next = [...graded, { id, grade: g, at: now, repeat, after: scheduleReview(stateOf(id), g, now) }]
     change(next)
-    if (next.length >= reviewQueue(ids, next.map(x => x.grade)).length) save(next, true)
+    if (next.length >= reviewQueue(ids, next.map(x => x.grade)).length) {
+      success()
+      save(next, true)
+    } else {
+      selection()
+    }
   }
 
   /** Takes the last grade back: the card's schedule returns to what it was. */

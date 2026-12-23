@@ -4,6 +4,7 @@ import Logo from '../../assets/images/logo.svg'
 import { Screen } from '../../components/ui/Screen'
 import { TwoColumn } from '../../components/ui/TwoColumn'
 import { WebRefreshButton } from '../../components/ui/WebRefreshButton'
+import { UpdatedAgo } from '../../components/ui/UpdatedAgo'
 import { decorative } from '../../components/ui/a11y'
 import { Text } from '../../components/ui/Text'
 import { TodayHeader } from '../../components/home/TodayHeader'
@@ -25,12 +26,11 @@ import { useNotifications } from '../../hooks/useNotifications'
 import { cancelCountdownNotifications } from '../../services/notifications'
 import { useNextStep } from '../../hooks/useNextStep'
 import { useDb } from '../../hooks/useDb'
-import { useSyncStatus } from '../../hooks/useSyncStatus'
+import { useRefresh } from '../../hooks/useRefresh'
 import { pickCountdowns } from '../../utils/todayNextStep'
 import { isSchoolFocusSlug } from '../../utils/focusSlug'
 import { reviewContentSlugs } from '../../services/practiceSignals'
 import { invalidate } from '../../services/queryCache'
-import { syncOnLaunch } from '../../services/sync'
 import { admissionsUpdates as admissionsUpdatesTable } from '../../db/schema'
 import type { FeedItem } from '../../utils/admissionsFeed'
 
@@ -128,27 +128,7 @@ export default function TodayScreen() {
     await Promise.all([refreshStats(), refreshCatalog(), refreshPlan(), refreshUnfinished()])
   }, [refreshStats, refreshCatalog, refreshPlan, refreshUnfinished, reloadAdmissions])
 
-  // Native pull-to-refresh re-reads local data; the web button also syncs
-  // first (RefreshControl is dead on web).
-  const [refreshing, setRefreshing] = useState(false)
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true)
-    try { await reloadAll() } finally { setRefreshing(false) }
-  }, [reloadAll])
-
-  const sync = useSyncStatus()
-  const webRefresh = useCallback(async () => {
-    if (refreshing || sync.isSyncing) return
-    setRefreshing(true)
-    try {
-      await syncOnLaunch(db)
-      await reloadAll()
-    } catch (e) {
-      console.warn('[today] webRefresh error:', e)
-    } finally {
-      setRefreshing(false)
-    }
-  }, [db, refreshing, sync.isSyncing, reloadAll])
+  const { refreshing, refresh: onRefresh } = useRefresh(reloadAll)
 
   const retryExams = useCallback(() => { void Promise.all([refreshStats(), refreshCatalog()]) }, [refreshStats, refreshCatalog])
 
@@ -197,7 +177,7 @@ export default function TodayScreen() {
         streakDays={streakDays}
         remindersOn={remindersOn}
         onOpenReminders={() => setRemindersOpen(true)}
-        refreshControl={<WebRefreshButton onRefresh={webRefresh} refreshing={refreshing} iconOnly={bp === 'compact'} />}
+        refreshControl={<WebRefreshButton onRefresh={onRefresh} refreshing={refreshing} iconOnly={bp === 'compact'} />}
       />
 
       <TwoColumn
@@ -256,6 +236,7 @@ export default function TodayScreen() {
         <Text role="footnote" color={t.textSecondary} style={{ textAlign: 'center' }}>
           Para sa mga Iskolar ng Bayan
         </Text>
+        <UpdatedAgo />
       </View>
 
       <RemindersSheet

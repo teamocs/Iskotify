@@ -14,6 +14,7 @@ import { primaryActions } from '../../../test-utils/primaryActions'
 const mockFocusCb: { current: (() => void) | null } = { current: null }
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
+  useIsFocused: () => true,
   useFocusEffect: (cb: any) => { mockFocusCb.current = cb },
 }))
 

@@ -261,17 +261,17 @@ describe('ProfileScreen — empty DB', () => {
     render(<ProfileScreen />)
     await screen.findByText('Student')
     expect(aria(screen.getByRole('header', { name: 'Profile' }), 'aria-level')).toBe(1)
-    for (const name of ['Your focus', 'Study', 'Help', 'Your data']) {
+    for (const name of ['Your focus', 'Study', 'Your data']) {
       expect(aria(screen.getByRole('header', { name }), 'aria-level')).toBe(2)
     }
   })
 
   // P4: inset grouped sections in the iOS order.
-  it('groups its rows under Study, Account and Help when signed in', async () => {
+  it('groups its rows under Study, Account and Your data when signed in', async () => {
     require('../../../hooks/useDb').useDb.mockReturnValue(makeDb(SIGNED_IN))
     render(<ProfileScreen />)
-    await screen.findByText('Sign Out')
-    for (const name of ['Study', 'Account', 'Help', 'Your data']) {
+    await screen.findByText('Sign out')
+    for (const name of ['Study', 'Account', 'Your data']) {
       expect(screen.getByRole('header', { name })).toBeTruthy()
     }
     const { IconTile } = require('../../../components/ui/InsetGroup')
@@ -287,17 +287,12 @@ describe('ProfileScreen — empty DB', () => {
     expect(mockNotif.toggle).toHaveBeenCalledWith([{ slug: 'upcat', title: 'UPCAT', examDate: null, deadline: null }])
   })
 
-  it('Help links open feedback, the bug report, privacy and terms', () => {
-    const { router } = require('expo-router')
+  it('leaves feedback, help and legal pages to Settings', () => {
     render(<ProfileScreen />)
-    fireEvent.press(screen.getByRole('button', { name: 'Leave feedback' }))
-    expect(router.push).toHaveBeenCalledWith('/settings/leave-feedback')
-    fireEvent.press(screen.getByRole('button', { name: 'Report a bug' }))
-    expect(router.push).toHaveBeenCalledWith('/settings/report-bug')
-    fireEvent.press(screen.getByRole('button', { name: 'Privacy policy' }))
-    expect(router.push).toHaveBeenCalledWith('/privacy')
-    fireEvent.press(screen.getByRole('button', { name: 'Terms of service' }))
-    expect(router.push).toHaveBeenCalledWith('/terms')
+    for (const name of ['Leave feedback', 'Report a bug', 'Privacy policy', 'Terms of service']) {
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    }
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy()
   })
 
   it('has one primary action when signed out (Sign in with Google)', async () => {
@@ -422,11 +417,11 @@ describe('ProfileScreen — sign-in entry hidden when signed in', () => {
     }))
   })
 
-  it('does NOT show the sign-in card when googleId is present, and shows Sign Out', async () => {
+  it('does NOT show the sign-in card when googleId is present, and shows Sign out', async () => {
     render(<ProfileScreen />)
     await waitFor(() => expect(screen.getByText('Signed in')).toBeTruthy())
     expect(screen.queryByText('Sign in with Google')).toBeNull()
-    expect(screen.getByText('Sign Out')).toBeTruthy()
+    expect(screen.getByText('Sign out')).toBeTruthy()
   })
 })
 
@@ -455,28 +450,28 @@ describe('ProfileScreen — interactions', () => {
     })
   })
 
-  it('renders Sign Out + Reset App Data action cards', async () => {
+  it('renders Sign out + Reset App Data action cards', async () => {
     const { getByText } = render(<ProfileScreen />)
-    await screen.findByText('Sign Out')
-    expect(getByText('Sign Out')).toBeTruthy()
+    await screen.findByText('Sign out')
+    expect(getByText('Sign out')).toBeTruthy()
     expect(getByText('Reset App Data')).toBeTruthy()
   })
 
-  it('Sign Out tap shows confirmation Alert and signs out on confirm', async () => {
+  it('Sign out tap shows confirmation Alert and signs out on confirm', async () => {
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
       const destructive = buttons?.find((b: any) => b.style === 'destructive')
       destructive?.onPress?.()
     })
     const { getByText } = render(<ProfileScreen />)
-    await screen.findByText('Sign Out')
-    fireEvent.press(getByText('Sign Out'))
-    expect(alertSpy).toHaveBeenCalledWith('Sign Out?', expect.any(String), expect.any(Array))
+    await screen.findByText('Sign out')
+    fireEvent.press(getByText('Sign out'))
+    expect(alertSpy).toHaveBeenCalledWith('Sign out?', expect.any(String), expect.any(Array))
     const { supabase } = require('../../../services/supabase')
     await waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalled())
     alertSpy.mockRestore()
   })
 
-  it('Sign Out pushes unsynced edits, wipes local personal data, then signs out (best effort, never blocks sign-out)', async () => {
+  it('Sign out pushes unsynced edits, wipes local personal data, then signs out (best effort, never blocks sign-out)', async () => {
     const { supabase } = require('../../../services/supabase')
     const sync = require('../../../services/sync')
     mockSignOutOrder.length = 0
@@ -485,44 +480,44 @@ describe('ProfileScreen — interactions', () => {
       buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
     })
     const { getByText } = render(<ProfileScreen />)
-    await screen.findByText('Sign Out')
-    fireEvent.press(getByText('Sign Out'))
+    await screen.findByText('Sign out')
+    fireEvent.press(getByText('Sign out'))
     await waitFor(() => expect(mockSignOutOrder).toEqual(['push', 'clearLocal', 'signOut']))
     // work that could not be backed up: say so first, and still let them sign out
     sync.pushBeforeSignOut.mockResolvedValueOnce(false)
     supabase.auth.signOut.mockClear()
-    fireEvent.press(getByText('Sign Out'))
+    fireEvent.press(getByText('Sign out'))
     await waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalled())
     expect(alertSpy).toHaveBeenLastCalledWith('Some work isn’t backed up yet', expect.any(String), expect.any(Array))
     alertSpy.mockRestore()
   })
 
-  it('Sign Out with work not backed up: choosing to stay keeps everything', async () => {
+  it('Sign out with work not backed up: choosing to stay keeps everything', async () => {
     const { supabase } = require('../../../services/supabase')
     const sync = require('../../../services/sync')
     sync.pushBeforeSignOut.mockResolvedValueOnce(false)
     sync.clearLocalAccountData.mockClear()
     supabase.auth.signOut.mockClear()
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((title, _m, buttons) => {
-      if (title === 'Sign Out?') buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
+      if (title === 'Sign out?') buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
     })
     const { getByText } = render(<ProfileScreen />)
-    await screen.findByText('Sign Out')
-    fireEvent.press(getByText('Sign Out'))
+    await screen.findByText('Sign out')
+    fireEvent.press(getByText('Sign out'))
     await waitFor(() => expect(alertSpy).toHaveBeenCalledTimes(2))
     expect(sync.clearLocalAccountData).not.toHaveBeenCalled()
     expect(supabase.auth.signOut).not.toHaveBeenCalled()
     alertSpy.mockRestore()
   })
 
-  it('Sign Out switches analytics off and forgets the account id (the next person is asked afresh)', async () => {
+  it('Sign out switches analytics off and forgets the account id (the next person is asked afresh)', async () => {
     mockResetAnalytics.mockClear()
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
       buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
     })
     const { getByText } = render(<ProfileScreen />)
-    await screen.findByText('Sign Out')
-    fireEvent.press(getByText('Sign Out'))
+    await screen.findByText('Sign out')
+    fireEvent.press(getByText('Sign out'))
     await waitFor(() => expect(mockResetAnalytics).toHaveBeenCalled())
     alertSpy.mockRestore()
   })
@@ -566,11 +561,11 @@ describe('ProfileScreen — interactions', () => {
     alertSpy.mockRestore()
   })
 
-  it('never offers a guest Sign Out: it would erase work that has no cloud copy', async () => {
+  it('never offers a guest Sign out: it would erase work that has no cloud copy', async () => {
     require('../../../hooks/useDb').useDb.mockReturnValue(makeDb())
     render(<ProfileScreen />)
     await screen.findByText('Student')
-    expect(screen.queryByText('Sign Out')).toBeNull()
+    expect(screen.queryByText('Sign out')).toBeNull()
     expect(screen.getByText(/saved on this device only/)).toBeTruthy()
   })
 })
@@ -612,24 +607,24 @@ describe('ProfileScreen — WEB sign-out & reset', () => {
     delete (global as any).window
   })
 
-  it('Sign Out uses window.confirm (NOT Alert) and clears browser data + signs out via clearWebData on confirm', async () => {
+  it('Sign out uses window.confirm (NOT Alert) and clears browser data + signs out via clearWebData on confirm', async () => {
     const alertSpy = jest.spyOn(Alert, 'alert')
     const { clearWebData } = require('../../../services/webReset')
     const { getByText } = render(<ProfileScreen />)
-    await waitFor(() => expect(getByText('Sign Out')).toBeTruthy())
-    fireEvent.press(getByText('Sign Out'))
+    await waitFor(() => expect(getByText('Sign out')).toBeTruthy())
+    fireEvent.press(getByText('Sign out'))
     expect((global as any).window.confirm).toHaveBeenCalled()
     expect(alertSpy).not.toHaveBeenCalled()
     await waitFor(() => expect(clearWebData).toHaveBeenCalled())
     alertSpy.mockRestore()
   })
 
-  it('Sign Out does NOT sign out or wipe storage when window.confirm returns false', async () => {
+  it('Sign out does NOT sign out or wipe storage when window.confirm returns false', async () => {
     ;(global as any).window.confirm = jest.fn(() => false)
     const { clearWebData } = require('../../../services/webReset')
     const { getByText } = render(<ProfileScreen />)
-    await waitFor(() => expect(getByText('Sign Out')).toBeTruthy())
-    fireEvent.press(getByText('Sign Out'))
+    await waitFor(() => expect(getByText('Sign out')).toBeTruthy())
+    fireEvent.press(getByText('Sign out'))
     expect((global as any).window.confirm).toHaveBeenCalled()
     const { supabase } = require('../../../services/supabase')
     expect(supabase.auth.signOut).not.toHaveBeenCalled()
@@ -795,13 +790,13 @@ describe('ProfileScreen — Iskotify Full Access (P3)', () => {
     expect(screen.getByText('Active')).toBeTruthy()
   })
 
-  it('Sign Out and Reset App Data forget Full Access on this device', async () => {
+  it('Sign out and Reset App Data forget Full Access on this device', async () => {
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
       buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
     })
     require('../../../hooks/useDb').useDb.mockReturnValue(makeDb(SIGNED_IN))
     const { getByText } = render(<ProfileScreen />)
-    fireEvent.press(await screen.findByText('Sign Out'))
+    fireEvent.press(await screen.findByText('Sign out'))
     await waitFor(() => expect(mockSignOutPremium).toHaveBeenCalledTimes(1))
     fireEvent.press(getByText('Reset App Data'))
     await waitFor(() => expect(mockSignOutPremium).toHaveBeenCalledTimes(2))
@@ -863,11 +858,11 @@ describe('ProfileScreen — sheet navigation and wipes', () => {
     expect(router.navigate).toHaveBeenCalledWith('/(tabs)/explore')
   })
 
-  it('Sign Out clears recent searches and leaves through a cleared stack', async () => {
+  it('Sign out clears recent searches and leaves through a cleared stack', async () => {
     const { router } = require('expo-router')
     const spy = confirmAll()
     render(<ProfileScreen />)
-    fireEvent.press(await screen.findByText('Sign Out'))
+    fireEvent.press(await screen.findByText('Sign out'))
     await waitFor(() => expect(router.replace).toHaveBeenCalled())
     expect(mockClearRecents).toHaveBeenCalled()
     expect(router.dismissAll).toHaveBeenCalled()
