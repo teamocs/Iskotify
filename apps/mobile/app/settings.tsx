@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { View, Alert, BackHandler, Platform, type AccessibilityActionEvent } from 'react-native'
+import { View, Alert, BackHandler, Platform } from 'react-native'
 import { router } from 'expo-router'
 import Constants from 'expo-constants'
 import { eq } from 'drizzle-orm'
@@ -12,7 +12,6 @@ import {
   ExitOutlined,
   Bug1Outlined,
   Comment1Outlined,
-  ChevronLeftOutlined,
   Locked1Outlined,
   Bell1Outlined,
   Bulb2Outlined,
@@ -31,6 +30,8 @@ import { Avatar } from '../components/ui/Avatar'
 import { Text } from '../components/ui/Text'
 import { PressableScale } from '../components/ui/Pressable'
 import { decorative, focusRing } from '../components/ui/a11y'
+import { HourStepper } from '../components/reminders/HourStepper'
+import { RemindersBlocked } from '../components/reminders/RemindersBlocked'
 import { useNotifications } from '../hooks/useNotifications'
 import { useHomeStats } from '../hooks/useHomeStats'
 import { useAnswerStyle } from '../hooks/useAnswerStyle'
@@ -39,85 +40,7 @@ import { setAnalyticsOptIn } from '../services/consent'
 import { applyAnalyticsConsent } from '../services/analyticsConsent'
 import { analyticsAllowed } from '../utils/consent'
 
-function formatHour(hour: number): string {
-  const h12 = hour % 12 === 0 ? 12 : hour % 12
-  const suffix = hour < 12 ? 'AM' : 'PM'
-  return `${h12}:00 ${suffix}`
-}
-
 const version = Constants.expoConfig?.version ?? '1.0.0'
-
-/** A 44pt round stepper button (Earlier / Later). */
-function StepButton({ label, direction, disabled, onPress }: { label: string; direction: 'back' | 'forward'; disabled: boolean; onPress: () => void }) {
-  const { theme: t } = useTheme()
-  return (
-    <PressableScale
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      aria-disabled={disabled}
-      style={({ pressed, hovered, focused }) => [{
-        width: layout.headerButton.hit, height: layout.headerButton.hit, borderRadius: radius.capsule,
-        alignItems: 'center', justifyContent: 'center',
-        borderWidth: 1, borderColor: t.inputBorder,
-        backgroundColor: pressed || (hovered && !disabled) ? t.surface2 : t.surface,
-      }, focusRing(t.focusRing, focused)]}
-    >
-      <View {...decorative} style={direction === 'forward' ? { transform: [{ scaleX: -1 }] } : null}>
-        <Lineicons icon={ChevronLeftOutlined} size={16} color={t.textPrimary} />
-      </View>
-    </PressableScale>
-  )
-}
-
-/**
- * The stepper an InsetRow carries as its trailing control: Earlier · value ·
- * Later, the buttons named by the setting.
- *
- * - Native: one adjustable control named by the setting (swipe up/down on
- *   iOS, volume keys on TalkBack); the buttons stay for touch.
- * - Web: a labelled group, never a slider. A slider's children are
- *   presentational in ARIA, so its buttons could be unreachable; in a group
- *   both buttons stay their own keyboard tab stops and the value stays text.
- */
-function Stepper({ label, value, disabled, onEarlier, onLater }: {
-  label: string; value: string; disabled: boolean; onEarlier: () => void; onLater: () => void
-}) {
-  const onAction = (e: AccessibilityActionEvent) => {
-    if (disabled) return
-    if (e.nativeEvent.actionName === 'increment') onLater()
-    if (e.nativeEvent.actionName === 'decrement') onEarlier()
-  }
-  const name = label.charAt(0).toLowerCase() + label.slice(1)
-  const container = Platform.OS === 'web'
-    // `accessible` is not a DOM prop on react-native-web, so the group itself
-    // is not a tab stop; it only names its children.
-    ? { accessible: true, role: 'group' as const, 'aria-label': label }
-    : {
-        accessible: true,
-        accessibilityRole: 'adjustable' as const,
-        accessibilityLabel: label,
-        accessibilityValue: { text: value },
-        accessibilityActions: [{ name: 'increment' }, { name: 'decrement' }],
-        onAccessibilityAction: onAction,
-        'aria-disabled': disabled,
-      }
-  return (
-    <View {...container} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-      <StepButton label={`Earlier ${name}`} direction="back" disabled={disabled} onPress={onEarlier} />
-      <Text
-        role="headline"
-        accessibilityLiveRegion="polite"
-        maxFontSizeMultiplier={1.5}
-        style={{ minWidth: 76, textAlign: 'center', fontVariant: ['tabular-nums'] }}
-      >
-        {value}
-      </Text>
-      <StepButton label={`Later ${name}`} direction="forward" disabled={disabled} onPress={onLater} />
-    </View>
-  )
-}
 
 /**
  * Settings, in iOS inset groups: footnote section headers, a footer under each
@@ -131,9 +54,9 @@ export default function SettingsScreen() {
   const [profileEmail, setProfileEmail] = useState('')
   const { focusedListings } = useHomeStats()
   const {
-    enabled: notifEnabled, toggle: toggleNotifs,
+    enabled: notifEnabled, blocked: notifBlocked, toggle: toggleNotifs,
     dailyReminderHour, weeklySummaryEnabled, setReminderHour, toggleWeeklySummary,
-  } = useNotifications()
+  } = useNotifications(focusedListings)
 
   useEffect(() => {
     async function load() {
@@ -222,7 +145,7 @@ export default function SettingsScreen() {
         >
           <InsetRow
             title="Push notifications"
-            subtitle={notifEnabled ? 'On: daily nudge, weekly summary, exam countdowns' : 'Off'}
+            subtitle={notifEnabled ? (weeklySummaryEnabled ? 'On: daily nudge, weekly summary, exam countdowns' : 'On: daily nudge, exam countdowns') : 'Off'}
             icon={Bell1Outlined}
             switchValue={notifEnabled}
             onSwitchChange={() => void toggleNotifs(focusedListings)}
@@ -233,12 +156,11 @@ export default function SettingsScreen() {
             icon={Alarm1Outlined}
             disabled={!notifEnabled}
             trailing={(
-              <Stepper
+              <HourStepper
                 label="Daily reminder time"
-                value={formatHour(dailyReminderHour)}
+                hour={dailyReminderHour}
                 disabled={!notifEnabled}
-                onEarlier={() => void setReminderHour((dailyReminderHour + 23) % 24, focusedListings)}
-                onLater={() => void setReminderHour((dailyReminderHour + 1) % 24, focusedListings)}
+                onChange={hour => void setReminderHour(hour, focusedListings)}
               />
             )}
           />
@@ -252,6 +174,7 @@ export default function SettingsScreen() {
           />
         </InsetGroup>
       ) : null}
+      {remindersSupported && notifBlocked ? <RemindersBlocked /> : null}
 
       <InsetGroup header="Privacy" headerLevel={2} inset={false} style={gap} footer="You choose what is shared.">
         <InsetRow

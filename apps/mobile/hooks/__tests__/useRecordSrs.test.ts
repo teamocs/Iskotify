@@ -218,6 +218,33 @@ describe('useRecordSrs', () => {
   })
 })
 
+describe('taking a review back', () => {
+  afterEach(() => { mockDb = null })
+
+  it('restores the schedule the review replaced, and removes one it created', async () => {
+    const db = mockDb = makeDb()
+    const now = Date.now()
+    const before = { flashcardId: 'a', intervalDays: 3, easeFactor: 2.4, repetitions: 2, lapses: 1, dueAt: now - DAY_MS, lastReviewedAt: now - 4 * DAY_MS, lastGrade: 'good' }
+    await db.insert(flashcardSrs).values(before)
+    const { result } = renderHook(() => useRecordSrs())
+    const priors = await result.current.recordSrs([
+      { flashcardId: 'a', correct: false, elapsedMs: 0, grade: 'again' },
+      { flashcardId: 'new', correct: true, elapsedMs: 0, grade: 'good' },
+    ])
+    expect(await db.select().from(flashcardSrs)).toHaveLength(2)
+    await result.current.restoreSrs(priors)
+    expect(await db.select().from(flashcardSrs)).toEqual([before])
+  })
+
+  it('grades a card that came back in the same run, though it is not due yet', async () => {
+    const db = mockDb = makeDb()
+    const { result } = renderHook(() => useRecordSrs())
+    await result.current.recordSrs([{ flashcardId: 'a', correct: false, elapsedMs: 0, grade: 'again' }])
+    await result.current.recordSrs([{ flashcardId: 'a', correct: true, elapsedMs: 0, grade: 'good', relearn: true }])
+    expect((await db.select().from(flashcardSrs))[0]).toMatchObject({ lastGrade: 'good', repetitions: 1, intervalDays: 1 })
+  })
+})
+
 describe('readSrsStates / useSrsStates', () => {
   afterEach(() => { mockDb = null })
 

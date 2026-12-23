@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { router } from 'expo-router'
 import { inArray } from 'drizzle-orm'
 import { useDb } from '../../../hooks/useDb'
+import { useFirstDownload } from '../../../hooks/useFirstDownload'
 import { flashcards as flashcardsTable } from '../../../db/schema'
 import { buildQuizQuestions, safeParseOptions, type RawCard } from '../../../utils/mcDistractors'
 import { prefetchSessionImages } from '../../../utils/prefetchQuestionImages'
@@ -13,6 +14,9 @@ import { pickQuestions } from '../../../utils/flashcardExam'
 import { getDueFlashcards } from '../../../services/srsAggregates'
 import { FlashcardStack, toStackCards, type StackCard } from '../../../components/practice/FlashcardStack'
 import { SessionEmpty, SessionError, SessionLoading } from '../../../components/practice/SessionStates'
+import { StillDownloading } from '../../../components/StillDownloading'
+import { Screen } from '../../../components/ui/Screen'
+import { DetailTopBar } from '../../../components/explore/DetailTopBar'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -45,7 +49,7 @@ export default function DueReviewScreen() {
   const [phase, setPhase] = useState<Phase>('loading')
   const [stackCards, setStackCards] = useState<StackCard[]>([])
   const [attempt, setAttempt] = useState(0)
-
+  const download = useFirstDownload(phase === 'empty', () => setAttempt(n => n + 1))
 
   useEffect(() => {
     async function load() {
@@ -101,11 +105,14 @@ export default function DueReviewScreen() {
     })
   }, [db, attempt])
 
-  if (phase === 'loading') return <SessionLoading label="Loading due cards" />
-
+  if (phase === 'loading' || (phase === 'empty' && download === 'checking')) return <SessionLoading label="Loading due cards" />
 
   if (phase === 'error') {
     return <SessionError title="Couldn't load your due cards" onRetry={() => { setPhase('loading'); setAttempt(n => n + 1) }} />
+  }
+
+  if (phase === 'empty' && download === 'downloading') {
+    return <Screen header={<DetailTopBar bare fallbackHref="/practice" />} width="reading"><StillDownloading title="Getting your due cards" /></Screen>
   }
 
   if (phase === 'empty') {

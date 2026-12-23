@@ -23,6 +23,8 @@ interface Props {
   topicNameById: Map<string, string>
   /** Resolves false when the check-off could not be saved (the item reverts). */
   onMarkComplete: (id: number) => Promise<boolean | void> | void
+  /** Takes a tick back. Resolves false when that could not be saved. */
+  onMarkIncomplete: (id: number) => Promise<boolean | void> | void
 }
 
 /** Said (and shown) when a check-off could not be saved. */
@@ -30,20 +32,21 @@ export const SAVE_FAILED = "Couldn't save. Try again."
 
 /**
  * Today's plan as an inset group with an "N of M" count. Each row has a 24pt
- * check circle (its own 44pt checkbox target) and a body that opens the task.
+ * check circle (its own 44pt checkbox target, tapped again to untick) and a
+ * body that opens the task.
  * Done rows read in textSecondary with a strikethrough. Renders nothing
  * without items: the hero (NextStepCard) owns the loading, error and
  * all-caught-up states.
  */
-export function TodaysPlanFold({ items, topicNameById, onMarkComplete }: Props) {
+export function TodaysPlanFold({ items, topicNameById, onMarkComplete, onMarkIncomplete }: Props) {
   const { theme: t } = useTheme()
   const [failed, setFailed] = useState(false)
   if (items.length === 0) return null
   const done = items.filter(i => i.completedAt != null).length
 
-  const markComplete = async (id: number) => {
+  const toggle = async (item: PlanItemLike) => {
     setFailed(false)
-    const saved = await onMarkComplete(id)
+    const saved = await (item.completedAt == null ? onMarkComplete(item.id) : onMarkIncomplete(item.id))
     if (saved === false) {
       setFailed(true)
       AccessibilityInfo.announceForAccessibility(SAVE_FAILED)
@@ -60,7 +63,7 @@ export function TodaysPlanFold({ items, topicNameById, onMarkComplete }: Props) 
             item={item}
             last={i === items.length - 1}
             topicNameById={topicNameById}
-            onMarkComplete={(id) => { void markComplete(id) }}
+            onToggle={() => { void toggle(item) }}
           />
         ))}
       </InsetGroup>
@@ -79,11 +82,11 @@ export function TodaysPlanFold({ items, topicNameById, onMarkComplete }: Props) 
   )
 }
 
-function PlanRow({ item, last, topicNameById, onMarkComplete }: {
+function PlanRow({ item, last, topicNameById, onToggle }: {
   item: PlanItemLike
   last: boolean
   topicNameById: Map<string, string>
-  onMarkComplete: (id: number) => void
+  onToggle: () => void
 }) {
   const { theme: t } = useTheme()
   const done = item.completedAt != null
@@ -92,14 +95,11 @@ function PlanRow({ item, last, topicNameById, onMarkComplete }: {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
       <Pressable
-        onPress={() => { if (!done) onMarkComplete(item.id) }}
+        onPress={onToggle}
         accessibilityRole="checkbox"
         accessibilityLabel={copy.title}
-        accessibilityHint={done ? undefined : 'Marks this as done'}
-        // Done is final (there is no un-complete): checked, and not interactive.
+        accessibilityHint={done ? 'Marks this as not done' : 'Marks this as done'}
         aria-checked={done}
-        aria-disabled={done}
-        disabled={done}
         style={(state) => {
           const { focused } = state as WebPressableState
           return [

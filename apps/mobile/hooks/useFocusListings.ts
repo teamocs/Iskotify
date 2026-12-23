@@ -101,8 +101,10 @@ export function useFocusListings() {
 
   useFocusEffect(useCallback(() => { void load() }, [load]))
 
-  async function addListing(slug: string) {
-    const maxPriority = focusListingsList.reduce((m, r) => r.priority > m ? r.priority : m, 0)
+  const addListing = useCallback(async (slug: string) => {
+    // From the table, not this screen's list: two quick saves must not share a place.
+    const rows = await db.select({ priority: focusListings.priority }).from(focusListings)
+    const maxPriority = rows.reduce((m, r) => Math.max(m, r.priority), 0)
     await db.insert(focusListings)
       .values({ listingSlug: slug, priority: maxPriority + 1, addedAt: Date.now() })
       .onConflictDoNothing()
@@ -113,9 +115,9 @@ export function useFocusListings() {
     invalidate('chat:')
     await load()
     schedulePushUserData(db)
-  }
+  }, [db, load])
 
-  async function removeListing(slug: string) {
+  const removeListing = useCallback(async (slug: string) => {
     await db.delete(focusListings).where(eq(focusListings.listingSlug, slug))
     capture('focus_removed', { slug })
     const remaining = focusListingsList.filter(r => r.slug !== slug)
@@ -131,7 +133,7 @@ export function useFocusListings() {
     invalidate('chat:')
     await load()
     schedulePushUserData(db)
-  }
+  }, [db, load, focusListingsList])
 
   async function moveListing(slug: string, direction: 'up' | 'down') {
     const updated = swapPriority(focusListingsList, slug, direction)

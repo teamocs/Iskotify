@@ -152,7 +152,10 @@ export default function TodayScreen() {
   const retryExams = useCallback(() => { void Promise.all([refreshStats(), refreshCatalog()]) }, [refreshStats, refreshCatalog])
 
   // ── Study reminders ─────────────────────────────────────────────────────────
-  const { enabled: remindersOn, schedule: scheduleReminders, toggle: toggleReminders } = useNotifications()
+  const {
+    enabled: remindersOn, blocked: remindersBlocked, schedule: scheduleReminders, toggle: toggleReminders,
+    dailyReminderHour, weeklySummaryEnabled, setReminderHour, toggleWeeklySummary,
+  } = useNotifications(focusedListings)
   const [remindersOpen, setRemindersOpen] = useState(false)
 
   // Reminder copy is fixed (services/notifications.ts) — it must not depend on
@@ -215,6 +218,7 @@ export default function TodayScreen() {
                 items={studyPlan.items}
                 topicNameById={topicNameById}
                 onMarkComplete={studyPlan.markComplete}
+                onMarkIncomplete={studyPlan.markIncomplete}
               />
             )}
           </View>
@@ -264,7 +268,12 @@ export default function TodayScreen() {
       <RemindersSheet
         visible={remindersOpen}
         enabled={remindersOn}
+        blocked={remindersBlocked}
         onToggle={() => void toggleReminders(focusedListings)}
+        hour={dailyReminderHour}
+        onHourChange={hour => void setReminderHour(hour, focusedListings)}
+        weekly={weeklySummaryEnabled}
+        onToggleWeekly={() => void toggleWeeklySummary(focusedListings)}
         onClose={() => setRemindersOpen(false)}
       />
     </Screen>

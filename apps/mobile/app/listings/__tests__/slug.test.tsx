@@ -37,6 +37,7 @@ jest.mock('../../../hooks/useDb', () => ({ useDb: jest.fn() }))
 const mockFocus = { inFocus: false, addListing: jest.fn(), removeListing: jest.fn() }
 jest.mock('../../../hooks/useFocusListings', () => ({
   useFocusListings: () => ({
+    focusListings: mockFocus.inFocus ? [{ slug: 'upcat', priority: 1 }] : [],
     isInFocus: () => mockFocus.inFocus,
     getPriority: () => (mockFocus.inFocus ? 1 : null),
     addListing: mockFocus.addListing,
@@ -280,6 +281,22 @@ describe('ListingDetailScreen — exam', () => {
     render(<ListingDetailScreen />)
     fireEvent.press(await screen.findByRole('button', { name: 'Add to Focus' }))
     expect(mockFocus.addListing).toHaveBeenCalledWith('upcat')
+    expect(await screen.findByText('Added to Focus. See it all in your profile.')).toBeTruthy()
+    fireEvent.press(screen.getByRole('button', { name: 'Undo' }))
+    expect(mockFocus.removeListing).toHaveBeenCalledWith('upcat')
+  })
+
+  it('a results watch that could not be saved says so and stays off', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const { useDb } = require('../../../hooks/useDb')
+    const db = makeDb(BASE_EXAM_LISTING)
+    db.insert = jest.fn(() => { throw new Error('disk full') }) as never
+    useDb.mockReturnValue(db)
+    render(<ListingDetailScreen />)
+    fireEvent.press(await screen.findByRole('button', { name: 'Watch results' }))
+    expect(await screen.findByText("Couldn't save. Try again.")).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Watch results' })).toBeTruthy()
+    warn.mockRestore()
   })
 
   it('when saved, the save action says so and removes once confirmed', async () => {

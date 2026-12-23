@@ -38,7 +38,9 @@ import { radius, spacing, weight } from '../../theme/tokens'
 import { getSettings } from '../../services/settings'
 import { listRunnableBlueprints } from '../../services/examBlueprints'
 import { hasReviewContent } from '../../services/practiceSignals'
-import { confirmRemoveFocus } from '../../utils/confirmRemoveFocus'
+import { SAVE_FAILED, useSaveToFocus } from '../../hooks/useSaveToFocus'
+import { scheduleWebPersist } from '../../db/webPersist'
+import { Snackbar } from '../../components/ui/Snackbar'
 import { matchScholarship, scholarshipProfileIncomplete, studentProfileFromSettings } from '../../utils/scholarshipMatch'
 import type { MatchResult, StudentProfile } from '../../utils/scholarshipMatch'
 
@@ -172,9 +174,10 @@ export default function ListingDetailScreen() {
   // nothing yet (null while unknown, so no button flashes in and out).
   const [practice, setPractice] = useState<'mock' | 'review' | 'none' | null>(null)
   const [showDateCorrection, setShowDateCorrection] = useState(false)
-  const { isInFocus, getPriority, addListing, removeListing } = useFocusListings()
-  const inFocus = isInFocus(slug)
-  const focusPriority = getPriority(slug)
+  const focus = useFocusListings()
+  const inFocus = focus.isInFocus(slug)
+  const focusPriority = focus.getPriority(slug)
+  const { toggle: toggleSave, say, message: saveMessage, dismiss: dismissSaveMessage } = useSaveToFocus(focus)
 
   useEffect(() => {
     let alive = true
@@ -233,14 +236,19 @@ export default function ListingDetailScreen() {
 
   const toggleResultWatch = useCallback(async () => {
     if (!listing) return
-    if (watchingResults) {
-      await db.delete(resultWatches).where(eq(resultWatches.slug, listing.slug))
-      setWatchingResults(false)
-    } else {
-      await db.insert(resultWatches).values({ slug: listing.slug, addedAt: Date.now() }).onConflictDoNothing()
-      setWatchingResults(true)
+    try {
+      if (watchingResults) {
+        await db.delete(resultWatches).where(eq(resultWatches.slug, listing.slug))
+      } else {
+        await db.insert(resultWatches).values({ slug: listing.slug, addedAt: Date.now() }).onConflictDoNothing()
+      }
+      scheduleWebPersist()
+      setWatchingResults(on => !on)
+    } catch (e) {
+      console.warn('[listing] results watch failed:', e)
+      say(SAVE_FAILED)
     }
-  }, [db, listing, watchingResults])
+  }, [db, listing, watchingResults, say])
 
   const isScholarship = listing?.type === 'scholarship'
   const fallbackHref = isScholarship ? '/explore?section=scholarships' : '/explore?section=universities'
@@ -441,10 +449,10 @@ export default function ListingDetailScreen() {
         <Button
           label={inFocus ? `In Focus #${focusPriority}` : 'Add to Focus'}
           accessibilityLabel={inFocus ? `In Focus #${focusPriority}. Remove from Focus` : 'Add to Focus'}
-          accessibilityHint={inFocus ? undefined : 'Pins it to Today with a countdown'}
+          accessibilityHint={inFocus ? undefined : 'Keeps it in your Focus list and shows its dates on Today'}
           variant="secondary"
           icon={<Lineicons icon={inFocus ? CheckCircle1Outlined : Bookmark1Outlined} size={16} color={t.accentText} />}
-          onPress={() => (inFocus ? confirmRemoveFocus(() => removeListing(slug)) : addListing(slug))}
+          onPress={() => toggleSave(slug)}
         />
         {isExam ? (
           <Button
@@ -554,6 +562,7 @@ export default function ListingDetailScreen() {
         onClose={() => setShowDateCorrection(false)}
         listingSlug={slug}
       />
+      <Snackbar message={saveMessage} onDismiss={dismissSaveMessage} aboveTabBar={false} />
     </SafeAreaView>
   )
 }

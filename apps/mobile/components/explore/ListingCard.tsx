@@ -8,6 +8,7 @@ import { Badge } from '../ui/Badge'
 import { PressableScale } from '../ui/Pressable'
 import { Text } from '../ui/Text'
 import { decorative, focusRing } from '../ui/a11y'
+import { SaveButton } from './SaveButton'
 import type { BadgeSpec } from './exploreModel'
 
 type IconData = Parameters<typeof Lineicons>[0]['icon']
@@ -25,6 +26,9 @@ interface Props {
   /** Status badges, most time-critical first. Text carries the meaning. */
   badges?: readonly BadgeSpec[]
   onPress: () => void
+  /** Whether it is in Focus. Given with onToggleSave, the row ends in a save button. */
+  saved?: boolean
+  onToggleSave?: () => void
   accessibilityHint?: string
   testID?: string
 }
@@ -34,13 +38,14 @@ interface Props {
  * logo initials or a date leaf), a semibold title, a footnote line of facts,
  * the official source when there is one, badges, and a chevron. It draws no
  * panel of its own: ExploreGrid groups the rows on one surface (phones) or
- * gives each its own rounded tile (tablet and desktop columns). The whole row
- * is one button whose name includes every fact and badge; it settles to 0.97
- * on press (PressableScale). No maroon fill: maroon is saved for the detail
+ * gives each its own rounded tile (tablet and desktop columns). The row is one
+ * button whose name includes every fact and badge; it settles to 0.97
+ * on press (PressableScale). A listing that can be saved carries its save
+ * button beside it, in the chevron's place. No maroon fill: maroon is saved for the detail
  * page's single primary action.
  */
 export const ListingCard = memo(function ListingCard({
-  icon, leading, title, meta, source, badges, onPress, accessibilityHint, testID,
+  icon, leading, title, meta, source, badges, onPress, saved = false, onToggleSave, accessibilityHint, testID,
 }: Props) {
   const { theme: t } = useTheme()
   const label = [title, meta, source, ...(badges ?? []).map(b => b.label)].filter(Boolean).join(', ')
@@ -56,7 +61,7 @@ export const ListingCard = memo(function ListingCard({
     </View>
   ) : null)
 
-  return (
+  const row = (
     <PressableScale
       onPress={onPress}
       testID={testID}
@@ -70,7 +75,8 @@ export const ListingCard = memo(function ListingCard({
           flexDirection: 'row',
           alignItems: 'center',
           gap: spacing.md,
-          paddingHorizontal: spacing.lg,
+          paddingLeft: spacing.lg,
+          paddingRight: onToggleSave ? spacing.xs : spacing.lg,
           paddingVertical: spacing.md,
           backgroundColor: pressed ? t.surface2 : hovered ? t.surfaceSubtle : 'transparent',
         },
@@ -88,9 +94,19 @@ export const ListingCard = memo(function ListingCard({
           </View>
         ) : null}
       </View>
-      <View {...decorative} style={{ flexShrink: 0, transform: [{ scaleX: -1 }] }}>
-        <Lineicons icon={ChevronLeftOutlined} size={14} color={t.textTertiary} />
-      </View>
+      {onToggleSave ? null : (
+        <View {...decorative} style={{ flexShrink: 0, transform: [{ scaleX: -1 }] }}>
+          <Lineicons icon={ChevronLeftOutlined} size={14} color={t.textTertiary} />
+        </View>
+      )}
     </PressableScale>
+  )
+  if (!onToggleSave) return row
+  // Siblings, not nested: two buttons, each with its own name.
+  return (
+    <View style={{ flex: 1, flexDirection: 'row' }}>
+      {row}
+      <SaveButton title={title} saved={saved} onPress={onToggleSave} />
+    </View>
   )
 })

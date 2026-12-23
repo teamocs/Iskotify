@@ -91,6 +91,38 @@ export async function requestNotificationPermissions(): Promise<boolean> {
   return status === 'granted'
 }
 
+/** 'blocked': refused, and only the phone's settings can change it. 'ask': not asked yet, or may be asked again. */
+export type ReminderPermission = 'granted' | 'ask' | 'blocked'
+
+/** Reads the permission without asking. null where reminders cannot run. */
+export async function readNotificationPermission(): Promise<ReminderPermission | null> {
+  if (Platform.OS === 'web') return null
+  const N = getN()
+  if (!N) return null
+  const { status, canAskAgain } = await N.getPermissionsAsync()
+  if (status === 'granted') return 'granted'
+  return canAskAgain ? 'ask' : 'blocked'
+}
+
+/**
+ * Calls back with the id of each reminder the student taps, the one that
+ * opened the app included. Returns the unsubscribe.
+ */
+export function onNotificationTap(open: (identifier: string) => void): () => void {
+  if (Platform.OS === 'web') return () => {}
+  const N = getN()
+  if (!N) return () => {}
+  const handle = (r: NotificationsType.NotificationResponse) => {
+    // Cleared at once: it must not open again on the next launch or remount.
+    N.clearLastNotificationResponse()
+    if (r.actionIdentifier === N.DEFAULT_ACTION_IDENTIFIER) open(r.notification.request.identifier)
+  }
+  const first = N.getLastNotificationResponse()
+  if (first) handle(first)
+  const sub = N.addNotificationResponseReceivedListener(handle)
+  return () => sub.remove()
+}
+
 async function cancelWhere(match: (identifier: string) => boolean): Promise<void> {
   const N = getN()
   if (!N) return

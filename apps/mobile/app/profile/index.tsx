@@ -69,6 +69,8 @@ import { syncOnLaunch, pushBeforeSignOut, clearLocalAccountData } from '../../se
 import { usePremium } from '../../hooks/usePremium'
 import { formatAccessDate } from '../../utils/premiumLimits'
 import { remindersSupported } from '../../utils/remindersSupported'
+import { formatHour } from '../../utils/formatHour'
+import { RemindersBlocked } from '../../components/reminders/RemindersBlocked'
 import { signOutPremium } from '../../services/premiumState'
 
 interface ProfileData {
@@ -94,12 +96,6 @@ const DEFAULT: ProfileData = {
 }
 
 type LoadStatus = 'loading' | 'ready' | 'error'
-
-/** 9 → "9:00 AM" (the Settings reminder-time format). */
-function formatHour(hour: number): string {
-  const h12 = hour % 12 === 0 ? 12 : hour % 12
-  return `${h12}:00 ${hour < 12 ? 'AM' : 'PM'}`
-}
 
 /** A 44×44 icon button (header actions, reorder controls). */
 function IconButton({
@@ -273,7 +269,7 @@ export default function ProfileScreen() {
   const sync = useSyncStatus()
   // Study reminders: the same master switch as Settings > Notifications.
   const { focusedListings: reminderListings } = useHomeStats()
-  const { enabled: remindersOn, toggle: toggleReminders, dailyReminderHour } = useNotifications()
+  const { enabled: remindersOn, blocked: remindersBlocked, toggle: toggleReminders, dailyReminderHour } = useNotifications(reminderListings)
   const isMountedRef = useRef(true)
   const loadingRef = useRef(false)
 
@@ -586,12 +582,12 @@ export default function ProfileScreen() {
       <View style={{ gap: spacing.xl }}>
         <View style={{ gap: spacing.sm - 2 }}>
           <Text role="footnote" color={t.textSecondary} {...heading(2)} style={{ paddingHorizontal: spacing.lg }}>
-            Exams in focus
+            Your focus
           </Text>
           <View style={{ backgroundColor: t.surface, borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' }}>
             {focusListingsData.length === 0 ? (
               <Text role="footnote" color={t.textSecondary} style={{ padding: spacing.lg }}>
-                No exams in focus yet. Tap Add more to pick one.
+                Nothing in focus yet. Tap Add more to pick an exam or scholarship.
               </Text>
             ) : (
               focusListingsData.map((item, idx) => (
@@ -643,6 +639,7 @@ export default function ProfileScreen() {
             onPress={() => router.push('/profile/scholarship-info')}
           />
         </InsetGroup>
+        {remindersBlocked ? <RemindersBlocked /> : null}
       </View>
 
       {/* Target Courses — editable; lets older-onboarding users add courses later */}
