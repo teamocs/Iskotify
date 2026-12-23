@@ -12,6 +12,7 @@ import { estimateDeltaMessage } from '../../../utils/estimateDelta'
 import { buildExam, scoreExam, isMissingRequiredFigure, SUBTESTS, type ExamQuestion, type Subtest, type RawUpcatQuestion } from '../../../utils/upcatExam'
 import { prefetchSessionImages } from '../../../utils/prefetchQuestionImages'
 import { createTimingState, onIdxChange, finalizeTiming, skipTime, stopTiming, type TimingState } from '../../../utils/attemptTiming'
+import { secondsUntil } from '../../../utils/sectionClock'
 import { buildAttemptRows } from '../../../utils/attemptRows'
 import { QuestionCard } from '../../../components/practice/QuestionCard'
 import { OptionList } from '../../../components/practice/OptionList'
@@ -134,7 +135,6 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     const saved = savedRunRef.current
     return saved && !isMock ? thawRun(saved, Date.now()) : saved
   }
-  const [remaining, setRemaining] = useState(0)
   const submitRef = useRef<() => void>(() => {})
   // Fix 3: "Review mistakes" (the results screen's primary action) opens every
   // review section at once, as in the mock exam runner.
@@ -552,8 +552,8 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   }
   submitRef.current = submit  // keep the timer's auto-submit pointed at the latest closure
 
-  // Countdown tick — recomputed from the absolute endTime each second so it stays
-  // accurate; auto-submits ONCE when it reaches zero. If that submit fails, the
+  // Countdown, checked against the absolute endTime each second (the header shows its
+  // own clock, so a second passing does not redraw this screen); auto-submits ONCE when it reaches zero. If that submit fails, the
   // timer does not retry every second; the student retries from the review sheet.
   const timerSubmittedRef = useRef(false)
   // "Submit what I answered" on an expired run: submit once the restored run is up
@@ -569,9 +569,7 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     if (!running || paused || endTime == null || instant) return
     const tick = () => {
       if (runRef.current.status !== 'running') return
-      const rem = Math.max(0, Math.round((endTime - Date.now()) / 1000))
-      setRemaining(rem)
-      if (rem <= 0 && !timerSubmittedRef.current) {
+      if (secondsUntil(endTime) <= 0 && !timerSubmittedRef.current) {
         timerSubmittedRef.current = true
         submitRef.current()
       }
@@ -796,7 +794,8 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           position={idx + 1}
           total={questions.length}
           answered={answeredIdxs.size}
-          remaining={instant ? null : remaining}
+          endTime={instant ? null : endTime}
+          ticking={running && !paused}
           onLeave={leave}
           leaveLabel={`Leave ${noun}`}
           onMark={() => { if (!submitting) toggleMark(idx) }}

@@ -13,10 +13,10 @@ import { estimateDeltaMessage } from '../../../utils/estimateDelta'
 import { getExamBlueprint, getQuestionsByCategory, getAllPassages, getTargetCourseClusters, type ExamBlueprint, type BlueprintSection } from '../../../services/examBlueprints'
 import {
   buildBlueprintExam, buildStudySprintExam, scoreBlueprintExam, filterCourseNotesByClusters,
-  groupReviewBySection, sectionChipState, scaleBlueprintTiming, STUDY_SPRINT_MINUTES,
-  type BuiltExam, type ReviewSection, type ScaledBlueprintTiming,
+  sectionChipState, scaleBlueprintTiming, STUDY_SPRINT_MINUTES,
+  type BuiltExam, type ScaledBlueprintTiming,
 } from '../../../utils/examBuilder'
-import { advanceSectionClocks, clampNavIndex } from '../../../utils/sectionClock'
+import { advanceSectionClocks, clampNavIndex, secondsUntil } from '../../../utils/sectionClock'
 import { createTimingState, onIdxChange, finalizeTiming, type TimingState } from '../../../utils/attemptTiming'
 import { buildAttemptRows } from '../../../utils/attemptRows'
 import { prefetchSessionImages } from '../../../utils/prefetchQuestionImages'
@@ -28,7 +28,6 @@ import { groupSectionResults, questionSubtest, isReached } from '../../../utils/
 import type { ExamQuestion, RawUpcatQuestion, RawUpcatPassage } from '../../../utils/upcatExam'
 import { QuestionCard } from '../../../components/practice/QuestionCard'
 import { OptionList } from '../../../components/practice/OptionList'
-import { ReviewCard } from '../../../components/practice/ReviewCard'
 import { ReportQuestionModal } from '../../../components/practice/ReportQuestionModal'
 import { ExamReviewSheet } from '../../../components/practice/ExamReviewSheet'
 import { ResultsScoreCard } from '../../../components/practice/ResultsScoreCard'
@@ -37,6 +36,7 @@ import { ExamFocusHeader } from '../../../components/practice/ExamFocusHeader'
 import { QuestionNavPanel } from '../../../components/practice/QuestionNavPanel'
 import { useReviewReveal } from '../../../components/practice/useReviewReveal'
 import { RunnerFrame } from '../../../components/practice/runner/RunnerFrame'
+import { RunnerReview } from '../../../components/practice/runner/RunnerReview'
 import { RunnerActions } from '../../../components/practice/runner/RunnerActions'
 import { SectionEndedSheet, type SectionEnded } from '../../../components/practice/runner/SectionEndedSheet'
 import { submitQuestionReport } from '../../../services/questionReports'
@@ -48,8 +48,6 @@ import { Skeleton } from '../../../components/ui/Skeleton'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { SessionDownloading } from '../../../components/practice/SessionStates'
 import { ErrorState } from '../../../components/ui/ErrorState'
-import { FadeIn } from '../../../components/ui/FadeIn'
-import { OpenChevron } from '../../../components/ui/OpenChevron'
 import { focusRing, type WebPressableState } from '../../../components/ui/a11y'
 import { useTheme } from '../../../theme/ThemeContext'
 import { success } from '../../../lib/haptics'
@@ -145,103 +143,6 @@ function Panel({ children, tone = 'neutral' }: { children: React.ReactNode; tone
   )
 }
 
-// ---------------------------------------------------------------------------
-// Wave 3b: Review accordion — collapsed sections, wrong-answers-first
-// ---------------------------------------------------------------------------
-
-interface ReviewAccordionProps {
-  reviewSections: ReviewSection[]
-  questions: FlatQuestion[]
-  answers: Record<number, number>
-  /** Fix 3: "Review mistakes" is the results screen's primary action — it expands
-   *  every section at once instead of making the student open each one by hand. */
-  initiallyExpanded?: boolean
-}
-
-function ReviewAccordion({ reviewSections, questions, answers, initiallyExpanded }: ReviewAccordionProps) {
-  const { theme: t } = useTheme()
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
-    initiallyExpanded ? Object.fromEntries(reviewSections.map(sec => [sec.sectionName, true])) : {},
-  )
-
-  function toggle(name: string) {
-    setExpanded(prev => ({ ...prev, [name]: !prev[name] }))
-  }
-
-  return (
-    <View style={{ gap: spacing.sm }}>
-      {reviewSections.map(sec => {
-        const isOpen = !!expanded[sec.sectionName]
-        const toReview = sec.total - sec.correct
-        const reviewLine = toReview === 0 ? 'All correct' : `${toReview} to review`
-        return (
-          <View
-            key={sec.sectionName}
-            style={{
-              backgroundColor: t.surface, borderWidth: 1, borderColor: t.border,
-              borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden',
-            }}
-          >
-            <Pressable
-              onPress={() => toggle(sec.sectionName)}
-              accessibilityRole="button"
-              accessibilityLabel={`${sec.sectionName}, ${reviewLine}`}
-              aria-expanded={isOpen}
-              style={(state) => {
-                const { pressed, focused } = state as WebPressableState
-                return [
-                  {
-                    minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-                    paddingHorizontal: spacing.lg, paddingVertical: spacing.md,
-                    backgroundColor: pressed ? t.surface2 : 'transparent',
-                  },
-                  focusRing(t.focusRing, focused),
-                ]
-              }}
-            >
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={iosTextStyle('headline', t.textPrimary)} maxFontSizeMultiplier={1.6}>{sec.sectionName}</Text>
-                <Text style={iosTextStyle('caption', t.textSecondary)} maxFontSizeMultiplier={1.6}>
-                  {reviewLine}
-                </Text>
-              </View>
-              <OpenChevron open={isOpen} />
-            </Pressable>
-            {isOpen ? (
-              <FadeIn>
-                <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.md }}>
-                  {sec.questionRefs.map(ref => {
-                    const fq = questions[ref.flatIndex]
-                    if (!fq) return null
-                    const q = fq.q
-                    return (
-                      <ReviewCard
-                        key={q.questionId}
-                        index={ref.flatIndex + 1}
-                        questionText={q.questionText}
-                        options={q.options}
-                        correctIndex={q.correctIndex}
-                        selectedIndex={answers[ref.flatIndex]}
-                        explanation={q.explanation}
-                        optionExplanations={q.optionExplanations}
-                        strategyTip={q.strategyTip}
-                        imageUrl={q.imageUrl}
-                        imageAlt={q.imageAlt}
-                        imageWidth={q.imageWidth}
-                        imageHeight={q.imageHeight}
-                      />
-                    )
-                  })}
-                </View>
-              </FadeIn>
-            ) : null}
-          </View>
-        )
-      })}
-    </View>
-  )
-}
-
 export default function BlueprintExam() {
   const { slug } = useLocalSearchParams<{ slug: string }>()
   const db = useDb()
@@ -309,12 +210,10 @@ export default function BlueprintExam() {
   // if the interval drifts. The total timer always runs; per-section timers run when
   // the blueprint is section-blocked.
   const [endTime, setEndTime] = useState<number | null>(null)
-  const [remaining, setRemaining] = useState(0)
   // Section lock state: which runnable section the user is currently in (index into bounds),
   // its absolute end timestamp, and remaining seconds. Only used when sectionBlocked.
   const [sectionIdx, setSectionIdx] = useState(0)
   const [sectionEndTime, setSectionEndTime] = useState<number | null>(null)
-  const [sectionRemaining, setSectionRemaining] = useState(0)
   // Lowest flat index the user is still allowed to navigate back to (raised as sections expire).
   const [floorIdx, setFloorIdx] = useState(0)
   // Set when a section's clock ran out and moved the student on, until they continue.
@@ -770,14 +669,13 @@ export default function BlueprintExam() {
     void submitRef.current()
   }, [running, submitStale])
 
-  // --- Total countdown tick: auto-submits at zero. ---
+  // --- Total countdown: auto-submits at zero. The header shows its own clock, so
+  //     a second passing does not redraw this screen. ---
   useEffect(() => {
     if (!running || endTime == null) return
     const tick = () => {
       if (runRef.current.status !== 'running') return
-      const rem = Math.max(0, Math.round((endTime - Date.now()) / 1000))
-      setRemaining(rem)
-      if (rem <= 0 && !timerSubmittedRef.current) {
+      if (secondsUntil(endTime) <= 0 && !timerSubmittedRef.current) {
         timerSubmittedRef.current = true
         submitRef.current()
       }
@@ -794,7 +692,6 @@ export default function BlueprintExam() {
     const tick = () => {
       if (runRef.current.status !== 'running') return
       const now = Date.now()
-      setSectionRemaining(Math.max(0, Math.round((sectionEndTime - now) / 1000)))
       // Chain from the previous end and fast-forward through every section that already
       // expired (e.g. the app was closed): see utils/sectionClock.ts.
       const state = advanceSectionClocks({ sectionIdx, sectionEndTime, now, minutes: bounds.map(b => b.timeMinutes) })
@@ -820,7 +717,6 @@ export default function BlueprintExam() {
         setIdx(nb.start)
         setFloorIdx(nb.start)
         setSectionEndTime(state.sectionEndTime)
-        setSectionRemaining(Math.max(0, Math.round((state.sectionEndTime - now) / 1000)))
       }
     }
     tick()
@@ -1026,9 +922,6 @@ export default function BlueprintExam() {
     const focusName = nextFocusSubtest(rows)
     const drillSubtest = slug === 'upcat' && focusName && (SUBTESTS as readonly string[]).includes(focusName) ? focusName : null
 
-    // Wave 3b: grouped review sections with wrong-first ordering
-    const correctIndexes = questions.map(fq => fq.q.correctIndex)
-    const reviewSections = groupReviewBySection(questions, answers, correctIndexes)
 
     return (
       <Screen scrollRef={review.scrollRef}>
@@ -1083,16 +976,25 @@ export default function BlueprintExam() {
           ) : null}
 
           {/* Wave 3b: Review grouped by section, collapsed accordion, wrong-answers-first */}
-          <View onLayout={review.onReviewLayout}>
-            <SectionHeader title="Review" subtitle="Mistakes first, with explanations" />
-            <ReviewAccordion
-              key={review.revealed ? 'expanded' : 'collapsed'}
-              reviewSections={reviewSections}
-              questions={questions}
-              answers={answers}
-              initiallyExpanded={review.revealed}
-            />
-          </View>
+          <RunnerReview
+            items={questions.map(({ q, sectionName }) => ({
+              id: q.questionId,
+              sectionName,
+              questionText: q.questionText,
+              options: q.options,
+              correctIndex: q.correctIndex,
+              explanation: q.explanation,
+              optionExplanations: q.optionExplanations,
+              strategyTip: q.strategyTip,
+              imageUrl: q.imageUrl,
+              imageAlt: q.imageAlt,
+              imageWidth: q.imageWidth,
+              imageHeight: q.imageHeight,
+            }))}
+            answers={answers}
+            expandAll={review.revealed}
+            onLayout={review.onReviewLayout}
+          />
 
           {blueprint.scoringNote ? (
             <Text style={iosTextStyle('caption', t.textSecondary)} maxFontSizeMultiplier={1.6}>{blueprint.scoringNote}</Text>
@@ -1193,8 +1095,9 @@ export default function BlueprintExam() {
           position={idx + 1}
           total={questions.length}
           answered={answeredIdxs.size}
-          remaining={remaining}
-          sectionRemaining={sectionBlocked ? sectionRemaining : null}
+          endTime={endTime}
+          sectionEndTime={sectionBlocked ? sectionEndTime : null}
+          ticking={running}
           onLeave={leave}
           leaveLabel={examMode === 'sprint' ? 'Leave sprint' : 'Leave exam'}
           onMark={() => { if (!submitting) toggleMark(idx) }}

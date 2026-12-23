@@ -7,10 +7,12 @@ interface Props {
   position: number
   total: number
   answered: number
-  /** Total time left (seconds); null = no clock (a drill that shows answers as you go). */
-  remaining: number | null
-  /** Section time left when the exam is section-timed; the total becomes secondary. */
-  sectionRemaining?: number | null
+  /** When the run's time is up (epoch ms); null = no clock (a drill that shows answers as you go). */
+  endTime: number | null
+  /** When the section's time is up, for a section-timed exam; the total becomes secondary. */
+  sectionEndTime?: number | null
+  /** False while the run is paused or being submitted: the clocks stand still. */
+  ticking: boolean
   onLeave: () => void
   /** Spoken name of the close control. */
   leaveLabel?: string
@@ -25,15 +27,14 @@ interface Props {
  * A section-timed exam leads with the section clock; the total follows.
  */
 export function ExamFocusHeader({
-  title, position, total, answered, remaining, sectionRemaining, onLeave, leaveLabel = 'Leave exam', onMark, marked,
+  title, position, total, answered, endTime, sectionEndTime, ticking, onLeave, leaveLabel = 'Leave exam', onMark, marked,
 }: Props) {
-  const sectionTimed = sectionRemaining != null
-  const timers: RunnerTimer[] = remaining == null ? [] : sectionTimed
+  const timers: RunnerTimer[] = endTime == null ? [] : sectionEndTime != null
     ? [
-        { label: 'Section time left', secs: sectionRemaining, emphasis: true },
-        { label: 'Total time left', secs: remaining, emphasis: false },
+        { label: 'Section time left', endTime: sectionEndTime, emphasis: true },
+        { label: 'Total time left', endTime, emphasis: false },
       ]
-    : [{ label: 'Time left', secs: remaining, emphasis: true }]
+    : [{ label: 'Time left', endTime, emphasis: true }]
   return (
     <RunnerTopBar
       title={title}
@@ -45,6 +46,7 @@ export function ExamFocusHeader({
       onMark={onMark}
       marked={marked}
       timers={timers}
+      ticking={ticking}
     />
   )
 }

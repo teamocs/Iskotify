@@ -14,6 +14,7 @@ import {
 } from '../../../utils/diagnosticExam'
 import { prefetchSessionImages } from '../../../utils/prefetchQuestionImages'
 import { createTimingState, onIdxChange, finalizeTiming, skipTime, type TimingState } from '../../../utils/attemptTiming'
+import { secondsUntil } from '../../../utils/sectionClock'
 import { buildAttemptRows } from '../../../utils/attemptRows'
 import type { PreAssessQuestion } from '../../../data/preAssessment'
 import { QuestionCard } from '../../../components/practice/QuestionCard'
@@ -174,7 +175,6 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
   // timestamp so the clock stays accurate even if the interval drifts.
   const [endTime, setEndTime] = useState<number | null>(null)
   // Leaving stops the clock: a diagnostic is practice, not the real exam.
-  const [remaining, setRemaining] = useState(0)
   const submitRef = useRef<() => void>(() => {})
   // Per-question timing (Task D) — see app/practice/exam/[slug].tsx for the
   // same pattern: starts once questions load (the run starts), then
@@ -528,17 +528,15 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
     void submitRef.current()
   }, [running, submitStale])
 
-  // Countdown tick — recomputed from the absolute endTime each second so it stays
-  // accurate; auto-submits ONCE when it reaches zero. If that submit fails, the
+  // Countdown, checked against the absolute endTime each second (the header shows its
+  // own clock, so a second passing does not redraw this screen); auto-submits ONCE when it reaches zero. If that submit fails, the
   // timer does not retry every second; the student retries from the review sheet.
   const timerSubmittedRef = useRef(false)
   useEffect(() => {
     if (!running || paused || endTime == null) return
     const tick = () => {
       if (runRef.current.status !== 'running') return
-      const rem = Math.max(0, Math.round((endTime - Date.now()) / 1000))
-      setRemaining(rem)
-      if (rem <= 0 && !timerSubmittedRef.current) {
+      if (secondsUntil(endTime) <= 0 && !timerSubmittedRef.current) {
         timerSubmittedRef.current = true
         submitRef.current()
       }
@@ -796,7 +794,8 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
           position={idx + 1}
           total={questions.length}
           answered={answeredIdxs.size}
-          remaining={remaining}
+          endTime={endTime}
+          ticking={running && !paused}
           onLeave={leave}
           leaveLabel="Leave diagnostic"
           onMark={() => { if (!submitting) toggleMark(idx) }}
