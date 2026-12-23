@@ -25,7 +25,7 @@ describe('public privacy page (text shared with the app via @iskotify/utils/priv
 
   it('drops the retired AI Coach and the Export-Data-in-Settings claim', () => {
     expect(html).not.toMatch(/AI Coach/)
-    expect(html).not.toMatch(/Export Data (feature )?in Settings/)
+    expect(html).not.toMatch(/Export data (feature )?in Settings/)
   })
 
   it('links the contact address and the National Privacy Commission', () => {

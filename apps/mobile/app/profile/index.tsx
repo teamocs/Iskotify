@@ -358,10 +358,10 @@ function Profile() {
   // sb-* localStorage keys, signs out, and hard-reloads to /auth/sign-in.
   // Native clears every study table (services/resetStudyData.ts; notes are
   // kept) + signOut + route.
-  const resetTitle = Platform.OS === 'web' ? 'Clear data & start over?' : 'Reset App Data?'
+  const resetTitle = Platform.OS === 'web' ? 'Clear data & start over?' : 'Reset app data?'
   const resetMessage = Platform.OS === 'web'
     ? 'This will permanently delete ALL local data in this browser (progress, focus listings, settings) and sign you out. Your cloud backup (if you signed in) is unaffected.'
-    : 'This permanently deletes all your study data on this device: progress, practice sessions, answer history, flashcard reviews, study plan, focus list and settings. It also signs you out. Your notes are kept; you can delete them from Notes. Want a copy? Use Export Data first. Your cloud backup (if you signed in) is unaffected.'
+    : 'This permanently deletes all your study data on this device: progress, practice sessions, answer history, flashcard reviews, study plan, focus list and settings. It also signs you out. Your notes are kept; you can delete them from Notes. Want a copy? Use Export data first. Your cloud backup (if you signed in) is unaffected.'
 
   function handleResetAppData() {
     confirmAction(
@@ -590,26 +590,26 @@ function Profile() {
         ) : null}
       </InsetGroup> : null}
 
-      {/* The Privacy Policy and the Terms name "Your data", "Export Data" and "Reset App Data": change them together. */}
+      {/* The Privacy Policy and the Terms name "Your data", "Export data" and "Reset app data": change them together. */}
       <InsetGroup header="Your data" headerLevel={2} inset={false} footer={signedIn
         ? 'Signing out clears this device. Your cloud backup stays. Reset and delete cannot be undone.'
         : 'Your progress is saved on this device only. Reset cannot be undone.'}>
         <InsetRow
-          title="Export Data"
+          title="Export data"
           subtitle="Save your preferences as a JSON file"
           icon={Download1Outlined}
           iconTone="neutral"
           onPress={handleExport}
         />
         <InsetRow
-          title="Import Data"
+          title="Import data"
           subtitle="Restore from a previously exported JSON file"
           icon={Upload1Outlined}
           iconTone="neutral"
           onPress={handleImport}
         />
         <InsetRow
-          title={Platform.OS === 'web' ? 'Clear data & sign out' : 'Reset App Data'}
+          title={Platform.OS === 'web' ? 'Clear data & sign out' : 'Reset app data'}
           subtitle={Platform.OS === 'web'
             ? 'Permanently delete all local data in this browser and start over'
             : 'Delete your study data on this device. Notes are kept'}

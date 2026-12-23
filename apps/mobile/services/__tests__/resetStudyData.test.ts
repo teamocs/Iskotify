@@ -1,5 +1,5 @@
 /**
- * Phone "Reset App Data" clears ALL of a student's study data and keeps their
+ * Phone "Reset app data" clears ALL of a student's study data and keeps their
  * notes. Runs the REAL CREATE_SQL + MIGRATIONS against better-sqlite3, seeds one
  * row in every table, resets, and checks what is left.
  *

@@ -60,9 +60,9 @@ describe('privacy policy content (shared by the app and the website)', () => {
 
   it('drops the claims that stopped being true', () => {
     expect(text).not.toMatch(/AI Coach/i)
-    // The old text put Export Data in Settings; it lives in Profile > Your data.
-    expect(text).not.toMatch(/Export Data (feature )?in Settings/i)
-    expect(text).toMatch(/Profile, then Your data, then Export Data/)
+    // The old text put Export data in Settings; it lives in Profile > Your data.
+    expect(text).not.toMatch(/Export data (feature )?in Settings/i)
+    expect(text).toMatch(/Profile, then Your data, then Export data/)
     // Local data is not encrypted by the app, and analytics is not anonymised.
     expect(text).not.toMatch(/encrypted SQLite/i)
     expect(text).not.toMatch(/anonymi[sz]ed/i)
@@ -127,7 +127,7 @@ describe('privacy policy content (shared by the app and the website)', () => {
 
   it('describes the phone reset as clearing all study data and keeping notes', () => {
     const rights = JSON.stringify(PRIVACY_SECTIONS.find(s => s.title === 'Your choices and your rights'))
-    expect(rights).toMatch(/Reset App Data removes all your study data/)
+    expect(rights).toMatch(/Reset app data removes all your study data/)
     expect(rights).toMatch(/keeps your notes/)
     expect(rights).toMatch(/delete them in Notes/)
     expect(rights).not.toMatch(/removes your progress, settings and focus list;/)
@@ -216,7 +216,7 @@ describe('P1d: lawful basis, processors, retention, DPO, rights, breaches', () =
     expect(rights).toMatch(/Settings, then Privacy/)
     expect(rights).toMatch(/Object/)
     expect(rights).toMatch(/National Privacy Commission at privacy\.gov\.ph/)
-    expect(rights).toMatch(/Export Data[^"]*answer history[^"]*notes/)
+    expect(rights).toMatch(/Export data[^"]*answer history[^"]*notes/)
     expect(rights).toMatch(/doesn’t include[^"]*email us/)
   })
 

@@ -301,9 +301,9 @@ describe('ProfileScreen — empty DB', () => {
     expect(countPrimaryActions(screen.UNSAFE_root)).toBe(1)
   })
 
-  it('renders Export Data card', () => {
+  it('renders Export data card', () => {
     render(<ProfileScreen />)
-    expect(screen.getByText('Export Data')).toBeTruthy()
+    expect(screen.getByText('Export data')).toBeTruthy()
     expect(screen.getByText('Save your preferences as a JSON file')).toBeTruthy()
   })
 
@@ -432,29 +432,29 @@ describe('ProfileScreen — interactions', () => {
     jest.spyOn(Alert, 'alert')
   })
 
-  it('pressing Export Data calls exportUserData and shows alert', async () => {
+  it('pressing Export data calls exportUserData and shows alert', async () => {
     const { exportUserData } = require('../../../services/export')
     render(<ProfileScreen />)
-    fireEvent.press(screen.getByText('Export Data'))
+    fireEvent.press(screen.getByText('Export data'))
     await waitFor(() => {
       expect(exportUserData).toHaveBeenCalled()
     })
   })
 
-  it('pressing Export Data calls exportUserData', async () => {
+  it('pressing Export data calls exportUserData', async () => {
     const { exportUserData } = require('../../../services/export')
     render(<ProfileScreen />)
-    fireEvent.press(screen.getByText('Export Data'))
+    fireEvent.press(screen.getByText('Export data'))
     await waitFor(() => {
       expect(exportUserData).toHaveBeenCalled()
     })
   })
 
-  it('renders Sign out + Reset App Data action cards', async () => {
+  it('renders Sign out + Reset app data action cards', async () => {
     const { getByText } = render(<ProfileScreen />)
     await screen.findByText('Sign out')
     expect(getByText('Sign out')).toBeTruthy()
-    expect(getByText('Reset App Data')).toBeTruthy()
+    expect(getByText('Reset app data')).toBeTruthy()
   })
 
   it('Sign out tap shows confirmation Alert and signs out on confirm', async () => {
@@ -522,41 +522,41 @@ describe('ProfileScreen — interactions', () => {
     alertSpy.mockRestore()
   })
 
-  it('Reset App Data also switches analytics off', async () => {
+  it('Reset app data also switches analytics off', async () => {
     mockResetAnalytics.mockClear()
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
       buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
     })
     const { getByText } = render(<ProfileScreen />)
-    fireEvent.press(getByText('Reset App Data'))
+    fireEvent.press(getByText('Reset app data'))
     await waitFor(() => expect(mockResetAnalytics).toHaveBeenCalled())
     alertSpy.mockRestore()
   })
 
-  it('Reset App Data tap shows confirmation Alert and wipes tables on confirm', async () => {
+  it('Reset app data tap shows confirmation Alert and wipes tables on confirm', async () => {
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
       const destructive = buttons?.find((b: any) => b.style === 'destructive')
       destructive?.onPress?.()
     })
     const { getByText } = render(<ProfileScreen />)
-    fireEvent.press(getByText('Reset App Data'))
-    expect(alertSpy).toHaveBeenCalledWith('Reset App Data?', expect.any(String), expect.any(Array))
+    fireEvent.press(getByText('Reset app data'))
+    expect(alertSpy).toHaveBeenCalledWith('Reset app data?', expect.any(String), expect.any(Array))
     const { supabase } = require('../../../services/supabase')
     await waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalled())
     alertSpy.mockRestore()
   })
 
-  it('Reset App Data confirmation says notes are kept, how to delete them, and suggests Export Data first', () => {
+  it('Reset app data confirmation says notes are kept, how to delete them, and suggests Export data first', () => {
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
     const { getByText } = render(<ProfileScreen />)
-    fireEvent.press(getByText('Reset App Data'))
+    fireEvent.press(getByText('Reset app data'))
     const message = String(alertSpy.mock.calls[0]?.[1] ?? '')
     expect(message).toMatch(/answer history/)
     expect(message).toMatch(/flashcard/)
     expect(message).toMatch(/study plan/)
     expect(message).toMatch(/Your notes are kept/)
     expect(message).toMatch(/delete them from Notes/)
-    expect(message).toMatch(/Export Data first/)
+    expect(message).toMatch(/Export data first/)
     expect(message).not.toMatch(/ALL local data/)
     alertSpy.mockRestore()
   })
@@ -709,7 +709,7 @@ describe('ProfileScreen — Delete account', () => {
   it('hides the row when signed out (nothing to delete; Reset app data stays)', async () => {
     require('../../../hooks/useDb').useDb.mockReturnValue(makeDb(signedOutRow))
     render(<ProfileScreen />)
-    await screen.findByText('Reset App Data')
+    await screen.findByText('Reset app data')
     await waitFor(() => expect(screen.getByText('Sign in with Google')).toBeTruthy())
     expect(screen.queryByRole('button', { name: /^Delete account/ })).toBeNull()
   })
@@ -790,7 +790,7 @@ describe('ProfileScreen — Iskotify Full Access (P3)', () => {
     expect(screen.getByText('Active')).toBeTruthy()
   })
 
-  it('Sign out and Reset App Data forget Full Access on this device', async () => {
+  it('Sign out and Reset app data forget Full Access on this device', async () => {
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
       buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
     })
@@ -798,7 +798,7 @@ describe('ProfileScreen — Iskotify Full Access (P3)', () => {
     const { getByText } = render(<ProfileScreen />)
     fireEvent.press(await screen.findByText('Sign out'))
     await waitFor(() => expect(mockSignOutPremium).toHaveBeenCalledTimes(1))
-    fireEvent.press(getByText('Reset App Data'))
+    fireEvent.press(getByText('Reset app data'))
     await waitFor(() => expect(mockSignOutPremium).toHaveBeenCalledTimes(2))
     alertSpy.mockRestore()
   })
@@ -869,11 +869,11 @@ describe('ProfileScreen — sheet navigation and wipes', () => {
     spy.mockRestore()
   })
 
-  it('Reset App Data clears recent searches and leaves through a cleared stack', async () => {
+  it('Reset app data clears recent searches and leaves through a cleared stack', async () => {
     const { router } = require('expo-router')
     const spy = confirmAll()
     render(<ProfileScreen />)
-    fireEvent.press(await screen.findByText('Reset App Data'))
+    fireEvent.press(await screen.findByText('Reset app data'))
     await waitFor(() => expect(router.replace).toHaveBeenCalled())
     expect(mockClearRecents).toHaveBeenCalled()
     expect(router.dismissAll).toHaveBeenCalled()

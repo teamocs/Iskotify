@@ -158,7 +158,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
     title: 'Availability and our responsibility',
     blocks: [
       'We work hard to keep Iskotify running and accurate, but we provide it “as is” and “as available”. It may sometimes be down or slow, or have mistakes, and we may change or remove features.',
-      'Your study data is saved on your device and backed up when you’re signed in. You can also download a copy in Profile, then Your data, then Export Data.',
+      'Your study data is saved on your device and backed up when you’re signed in. You can also download a copy in Profile, then Your data, then Export data.',
       'As far as Philippine law allows, we aren’t responsible for losses that come from relying on Iskotify without checking official sources, like a missed deadline, or from things outside our control, like your internet connection or another service being down.',
       'Nothing in these terms takes away rights you have under Philippine law that can’t be waived, including your rights as a consumer and under the Data Privacy Act of 2012.',
     ],
