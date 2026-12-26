@@ -87,7 +87,7 @@ const COMPONENTS = [
 const HEX_COLOR = /(?<!&)#[0-9a-fA-F]{3,8}\b/g
 const RGBA_LITERAL = /rgba?\(\s*\d/g
 const FONT_SIZE = /fontSize\s*:/g
-// Any literal family (the system font comes from theme/tokens; see __tests__/noBrandFonts.test.ts).
+// Any literal family (the families come from theme/tokens; see __tests__/typefaces.test.ts).
 const FONT_NAME = /fontFamily\s*:\s*['"`]/g
 const UPPERCASE = /textTransform\s*:\s*['"]uppercase['"]|\.toUpperCase\(\)/g
 const EMOJI = /\p{Extended_Pictographic}/gu

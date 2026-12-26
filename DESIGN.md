@@ -94,7 +94,8 @@ It is applied by `AdminShell`, the admin login, the admin 403, and the `Dialog` 
 preset's families globally, and do not add `.admin-type` to a landing file
 (`app/__tests__/fonts.test.tsx` guards both). Do **not** add a `<link>` to
 fonts.googleapis.com; it re-introduces a render-blocking request. The mobile app
-draws in the system font too (see the mobile type section).
+has its own two typefaces, Bricolage Grotesque and Iskotify Text, self-hosted as
+well (see the mobile type section).
 
 **iOS text styles** (additive; the stock `text-xs…` scale stays): `text-large-title`
 34/41 · `title-1` 28/34 · `title-2` 22/28 · `title-3` 20/25 · `headline` 17/22 semibold ·
@@ -284,7 +285,7 @@ The iOS text roles (Apple HIG sizes at the default content size). The floor is *
 | `largeTitle` | 34/41 | 700 | Page titles (the h1) |
 | `title1` | 28/34 | 700 | Big section or dialog titles |
 | `title2` | 22/28 | 700 | Section titles |
-| `title3` | 20/25 | 600 | Card titles, sub-headings |
+| `title3` | 20/26 | 600 | Card titles, sub-headings |
 | `headline` | 17/22 | 600 | Row titles, button labels |
 | `body` | 17/22 | 400 | Reading text |
 | `callout` | 16/21 | 400 | Supporting text |
@@ -298,9 +299,18 @@ The iOS text roles (Apple HIG sizes at the default content size). The floor is *
 <Text style={[iosTextStyle('footnote', t.textSecondary), weight('600')]}>Label</Text>
 ```
 
-The legacy `textStyle()` API (display, title, titleSm, bodySm, label, button…) was retired in the final P4 PR. Six aliases (`title`, `headline`, `titleSm`, `body`, `bodySm`, `caption`) remain, deprecated, only for the owner-frozen `app/landing.tsx`; `typography` / `typo` are gone. `__tests__/iosLanguageComplete.test.ts` keeps them out of every other file.
+The legacy `textStyle()` API (display, title, titleSm, bodySm, label, button…) was retired in the final P4 PR. Six styles (`title`, `headline`, `titleSm`, `body`, `bodySm`, `caption`) remain, deprecated and fixed at their old system-font values, only for the owner-frozen `app/landing.tsx`; `typography` / `typo` are gone. `__tests__/iosLanguageComplete.test.ts` keeps them out of every other file.
 
-Font: the platform UI font (SF Pro on iOS, Roboto on Android, the system stack on web), set by the theme roles (`iosTextStyle` / `<Text role>`) via `systemFont` in `theme/tokens.ts`. Outfit and Lexend are no longer loaded on mobile (iOS redesign P1b); nothing loads before first paint. Weight bumps on top of a role use `weight()`; never set a literal `fontFamily` (guarded by `__tests__/noBrandFonts.test.ts`). Admin and the landing page keep Outfit/Lexend for now.
+**Typefaces.** Two families, set only by the roles above (`theme/tokens.ts`):
+
+- **Bricolage Grotesque Bold** (`displayFont`): `largeTitle`, `title1`, `title2`, `numeric`, `numericLg`. It has one weight, 700. The titles are tracked -0.01em; numbers are not, and use its tabular figures.
+- **Iskotify Text** (`textFont`): everything else, at 400, 500, 600 and 700. It is our subset of IBM Plex Sans, renamed because "Plex" is a reserved name. All its figures already share one width.
+
+Every line is at least as tall as its font (1.2 x size for titles, 1.3 for text), so accents and tails never clip. Change the weight of a role with `weight()`, which sets only `fontWeight`; never set a `fontFamily` or a `fontSize`. There are no italics. A character neither font has (such as ⁺ ⁻ ⇌ ∠) is drawn in the system font.
+
+Files: `python apps/mobile/scripts/build-fonts.py` builds everything from pinned Google Fonts sources (setup at the top of the script): `assets/fonts` (native, embedded by the `expo-font` plugin in `app.json`, so nothing loads at startup and a font change needs a new build), `public/assets/fonts` (web, named by content, 75 KB budget for both) and `theme/webFonts.ts` (`@font-face` rules, with local stand-ins scaled to match so the page barely moves). Guard: `__tests__/typefaces.test.ts`.
+
+The owner-frozen `app/landing.tsx` keeps its own text in the system font.
 
 #### Spacing and radius
 
@@ -494,6 +504,7 @@ Status scores (progress, accuracy, rankings) use **neutral colours** (`surface` 
 ### Guard tests
 
 One guard per redesigned area:
+- `apps/mobile/__tests__/typefaces.test.ts` — type: the two families come only from the roles; the font files, native config, web page and line heights agree; no other font, literal `fontFamily` or italics
 - `apps/mobile/app/(tabs)/__tests__/m2DesignTokens.test.ts` — Today, Progress, Profile; since the iOS P4 Today PR also no legacy role names (`textStyle`, `typo`, `titleSm`, `bodySm`…) and no fixed `height:` anywhere in `components/home`, and no `typo.*` / `fontSize` in `components/calendar`. The one allowed uppercase is Today's date eyebrow (owner spec, 2026-10-13).
 - `apps/mobile/__tests__/englishOnly.test.ts` — English only (brandbook §6): no Taglish ("Tara… natin", "Kaya mo", "Tapos na", "Salamat"…) anywhere in app/, components/, utils/, services/ and hooks/, outside the tagline and the frozen landing page
 - `apps/mobile/__tests__/noScareCopy.test.ts` — app-wide voice (brandbook §5–6): no "behind" as status text, no "only N … left" or "N days left" (outside an allowlisted neutral label), no emoji in `app/`, `components/`, `utils/`, `services/` (notifications) and `hooks/`

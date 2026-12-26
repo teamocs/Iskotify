@@ -1,4 +1,5 @@
 import fs from 'fs'
+import path from 'path'
 
 // Install size: metro.config.js keeps two whole libraries out of the bundle.
 // Before (Android export, 1.10.0): 10.5 MB Hermes bytecode + 17.3 MB assets;
@@ -31,6 +32,14 @@ describe('install size: bundle only what the app uses', () => {
 
   it('loads useFonts from Material Symbols without its index of all 18 font files', () => {
     expect(resolveWith('@expo-google-fonts/material-symbols').calls).toEqual(['@expo-google-fonts/material-symbols/useFonts'])
+  })
+
+  // Both are preloaded on every first visit, often on slow mobile data.
+  it('keeps the web fonts within 75 KB together', () => {
+    const dir = path.join(__dirname, '..', 'public', 'assets', 'fonts')
+    const bytes = fs.readdirSync(dir).reduce((sum, f) => sum + fs.statSync(path.join(dir, f)).size, 0)
+    expect(bytes).toBeGreaterThan(0)
+    expect(bytes).toBeLessThanOrEqual(75 * 1024)
   })
 
   it('leaves every other module to the default resolver', () => {

@@ -159,7 +159,7 @@ export function AiImpactCard({ impact }: Props) {
       ) : null}
 
       {impact.keySource ? (
-        <Text role="caption" color={t.textSecondary} style={{ fontStyle: 'italic' }}>Source: {impact.keySource}</Text>
+        <Text role="caption" color={t.textSecondary}>Source: {impact.keySource}</Text>
       ) : null}
     </View>
   )

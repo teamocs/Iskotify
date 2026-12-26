@@ -64,7 +64,7 @@ function stripComments(src: string): string {
 // Emoji and the glyphs this codebase used as stand-in icons.
 const GLYPH = /[\p{Extended_Pictographic}‹›←-⇿✓✕★•✎]/u
 
-// The P1b aliases the iOS roles replaced (theme/tokens legacyTextRoleMap).
+// The P1b aliases the iOS roles replaced (theme/tokens textStyles).
 const LEGACY_ROLE = /\b(?:textStyle|iosTextStyle)\(\s*['"](?:display|title|titleSm|bodySm|label|button)['"]|\brole=["'](?:display|title|titleSm|bodySm|label|button)["']/
 
 /** Object literals (innermost) that set a numeric `height`. */
