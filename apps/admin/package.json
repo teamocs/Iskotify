@@ -45,7 +45,7 @@
     "jsdom": "20.0.3",
     "postcss": "^8.5.33",
     "rimraf": "^6.1.4",
-    "tailwindcss": "^3.4.17",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8"
   }
