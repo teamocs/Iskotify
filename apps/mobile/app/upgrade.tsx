@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, Platform } from 'react-native'
 import { router, useLocalSearchParams, Redirect, type Href } from 'expo-router'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { CheckCircle1Outlined, Crown3Outlined, FileQuestionOutlined, Pencil1Outlined } from '@lineiconshq/free-icons'
+import { CheckCircle1Outlined } from '@lineiconshq/free-icons'
 import { Screen } from '../components/ui/Screen'
 import { Button } from '../components/ui/Button'
 import { PressableScale } from '../components/ui/Pressable'
 import { Text } from '../components/ui/Text'
 import { DetailTopBar } from '../components/explore/DetailTopBar'
+import { Disclosure } from '../components/explore/Disclosure'
+import { AppIcon } from '../components/icons/AppIcon'
+import type { AppIconName } from '../components/icons/names'
 import { decorative, focusRing, heading } from '../components/ui/a11y'
 import { useTheme } from '../theme/ThemeContext'
 import { spacing, radius, weight, layout, type Theme } from '../theme/tokens'
@@ -31,9 +34,10 @@ import { FREE_DAILY_PRACTICE_QUESTIONS, FREE_FULL_MOCKS_PER_EXAM, formatAccessDa
 // purchase or its price (Play payments policy). A build that can't sell
 // (iOS for now, or no store key) shows no purchase at all.
 //
-// Layout (paywall research, 2026-10-28): one outcome headline, the two things
-// Full Access changes with the free limit beside each, then one card holding
-// the plans, the price, the single primary action, restore and the small print. No
+// Layout: a compact band with the outcome, then one card holding the plans, the
+// price, the single primary action, restore and the small print. Under it, the
+// two things Full Access changes with the free limit beside each, and what stays
+// free behind one tap (paywall research, 2026-10-28; fresh look, 2026-12-26). No
 // urgency, no anchoring against invented prices, no new motion: state changes
 // are announced, not animated.
 
@@ -47,53 +51,36 @@ type Phase =
   | { t: 'error'; message: string; retry: 'buy' | 'restore' } // what to show and what Try again repeats
   | 'not_found'   // restore found nothing
 
-type Icon = typeof CheckCircle1Outlined
-
 // Explanations (the main one and the per-option ones) are free for everyone,
 // so Full Access is exactly these two lines.
-const INCLUDED: { icon: Icon; title: string; free: string }[] = [
-  { icon: Pencil1Outlined, title: 'Unlimited practice questions, every day', free: `Free: ${FREE_DAILY_PRACTICE_QUESTIONS} a day` },
-  { icon: FileQuestionOutlined, title: 'Unlimited full mock exams', free: `Free: ${FREE_FULL_MOCKS_PER_EXAM} per exam` },
+const INCLUDED: { icon: AppIconName; title: string; free: string }[] = [
+  { icon: 'practice', title: 'Unlimited practice questions, every day', free: `Free: ${FREE_DAILY_PRACTICE_QUESTIONS} a day` },
+  { icon: 'mock', title: 'Unlimited full mock exams', free: `Free: ${FREE_FULL_MOCKS_PER_EXAM} per exam` },
 ]
 
 const STILL_FREE =
-  `Still free for everyone: the diagnostic, flashcards, Study Sprint, notes, scholarships, the estimator, every explanation, one full mock per exam and ${FREE_DAILY_PRACTICE_QUESTIONS} practice questions a day.`
+  `For everyone: the diagnostic, flashcards, Study Sprint, notes, scholarships, the estimator, every explanation, one full mock per exam and ${FREE_DAILY_PRACTICE_QUESTIONS} practice questions a day.`
 
 const signInHref = (Platform.OS === 'web' ? '/auth/sign-in' : '/landing') as Href
 
-/** The maroon lead card: the page's one h1 and the outcome. White on maroon is 10.95:1. */
+/** The maroon band: the page's one h1 and the outcome in a line. White on maroon is 10.95:1. */
 function Hero({ t }: { t: Theme }) {
   return (
     <View
       style={{
-        backgroundColor: t.accent, borderRadius: radius.sheet, borderCurve: 'continuous', overflow: 'hidden',
-        padding: spacing.xxl, paddingTop: spacing.xxxl, gap: spacing.lg, marginBottom: spacing.xxl,
+        flexDirection: 'row', alignItems: 'center', gap: spacing.lg, backgroundColor: t.accent,
+        borderRadius: radius.card, borderCurve: 'continuous', padding: spacing.lg, marginBottom: spacing.lg,
       }}
     >
-      {/* Two soft discs for depth; static, decorative. */}
-      <View
-        {...decorative}
-        style={{ position: 'absolute', width: 220, height: 220, borderRadius: 110, right: -70, top: -90, backgroundColor: t.textInverse, opacity: 0.07 }}
-      />
-      <View
-        {...decorative}
-        style={{ position: 'absolute', width: 140, height: 140, borderRadius: 70, right: 40, bottom: -80, backgroundColor: t.textInverse, opacity: 0.05 }}
-      />
-      <View
-        {...decorative}
-        style={{
-          width: 48, height: 48, borderRadius: radius.button, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center',
-          backgroundColor: t.scrimControl,
-        }}
-      >
-        <Lineicons icon={Crown3Outlined} size={26} color={t.textInverse} />
+      <View {...decorative}>
+        <AppIcon name="crown" size={32} color={t.textInverse} />
       </View>
-      <View style={{ gap: spacing.sm }}>
-        <Text role="largeTitle" color={t.textInverse} {...heading(1)} maxFontSizeMultiplier={1.5}>
+      <View style={{ flex: 1, minWidth: 0, gap: spacing.xs }}>
+        <Text role="title2" color={t.textInverse} {...heading(1)} maxFontSizeMultiplier={1.6}>
           Iskotify Full Access
         </Text>
-        <Text role="body" color={t.textInverse} style={{ opacity: 0.88 }} maxFontSizeMultiplier={2}>
-          Practise without limits. Pay once for the months you choose. No ads.
+        <Text role="subheadline" color={t.textInverse}>
+          Unlimited practice and full mocks. Pay once. No ads.
         </Text>
       </View>
     </View>
@@ -101,18 +88,10 @@ function Hero({ t }: { t: Theme }) {
 }
 
 /** One thing Full Access changes, with today's free limit beside it. */
-function Benefit({ t, icon, title, free }: { t: Theme; icon: Icon; title: string; free: string }) {
+function Benefit({ t, icon, title, free }: { t: Theme; icon: AppIconName; title: string; free: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: layout.rowMinHeight }}>
-      <View
-        {...decorative}
-        style={{
-          width: 40, height: 40, borderRadius: radius.button, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center',
-          backgroundColor: t.accentSurface,
-        }}
-      >
-        <Lineicons icon={icon} size={20} color={t.accentText} />
-      </View>
+      <View {...decorative}><AppIcon name={icon} size={28} /></View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text role="headline">{title}</Text>
         <Text role="footnote" color={t.textSecondary}>{free}</Text>
@@ -317,16 +296,6 @@ export default function UpgradeScreen() {
           </View>
         ) : null}
 
-        <View style={{ gap: spacing.lg }}>
-          <Text role="title3" {...heading(2)} maxFontSizeMultiplier={1.6}>What you get</Text>
-          <View style={[card, { gap: spacing.lg, paddingVertical: spacing.lg }]}>
-            {INCLUDED.map(item => (
-              <Benefit key={item.title} t={t} icon={item.icon} title={item.title} free={item.free} />
-            ))}
-          </View>
-          <Text role="footnote" color={t.textSecondary}>{STILL_FREE}</Text>
-        </View>
-
         {statusMessage ? (
           <Text role="body" accessibilityLiveRegion="polite" aria-live="polite">
             {statusMessage}
@@ -426,6 +395,18 @@ export default function UpgradeScreen() {
             </View>
           </View>
         ) : null}
+
+        <View>
+          <Text role="title3" {...heading(2)} maxFontSizeMultiplier={1.6}>What you get</Text>
+          <View style={{ gap: spacing.md, paddingVertical: spacing.lg }}>
+            {INCLUDED.map(item => (
+              <Benefit key={item.title} t={t} icon={item.icon} title={item.title} free={item.free} />
+            ))}
+          </View>
+          <Disclosure title="Your free tools stay free">
+            <Text role="body" color={t.textSecondary}>{STILL_FREE}</Text>
+          </Disclosure>
+        </View>
       </View>
     </Screen>
   )

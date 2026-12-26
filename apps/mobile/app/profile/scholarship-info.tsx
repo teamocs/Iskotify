@@ -172,7 +172,7 @@ function ScholarshipInfo() {
         <View testID="scholarship-form" style={[{ gap: spacing.md, width: '100%' }, column]}>
         <PageTitle
           title="Scholarship profile"
-          lead="These details power scholarship matching and put nearby universities first. All fields are optional, and the more you add, the better your matches."
+          lead="For scholarship matches and nearby universities. All fields are optional."
         />
 
         {!loaded ? (

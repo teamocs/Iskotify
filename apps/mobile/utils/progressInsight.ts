@@ -42,8 +42,8 @@ export function progressInsight({ scope, subjects, missedTopics, focusSlugs }: P
     return {
       title: started.length > 1 ? `${lowest.name} is your lowest subject` : `${lowest.name} is at ${lowest.pct}%`,
       body: started.length > 1
-        ? `${lowest.pct}% correct in your latest answers. A short set here helps the most.`
-        : 'Practice another subject too, to see where your time helps the most.',
+        ? `${lowest.pct}% correct in your latest answers.`
+        : 'Practice another subject to compare the two.',
       actionLabel: `Practice ${lowest.name}`,
       href: drill ? upcatSubtestHref(lowest.name) : `/subjects/${encodeURIComponent(lowest.id)}`,
     }
@@ -52,7 +52,7 @@ export function progressInsight({ scope, subjects, missedTopics, focusSlugs }: P
   if (missed?.destination) {
     return {
       title: `You miss ${missed.label} most often`,
-      body: `${missedTopicDetail(missed)}. A short review here helps the most.`,
+      body: `${missedTopicDetail(missed)}.`,
       actionLabel: `Review ${missed.label}`,
       href: missedTopicHref(missed.destination.topicId, missed.destination.listingSlug),
     }
@@ -60,7 +60,7 @@ export function progressInsight({ scope, subjects, missedTopics, focusSlugs }: P
   if (!overall) return null
   return {
     title: 'A few more answers to go',
-    body: 'After about 10 answers in a subject, this shows where your time helps the most.',
+    body: 'After about 10 answers in a subject, your lowest one shows here.',
     actionLabel: 'Keep practicing',
     href: '/(tabs)/practice',
   }

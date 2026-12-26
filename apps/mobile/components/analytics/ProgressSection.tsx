@@ -7,7 +7,7 @@ import { Text } from '../ui/Text'
 import { PressableScale } from '../ui/Pressable'
 import { FadeIn } from '../ui/FadeIn'
 import { OpenChevron } from '../ui/OpenChevron'
-import { focusRing } from '../ui/a11y'
+import { focusRing, heading as level } from '../ui/a11y'
 
 interface Props {
   title: string
@@ -39,9 +39,9 @@ export function ProgressSection({ title, summary, collapsible = false, defaultOp
   )
 
   return (
-    <Card padded={false} testID={testID} style={{ overflow: 'hidden' }}>
+    <Card padded={false} testID={testID} style={{ overflow: 'hidden', borderWidth: 0 }}>
       {collapsible ? (
-        <View accessibilityRole="header">
+        <View {...level(2)}>
           <PressableScale
             onPress={() => setOpen(v => !v)}
             accessibilityRole="button"
@@ -61,7 +61,7 @@ export function ProgressSection({ title, summary, collapsible = false, defaultOp
           </PressableScale>
         </View>
       ) : (
-        <View accessibilityRole="header" accessible accessibilityLabel={title} style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm }}>
+        <View {...level(2)} accessible accessibilityLabel={title} style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm }}>
           {heading}
         </View>
       )}

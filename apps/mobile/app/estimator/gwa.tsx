@@ -46,7 +46,7 @@ export default function GwaCalculatorScreen() {
   function reset() { setRows([newRow(), newRow(), newRow()]) }
 
   const summary = (
-    <Card testID="gwa-summary" style={{ gap: spacing.sm }}>
+    <Card testID="gwa-summary" elevated style={{ gap: spacing.sm }}>
       <Text {...heading(2)} style={iosTextStyle('headline', t.textSecondary)} maxFontSizeMultiplier={2}>Your GWA</Text>
       <Text
         style={iosTextStyle('numericLg', t.textPrimary)}

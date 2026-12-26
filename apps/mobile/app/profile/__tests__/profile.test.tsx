@@ -132,6 +132,12 @@ jest.mock('../../../hooks/useFocusListings', () => ({
   }),
 }))
 
+/** "Your data" is one row until it is opened. */
+const openData = () => fireEvent.press(screen.getByRole('button', { name: /^Your data/ }))
+
+const COMPLETE_SCHOLARSHIP = {
+  gwa: 92, province: 'Albay', incomeBracket: '100k-300k', sensitiveConsentAt: 1,
+}
 const SIGNED_IN = { fullName: 'Maria Santos', googleId: 'google-uid-123', email: 'maria@example.com', selectedListingSlug: '' }
 
 describe('ProfileScreen — empty DB', () => {
@@ -184,16 +190,12 @@ describe('ProfileScreen — empty DB', () => {
     expect(await screen.findByText('No exam selected')).toBeTruthy()
   })
 
-  // Redesign M2: Progress owns analytics — Profile links there instead of
-  // embedding a second copy of the dashboard.
-  it('links to Progress instead of embedding the analytics dashboard', () => {
-    const { router } = require('expo-router')
+  // Progress owns analytics and is a tab: Profile neither embeds nor repeats it.
+  it('has no copy of Progress: no dashboard and no row for the tab', async () => {
     render(<ProfileScreen />)
+    await screen.findByText('Student')
     expect(screen.queryByText('Analytics')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Expand analytics/ })).toBeNull()
-    fireEvent.press(screen.getByRole('button', { name: /^Progress and analytics/ }))
-    // Switches tab (closing the sheet), never pushes a second tab stack.
-    expect(router.navigate).toHaveBeenCalledWith('/(tabs)/progress')
+    expect(screen.queryByText('Progress and analytics')).toBeNull()
   })
 
   it('has a labelled Settings button (moved here from Today)', () => {
@@ -261,9 +263,13 @@ describe('ProfileScreen — empty DB', () => {
     render(<ProfileScreen />)
     await screen.findByText('Student')
     expect(aria(screen.getByRole('header', { name: 'Profile' }), 'aria-level')).toBe(1)
-    for (const name of ['Your focus', 'Study', 'Your data']) {
+    for (const name of ['Your focus', 'Study']) {
       expect(aria(screen.getByRole('header', { name }), 'aria-level')).toBe(2)
     }
+    // "Your data" is a heading that holds its own button.
+    let n: any = screen.getByRole('button', { name: /^Your data/ }).parent
+    while (n && n.props.accessibilityRole !== 'header') n = n.parent
+    expect(n.props['aria-level']).toBe(2)
   })
 
   // P4: inset grouped sections in the iOS order.
@@ -271,9 +277,10 @@ describe('ProfileScreen — empty DB', () => {
     require('../../../hooks/useDb').useDb.mockReturnValue(makeDb(SIGNED_IN))
     render(<ProfileScreen />)
     await screen.findByText('Sign out')
-    for (const name of ['Study', 'Account', 'Your data']) {
+    for (const name of ['Study', 'Account']) {
       expect(screen.getByRole('header', { name })).toBeTruthy()
     }
+    openData()
     const { IconTile } = require('../../../components/ui/InsetGroup')
     expect(screen.UNSAFE_root.findAll((n: any) => n.type === IconTile).length).toBeGreaterThan(5)
   })
@@ -301,8 +308,41 @@ describe('ProfileScreen — empty DB', () => {
     expect(countPrimaryActions(screen.UNSAFE_root)).toBe(1)
   })
 
+  // The Privacy Policy, the Terms and the delete-account page say "Profile, then
+  // Your data, then Export data": the row and its titles keep those words.
+  it('folds Your data behind one row that says what is inside, and opens it in place', async () => {
+    require('../../../hooks/useDb').useDb.mockReturnValue(makeDb(SIGNED_IN))
+    const { aria } = require('../../../test-utils/aria')
+    render(<ProfileScreen />)
+    await screen.findByText('Sign out')
+    const row = screen.getByRole('button', { name: 'Your data, Export, import, reset or delete' })
+    expect(aria(row, 'aria-expanded')).toBe(false)
+    const titles = ['Export data', 'Import data', 'Reset app data', 'Delete account']
+    for (const title of titles) expect(screen.queryByText(title)).toBeNull()
+    fireEvent.press(row)
+    expect(aria(screen.getByRole('button', { name: /^Your data/ }), 'aria-expanded')).toBe(true)
+    for (const title of titles) expect(screen.getByText(title)).toBeTruthy()
+    expect(screen.getByText('Reset and delete cannot be undone.')).toBeTruthy()
+    openData()
+    for (const title of titles) expect(screen.queryByText(title)).toBeNull()
+  })
+
+  it('asks for scholarship details in one short line', async () => {
+    render(<ProfileScreen />)
+    await screen.findByText('Student')
+    expect(screen.getByRole('button', { name: 'Scholarship profile, Add details for better matches' })).toBeTruthy()
+  })
+
+  it('says only Complete once the scholarship profile is filled in', async () => {
+    require('../../../hooks/useDb').useDb.mockReturnValue(makeDb({ ...SIGNED_IN, ...COMPLETE_SCHOLARSHIP }))
+    render(<ProfileScreen />)
+    await screen.findByText('Maria Santos')
+    expect(screen.getByRole('button', { name: 'Scholarship profile, Complete' })).toBeTruthy()
+  })
+
   it('renders Export data card', () => {
     render(<ProfileScreen />)
+    openData()
     expect(screen.getByText('Export data')).toBeTruthy()
     expect(screen.getByText('Save your preferences as a JSON file')).toBeTruthy()
   })
@@ -340,12 +380,12 @@ describe('ProfileScreen — with user data', () => {
     })
   })
 
-  it('header card: a 60pt avatar, the name and a grade, school and city subtitle', async () => {
+  it('header card: the largest avatar and name on the page, with a grade, school and city subtitle', async () => {
     const { Avatar } = require('../../../components/ui/Avatar')
     render(<ProfileScreen />)
     expect(await screen.findByText('Grade 11 · UPLB')).toBeTruthy()
     const avatar = screen.UNSAFE_root.findAll((n: any) => n.type === Avatar)[0]
-    expect(avatar.props.size).toBe(60)
+    expect(avatar.props.size).toBe(72)
     expect(avatar.props.name).toBe('Maria Santos')
   })
 
@@ -435,6 +475,7 @@ describe('ProfileScreen — interactions', () => {
   it('pressing Export data calls exportUserData and shows alert', async () => {
     const { exportUserData } = require('../../../services/export')
     render(<ProfileScreen />)
+    openData()
     fireEvent.press(screen.getByText('Export data'))
     await waitFor(() => {
       expect(exportUserData).toHaveBeenCalled()
@@ -444,6 +485,7 @@ describe('ProfileScreen — interactions', () => {
   it('pressing Export data calls exportUserData', async () => {
     const { exportUserData } = require('../../../services/export')
     render(<ProfileScreen />)
+    openData()
     fireEvent.press(screen.getByText('Export data'))
     await waitFor(() => {
       expect(exportUserData).toHaveBeenCalled()
@@ -454,6 +496,9 @@ describe('ProfileScreen — interactions', () => {
     const { getByText } = render(<ProfileScreen />)
     await screen.findByText('Sign out')
     expect(getByText('Sign out')).toBeTruthy()
+    // What signing out does stays on the row, not behind Your data.
+    expect(getByText('Clears this device. Your cloud backup stays.')).toBeTruthy()
+    openData()
     expect(getByText('Reset app data')).toBeTruthy()
   })
 
@@ -528,6 +573,7 @@ describe('ProfileScreen — interactions', () => {
       buttons?.find((x: any) => x.style === 'destructive')?.onPress?.()
     })
     const { getByText } = render(<ProfileScreen />)
+    openData()
     fireEvent.press(getByText('Reset app data'))
     await waitFor(() => expect(mockResetAnalytics).toHaveBeenCalled())
     alertSpy.mockRestore()
@@ -539,6 +585,7 @@ describe('ProfileScreen — interactions', () => {
       destructive?.onPress?.()
     })
     const { getByText } = render(<ProfileScreen />)
+    openData()
     fireEvent.press(getByText('Reset app data'))
     expect(alertSpy).toHaveBeenCalledWith('Reset app data?', expect.any(String), expect.any(Array))
     const { supabase } = require('../../../services/supabase')
@@ -549,6 +596,7 @@ describe('ProfileScreen — interactions', () => {
   it('Reset app data confirmation says notes are kept, how to delete them, and suggests Export data first', () => {
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
     const { getByText } = render(<ProfileScreen />)
+    openData()
     fireEvent.press(getByText('Reset app data'))
     const message = String(alertSpy.mock.calls[0]?.[1] ?? '')
     expect(message).toMatch(/answer history/)
@@ -633,13 +681,14 @@ describe('ProfileScreen — WEB sign-out & reset', () => {
 
   it('renders the web reset row labeled "Clear data & sign out"', async () => {
     const { getByText } = render(<ProfileScreen />)
-    await waitFor(() => expect(getByText('Clear data & sign out')).toBeTruthy())
+    openData()
+    expect(getByText('Clear data & sign out')).toBeTruthy()
   })
 
   it('Reset row uses window.confirm and calls clearWebData() on confirm', async () => {
     const { clearWebData } = require('../../../services/webReset')
     const { getByText } = render(<ProfileScreen />)
-    await waitFor(() => expect(getByText('Clear data & sign out')).toBeTruthy())
+    openData()
     fireEvent.press(getByText('Clear data & sign out'))
     expect((global as any).window.confirm).toHaveBeenCalled()
     await waitFor(() => expect(clearWebData).toHaveBeenCalled())
@@ -649,7 +698,7 @@ describe('ProfileScreen — WEB sign-out & reset', () => {
     ;(global as any).window.confirm = jest.fn(() => false)
     const { clearWebData } = require('../../../services/webReset')
     const { getByText } = render(<ProfileScreen />)
-    await waitFor(() => expect(getByText('Clear data & sign out')).toBeTruthy())
+    openData()
     fireEvent.press(getByText('Clear data & sign out'))
     expect((global as any).window.confirm).toHaveBeenCalled()
     expect(clearWebData).not.toHaveBeenCalled()
@@ -689,6 +738,7 @@ describe('ProfileScreen — Delete account', () => {
   })
 
   const open = async () => {
+    openData()
     fireEvent.press(await screen.findByRole('button', { name: /^Delete account/ }))
     return screen.findByText('Delete your account?')
   }
@@ -696,6 +746,7 @@ describe('ProfileScreen — Delete account', () => {
   it('shows the row under Your data when signed in (Google identity)', async () => {
     require('../../../hooks/useDb').useDb.mockReturnValue(makeDb(signedInRow))
     render(<ProfileScreen />)
+    openData()
     expect(await screen.findByRole('button', { name: /^Delete account/ })).toBeTruthy()
   })
 
@@ -703,12 +754,14 @@ describe('ProfileScreen — Delete account', () => {
     require('../../../hooks/useDb').useDb.mockReturnValue(makeDb(signedOutRow))
     setSession({ user: { id: 'u1' } })
     render(<ProfileScreen />)
+    openData()
     expect(await screen.findByRole('button', { name: /^Delete account/ })).toBeTruthy()
   })
 
   it('hides the row when signed out (nothing to delete; Reset app data stays)', async () => {
     require('../../../hooks/useDb').useDb.mockReturnValue(makeDb(signedOutRow))
     render(<ProfileScreen />)
+    openData()
     await screen.findByText('Reset app data')
     await waitFor(() => expect(screen.getByText('Sign in with Google')).toBeTruthy())
     expect(screen.queryByRole('button', { name: /^Delete account/ })).toBeNull()
@@ -798,6 +851,7 @@ describe('ProfileScreen — Iskotify Full Access (P3)', () => {
     const { getByText } = render(<ProfileScreen />)
     fireEvent.press(await screen.findByText('Sign out'))
     await waitFor(() => expect(mockSignOutPremium).toHaveBeenCalledTimes(1))
+    openData()
     fireEvent.press(getByText('Reset app data'))
     await waitFor(() => expect(mockSignOutPremium).toHaveBeenCalledTimes(2))
     alertSpy.mockRestore()
@@ -841,14 +895,6 @@ describe('ProfileScreen — sheet navigation and wipes', () => {
     expect(router.push).not.toHaveBeenCalledWith('/(tabs)/explore')
   })
 
-  it('Progress and analytics dismisses the sheet and switches to Progress', async () => {
-    const { router } = require('expo-router')
-    render(<ProfileScreen />)
-    fireEvent.press(await screen.findByText('Progress and analytics'))
-    expect(router.dismiss).toHaveBeenCalled()
-    expect(router.navigate).toHaveBeenCalledWith('/(tabs)/progress')
-  })
-
   it('opened directly (nothing to dismiss), it just navigates', async () => {
     const { router } = require('expo-router')
     router.canDismiss.mockReturnValue(false)
@@ -873,6 +919,7 @@ describe('ProfileScreen — sheet navigation and wipes', () => {
     const { router } = require('expo-router')
     const spy = confirmAll()
     render(<ProfileScreen />)
+    openData()
     fireEvent.press(await screen.findByText('Reset app data'))
     await waitFor(() => expect(router.replace).toHaveBeenCalled())
     expect(mockClearRecents).toHaveBeenCalled()
@@ -882,6 +929,7 @@ describe('ProfileScreen — sheet navigation and wipes', () => {
 
   it('Delete account clears recent searches', async () => {
     render(<ProfileScreen />)
+    openData()
     fireEvent.press(await screen.findByRole('button', { name: /^Delete account/ }))
     await screen.findByText('Delete your account?')
     fireEvent.changeText(screen.getByLabelText('Type DELETE to confirm'), 'DELETE')
@@ -906,6 +954,7 @@ describe('ProfileScreen — WEB wipes', () => {
   it('Clear data & sign out forgets recent searches too', async () => {
     const { clearWebData } = require('../../../services/webReset')
     render(<ProfileScreen />)
+    openData()
     fireEvent.press(await screen.findByText('Clear data & sign out'))
     await waitFor(() => expect(clearWebData).toHaveBeenCalled())
     expect(mockClearRecents).toHaveBeenCalled()

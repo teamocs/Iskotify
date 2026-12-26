@@ -13,7 +13,7 @@ describe('progressInsight', () => {
   it('names the lowest practised subject', () => {
     const i = progressInsight({ ...base, subjects, missedTopics: [missed('Fractions')] })
     expect(i).toMatchObject({ title: 'Science is your lowest subject', actionLabel: 'Practice Science', href: '/subjects/s-science' })
-    expect(i?.body).toMatch(/^40% correct/)
+    expect(i?.body).toBe('40% correct in your latest answers.')
   })
 
   it('drills the UPCAT subtest only for a student who takes UPCAT', () => {
@@ -27,7 +27,7 @@ describe('progressInsight', () => {
 
   it('falls back to the topic missed most that can be opened', () => {
     expect(progressInsight({ ...base, missedTopics: [missed('Old', false), missed('Fractions')] })).toEqual({
-      title: 'You miss Fractions most often', body: '6 wrong, 1 skipped. A short review here helps the most.',
+      title: 'You miss Fractions most often', body: '6 wrong, 1 skipped.',
       actionLabel: 'Review Fractions', href: '/practice/t1?listingSlug=acet',
     })
   })
@@ -36,6 +36,17 @@ describe('progressInsight', () => {
     expect(progressInsight(base)?.actionLabel).toBe('Keep practicing')
     expect(progressInsight({ ...base, scope: 'acet', subjects })).toBeNull()
   })
+})
+
+// Nothing measured says which set helps most, so the copy never claims it.
+it('never promises what a set will do', () => {
+  const all = [
+    progressInsight(base),
+    progressInsight({ ...base, subjects: [subject('Science', 40)] }),
+    progressInsight({ ...base, subjects: [subject('Science', 40), subject('Mathematics', 70)] }),
+    progressInsight({ ...base, missedTopics: [missed('Fractions')] }),
+  ]
+  for (const i of all) expect(i?.body).not.toMatch(/helps/)
 })
 
 describe('trendSummary', () => {

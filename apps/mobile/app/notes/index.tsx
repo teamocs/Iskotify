@@ -11,8 +11,6 @@ import {
   CheckSquare2Outlined,
   CheckOutlined,
   PlusOutlined,
-  Search1Outlined,
-  Notebook1Outlined,
 } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing } from '../../theme/tokens'
@@ -20,6 +18,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useSafeInsets } from '../../hooks/useSafeInsets'
 import { makeNoteId, useNotes, type Note, type NoteType } from '../../hooks/useNotes'
 import { confirmAction } from '../../utils/confirmAction'
+import { AppIcon } from '../../components/icons/AppIcon'
 import { Screen } from '../../components/ui/Screen'
 import { Text } from '../../components/ui/Text'
 import { PressableScale } from '../../components/ui/Pressable'
@@ -159,15 +158,15 @@ export default function NotesScreen() {
   } else if (notes.length === 0) {
     body = (
       <EmptyState
-        icon={<Lineicons icon={Notebook1Outlined} size={26} color={t.textSecondary} />}
+        icon={<AppIcon name="notebook" size={28} />}
         title="No notes yet"
-        body="Keep formulas, reminders and checklists for your review here. Use New note to write your first one."
+        body="Keep formulas, reminders and checklists here. New note starts your first one."
       />
     )
   } else if (filtered.length === 0) {
     body = (
       <EmptyState
-        icon={<Lineicons icon={Search1Outlined} size={26} color={t.textSecondary} />}
+        icon={<AppIcon name="search" size={28} />}
         title="No matching notes"
         body={`Nothing in your notes matches "${search.trim()}".`}
       />
@@ -204,7 +203,6 @@ export default function NotesScreen() {
             <LargeTitleHeader
               collapses={false}
               title="Notes"
-              subtitle="Formulas, reminders and checklists for your review."
               actions={!phone ? <Button label="New note" onPress={() => setChooserOpen(true)} icon={newNoteIcon} /> : undefined}
             />
           </View>
