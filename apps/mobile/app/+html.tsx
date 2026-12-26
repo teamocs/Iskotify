@@ -14,6 +14,8 @@
  */
 import { ScrollViewStyleReset } from 'expo-router/html'
 import type { PropsWithChildren } from 'react'
+import { textFontFor } from '../theme/tokens'
+import { WEB_FONT_FACES, WEB_FONT_URLS } from '../theme/webFonts'
 import { WEB_DESCRIPTION } from '../utils/webTitle'
 
 export default function Root({ children }: PropsWithChildren) {
@@ -44,7 +46,11 @@ export default function Root({ children }: PropsWithChildren) {
         <ScrollViewStyleReset />
         {/* Every page opens the local database first; fetch its engine beside the bundle, not after it. */}
         <link rel="preload" href="/sql-wasm.wasm" as="fetch" type="application/wasm" crossOrigin="anonymous" />
-        <style dangerouslySetInnerHTML={{ __html: WEB_STYLES + BOOT_STYLES }} />
+        {/* Before the bundle too, so the first words are already in the app's type. */}
+        {WEB_FONT_URLS.map(href => (
+          <link key={href} rel="preload" href={href} as="font" type="font/woff2" crossOrigin="anonymous" />
+        ))}
+        <style dangerouslySetInnerHTML={{ __html: WEB_FONT_FACES + WEB_STYLES + BOOT_STYLES }} />
       </head>
       <body>{children}</body>
     </html>
@@ -57,8 +63,8 @@ export default function Root({ children }: PropsWithChildren) {
  * Rules:
  *  1. color-scheme: light — the app has one (light) palette, so native form
  *     controls and scroll bars always match it.
- *  2. The platform UI font (system stack, matching theme/tokens systemFont)
- *     and antialiased font-smoothing, which prevents blurry sub-pixel rendering on
+ *  2. The text font (theme/tokens textFont, then the system stack) and
+ *     antialiased font-smoothing, which prevents blurry sub-pixel rendering on
  *     macOS/Linux.
  *  3. overscroll-behavior-y: none — prevents the iOS/Android-style pull-to-
  *     refresh bounce on desktop browsers (the app manages its own scroll UX).
@@ -73,7 +79,7 @@ const WEB_STYLES = `
   }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, sans-serif;
+    font-family: ${textFontFor('web')};
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior-y: none;

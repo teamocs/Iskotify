@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { NativeTabs } from 'expo-router/unstable-native-tabs'
 import { useTabShell } from '../../components/navigation/useTabShell'
 import { useTheme } from '../../theme/ThemeContext'
+import { nativeTabLabel } from '../../theme/tokens'
 
 /**
  * iOS (redesign P2b): the system tab bar. Liquid Glass on iOS 26, which
@@ -32,7 +33,7 @@ export default function TabLayout() {
   return (
     <View style={{ flex: 1, backgroundColor }}>
       {syncBanner}
-      <NativeTabs minimizeBehavior="onScrollDown" tintColor={t.accent}>
+      <NativeTabs minimizeBehavior="onScrollDown" tintColor={t.accent} labelStyle={nativeTabLabel}>
         <NativeTabs.Trigger name="index">
           <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
           <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>

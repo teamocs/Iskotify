@@ -82,6 +82,16 @@ Then open `http://localhost:3000` in a browser.
 
 ---
 
+## Fonts
+
+`scripts/build-fonts.py` builds the web and native font files; run it only to change a font or its characters, then commit what it writes. Setup is at the top of the script.
+
+```bash
+python apps/mobile/scripts/build-fonts.py   # needs fonttools and brotli
+```
+
+---
+
 ## Limitations
 
 | Feature | Web status |

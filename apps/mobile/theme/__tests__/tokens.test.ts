@@ -1,6 +1,7 @@
+import { Platform } from 'react-native'
 import {
   lightTheme, textStyles, textStyle, weight,
-  iosTextStyles, iosTextStyle, iosTypeScale, legacyTextRoleMap, systemFont, systemFontFor,
+  iosTextStyles, iosTextStyle, iosTypeScale, displayFont, textFont, systemFontFor,
   radius, motion, glass, layout,
 } from '../tokens'
 
@@ -104,21 +105,13 @@ describe('type scale tokens', () => {
     expect(textStyle('bodySm', '#123456')).toEqual({ ...textStyles.bodySm, color: '#123456' })
   })
 
-  // P1b: Outfit/Lexend are retired; every role is the platform UI font.
-  it('uses the system font on native (fontFamily undefined) and the system stack on web', () => {
-    // jest-expo renders as iOS.
-    for (const role of roles) expect(iosTextStyles[role].fontFamily).toBeUndefined()
-    expect(systemFontFor('web')).toMatch(/^-apple-system, BlinkMacSystemFont/)
-    expect(systemFontFor('web')).not.toMatch(/Outfit|Lexend/)
-  })
-
   it.each(roles)('%s carries an explicit fontWeight', (role) => {
     expect(iosTextStyles[role].fontWeight).toMatch(/^[1-9]00$/)
   })
 
-  it('weight() gives the system font at a weight (temporary, replaces fonts.*)', () => {
-    expect(weight('600')).toEqual({ fontFamily: systemFont, fontWeight: '600' })
-    expect(weight('700').fontFamily).toBeUndefined()
+  it('weight() changes only the weight, never the family of the role it sits on', () => {
+    expect(weight('600')).toEqual({ fontWeight: '600' })
+    expect({ ...iosTextStyle('footnote'), ...weight('700') }.fontFamily).toBe(textFont)
   })
 })
 
@@ -137,7 +130,7 @@ describe('iOS text roles', () => {
     ['largeTitle', 34, 41, '700'],
     ['title1', 28, 34, '700'],
     ['title2', 22, 28, '700'],
-    ['title3', 20, 25, '600'],
+    ['title3', 20, 26, '600'],
     ['headline', 17, 22, '600'],
     ['body', 17, 22, '400'],
     ['callout', 16, 21, '400'],
@@ -170,14 +163,16 @@ describe('iOS text roles', () => {
     expect(iosTextStyles.numericLg.fontVariant).toEqual(['tabular-nums'])
   })
 
-  it('uses the system font: undefined on native (SF / Roboto), the system stack on web', () => {
-    expect(systemFontFor('ios')).toBeUndefined()
-    expect(systemFontFor('android')).toBeUndefined()
-    expect(systemFontFor('web')).toMatch(/^-apple-system, BlinkMacSystemFont/)
-    expect(systemFontFor('web')).toMatch(/system-ui, sans-serif$/)
-    // jest-expo renders as iOS.
-    expect(systemFont).toBeUndefined()
-    for (const role of roles) expect(iosTextStyles[role].fontFamily).toBe(systemFont)
+  it('draws the titles a hair tighter, and leaves numbers and small text alone', () => {
+    for (const role of roles) {
+      const { letterSpacing = 0, fontSize } = iosTextStyles[role] as { fontSize: number; letterSpacing?: number }
+      expect(letterSpacing / fontSize).toBeCloseTo(['largeTitle', 'title1', 'title2'].includes(role) ? -0.01 : 0)
+    }
+  })
+
+  // Which role gets which family, and the web fallbacks: __tests__/typefaces.test.ts.
+  it('names one family per platform on native', () => {
+    expect([displayFont, textFont]).toEqual(['Bricolage Grotesque', 'Iskotify Text'])
   })
 
   it('iosTextStyle() returns the role and merges a colour when given', () => {
@@ -185,29 +180,36 @@ describe('iOS text roles', () => {
     expect(iosTextStyle('footnote', '#123456')).toEqual({ ...iosTextStyles.footnote, color: '#123456' })
   })
 
-  // Final P4: only the six roles the owner-frozen landing page still uses
-  // remain; display, label, button, numeric and numericLg are gone.
-  it('keeps only the legacy roles the frozen landing page uses', () => {
-    expect(legacyTextRoleMap).toEqual({
-      title: 'title1', headline: 'title3', titleSm: 'headline',
-      body: 'body', bodySm: 'footnote', caption: 'caption',
-    })
-    for (const gone of ['display', 'label', 'button', 'numeric', 'numericLg']) {
-      expect(textStyles).not.toHaveProperty(gone)
-    }
-    for (const legacy of Object.keys(textStyles) as (keyof typeof legacyTextRoleMap)[]) {
-      expect(iosTextStyles).toHaveProperty(legacyTextRoleMap[legacy])
-    }
-  })
+})
 
-  it('aliases each legacy role to its iOS role (P1b)', () => {
-    for (const legacy of Object.keys(legacyTextRoleMap) as (keyof typeof legacyTextRoleMap)[]) {
-      const { fontWeight: _w, ...ios } = iosTextStyles[legacyTextRoleMap[legacy]] as Record<string, unknown>
-      const { fontWeight: _lw, ...legacyStyle } = textStyles[legacy] as Record<string, unknown>
-      expect(legacyStyle).toEqual(ios)
-    }
-    expect(textStyles.body).toEqual(iosTextStyles.body)
-    expect(textStyles.bodySm).toEqual(iosTextStyles.footnote)
+// The owner froze app/landing.tsx (2026-10-12): it keeps the system font and
+// these exact sizes whatever happens to the roles above.
+describe('the frozen landing page', () => {
+  const FROZEN = {
+    title:    { fontSize: 28, lineHeight: 34, fontWeight: '700' },
+    headline: { fontSize: 20, lineHeight: 25, fontWeight: '600' },
+    titleSm:  { fontSize: 17, lineHeight: 22, fontWeight: '600' },
+    body:     { fontSize: 17, lineHeight: 22, fontWeight: '400' },
+    bodySm:   { fontSize: 13, lineHeight: 18, fontWeight: '400' },
+    caption:  { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  }
+  const STACK = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, sans-serif"
+  const stylesOn = (os: typeof Platform.OS) => {
+    let styles: unknown
+    jest.isolateModules(() => {
+      const rn = require('react-native') as { Platform: { OS: string } }
+      const before = rn.Platform.OS
+      rn.Platform.OS = os
+      try { styles = (require('../tokens') as { textStyles: unknown }).textStyles } finally { rn.Platform.OS = before }
+    })
+    return styles
+  }
+
+  it.each([['ios', undefined], ['android', undefined], ['web', STACK]] as const)('draws in the system font on %s', (os, fontFamily) => {
+    expect(systemFontFor(os)).toBe(fontFamily)
+    expect(stylesOn(os)).toEqual(Object.fromEntries(
+      Object.entries(FROZEN).map(([role, style]) => [role, { fontFamily, ...style }]),
+    ))
   })
 })
 
