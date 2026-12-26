@@ -308,7 +308,7 @@ export default function ListingDetailScreen() {
         collapses={false}
         eyebrow={isExam ? 'Entrance exam' : 'Scholarship'}
         title={name.lead}
-        subtitle={[name.rest, name.rest?.includes(listing.provider ?? '') ? null : listing.provider].filter(Boolean).join(' · ') || undefined}
+        subtitle={name.rest ?? (listing.provider || undefined)}
       />
       {listing.status && listing.status !== 'active' && !(listing.status === 'upcoming' && daysLeft != null && daysLeft < 0) ? (
         <Badge label={listing.status.charAt(0).toUpperCase() + listing.status.slice(1)} tone="warning" />

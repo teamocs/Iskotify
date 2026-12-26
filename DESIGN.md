@@ -440,7 +440,7 @@ Example responsive screen:
 | `SegmentedControl` | Capsule track with a sliding white thumb (spring.snappy; jumps under Reduce Motion), haptic tick on change. ≥ 44pt. | `radiogroup` / `radio` with `aria-checked` (no tab panel); roving tabindex, Left/Right, Home/End and Space on web |
 | `SearchField` | Search input: 12pt field radius, `inputBorder` edge, 44pt "Clear search" button, optional visible label. | Named by its label or `accessibilityLabel` |
 | `SectionHeader` | Section title with optional trailing action. | `role="heading"` via `<Text accessibilityRole="header">` |
-| `Sheet` | In-place modal panel (use it for forms with inputs): 28pt corners, glass header, slides in on spring.smooth and out over 200ms before unmounting (crossfade both ways under Reduce Motion); a centred dialog from medium widths up. Routed sheets use `sheetRouteOptions()` (native formSheet, detents 0.5 / 1, grabber, 28pt). | `role="dialog"`, `aria-modal="true"`, `aria-label` |
+| `Sheet` | In-place modal panel (use it for forms with inputs): 28pt corners, glass header, slides in on spring.smooth and out over 200ms before unmounting (crossfade both ways under Reduce Motion); a centred dialog from medium widths up. Routed sheets use `sheetRouteOptions()` (iOS formSheet, detents 0.5 / 1, grabber, 28pt; Android a full page that slides up, because scrolling inside its formSheet does not raise it; web a push). Pad the top safe area unless `hasSheetEdge()`. | `role="dialog"`, `aria-modal="true"`, `aria-label` |
 | `EmptyState` / `ErrorState` | Feedback states when lists are empty or errors occur (loading uses `Skeleton`). | Clear messaging |
 | `PageTransition` | A paged flow's page change (onboarding steps, tour cards): a 200ms ease-out crossfade with at most an 8pt slide (never a spring); a 120ms crossfade under Reduce Motion. | Transform and opacity only |
 | `InfoBanner` | Top-of-screen alert/notification. | `role="alert"` if notifying of an error or state change |
@@ -465,7 +465,7 @@ Each lives at a route: `/`, `/practice`, `/explore`, `/progress`.
 
 **Sidebar** (expanded web ≥ 1024): persistent left sidebar with four destination links plus a Search row (aria-current="page" on the active one), Profile at the bottom (avatar + name, pressable to open profile detail), Settings link.
 
-**Profile access**: avatar in every tab header opens profile detail view (`app/profile/index.tsx`, a root route, not a tab: a formSheet with detents 0.5 / 1 on native, a push on web). On web sidebar, Profile is a destination link at the bottom.
+**Profile access**: avatar in every tab header opens profile detail view (`app/profile/index.tsx`, a root route, not a tab: a formSheet with detents 0.5 / 1 on iOS, a full page on Android and web). On web sidebar, Profile is a destination link at the bottom.
 
 **Search** (`app/(tabs)/search.tsx`, `/search`): federated search over the on-device catalog (schools, scholarships, entrance exams). It is a tab route but not one of the four destinations: `SEARCH_DESTINATION` is drawn as the bar's own search control. Results name a deadline and official site only when the catalog holds one.
 

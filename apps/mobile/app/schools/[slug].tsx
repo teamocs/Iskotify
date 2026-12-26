@@ -9,6 +9,7 @@ import {
 } from '@lineiconshq/free-icons'
 import { useDb } from '../../hooks/useDb'
 import { useFirstDownload } from '../../hooks/useFirstDownload'
+import { StatusBar } from 'expo-status-bar'
 import { useSafeInsets } from '../../hooks/useSafeInsets'
 import { tertiarySchools as schoolsTable, universityProfiles as profilesTable } from '../../db/schema'
 import { useTheme } from '../../theme/ThemeContext'
@@ -19,6 +20,7 @@ import { examAcronymToListingSlug, isRealExamAcronym } from '../../utils/targetE
 import { listRunnableBlueprints } from '../../services/examBlueprints'
 import { hasReviewContent } from '../../services/practiceSignals'
 import { ScreenScroll } from '../../components/ui/ScreenScroll'
+import { hasSheetEdge } from '../../components/ui/sheetRoute'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Chip } from '../../components/ui/Chip'
@@ -206,6 +208,7 @@ function HeroBand({ onShare }: { onShare?: () => void }) {
   const { theme: t } = useTheme()
   const insets = useSafeInsets()
   const web = Platform.OS === 'web'
+  const topInset = hasSheetEdge() ? 0 : insets.top
   const close = () => {
     if (!web && router.canDismiss?.()) router.dismiss()
     else goBackOr(FALLBACK)
@@ -215,12 +218,14 @@ function HeroBand({ onShare }: { onShare?: () => void }) {
       testID="school-hero"
       style={{
         backgroundColor: t.accent,
-        minHeight: 132 + (web ? insets.top : 0),
-        paddingTop: (web ? insets.top : 0) + spacing.md,
+        minHeight: 132 + topInset,
+        paddingTop: topInset + spacing.md,
         paddingHorizontal: spacing.lg,
         flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between',
       }}
     >
+      {/* The band runs under Android's status bar: light icons, readable on maroon. */}
+      {!web && !hasSheetEdge() ? <StatusBar style="light" /> : null}
       <GlassIconButton
         icon={web ? ChevronLeftOutlined : XmarkOutlined}
         accessibilityLabel={web ? 'Go back' : 'Close'}
@@ -287,8 +292,8 @@ export default function SchoolProfileScreen() {
     return () => { alive = false }
   }, [db, practiceSlug])
 
-  // The native sheet has its own top edge (the grabber); the web push keeps
-  // the top safe area inside the hero band.
+  // The iOS sheet has its own top edge (the grabber); the full page on web and
+  // Android keeps the top safe area inside the hero band.
   const root = (children: ReactNode) => (
     <View style={{ flex: 1, backgroundColor: t.bg }}>{children}</View>
   )

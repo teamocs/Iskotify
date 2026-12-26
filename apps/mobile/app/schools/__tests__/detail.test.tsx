@@ -124,7 +124,7 @@ describe('SchoolProfileScreen', () => {
       sheetGrabberVisible: true,
       sheetCornerRadius: 28,
     })
-    expect(schoolSheetOptions('android')).toMatchObject({ presentation: 'formSheet', sheetCornerRadius: 28 })
+    expect(schoolSheetOptions('android')).toEqual({ animation: 'slide_from_bottom' })
   })
 
   it('stays a plain push on web (no sheet options)', () => {

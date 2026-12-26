@@ -37,6 +37,7 @@ import { userSettings, listings } from '../../db/schema'
 import { TargetCoursesCard } from '../../components/TargetCoursesCard'
 import { DeleteAccountSheet } from '../../components/DeleteAccountSheet'
 import { Screen } from '../../components/ui/Screen'
+import { hasSheetEdge } from '../../components/ui/sheetRoute'
 import { TwoColumn } from '../../components/ui/TwoColumn'
 import { Card } from '../../components/ui/Card'
 import { IconTile, InsetGroup, InsetRow } from '../../components/ui/InsetGroup'
@@ -58,6 +59,7 @@ import { pushBeforeSignOut, clearLocalAccountData } from '../../services/sync'
 import { usePremium } from '../../hooks/usePremium'
 import { formatAccessDate } from '../../utils/premiumLimits'
 import { remindersSupported } from '../../utils/remindersSupported'
+import { titleParts } from '../../utils/listingTitle'
 import { formatHour } from '../../utils/formatHour'
 import { RemindersBlocked } from '../../components/reminders/RemindersBlocked'
 import { signOutPremium } from '../../services/premiumState'
@@ -150,7 +152,7 @@ function FocusListItem({
       </View>
 
       <Text role="body" numberOfLines={2} style={{ flex: 1, marginLeft: spacing.xs }}>
-        {item.title}
+        {titleParts(item.title).lead}
       </Text>
 
       <IconButton icon={ChevronUpOutlined} label={`Move ${item.title} up`} onPress={onMoveUp} disabled={isFirst} />
@@ -468,7 +470,7 @@ function Profile() {
               <Text role="subheadline" color={t.textSecondary} numberOfLines={3} style={{ textAlign: 'center' }}>{subtitle}</Text>
             ) : null}
             <Text role="subheadline" color={t.textSecondary} numberOfLines={2} style={{ textAlign: 'center' }}>
-              {profile.listingTitle}
+              {titleParts(profile.listingTitle).lead}
             </Text>
           </View>
         </View>
@@ -665,9 +667,9 @@ function Profile() {
 
   return (
     <Screen
-      // Not a tab any more: no bar to clear. The native sheet has its own top
-      // edge (grabber), so only the web push keeps the top safe area.
-      edges={Platform.OS === 'web' ? ['top'] : []}
+      // Not a tab any more: no bar to clear. The iOS sheet has its own top edge
+      // (grabber); the full page on web and Android keeps the top safe area.
+      edges={hasSheetEdge() ? [] : ['top']}
       width={bp === 'expanded' ? 'wide' : 'reading'}
       refreshControl={
         <RefreshControl
