@@ -3,6 +3,9 @@ import {
   daysUntilDate,
   dateUrgency,
   matchBadge,
+  tileYear,
+  dateSteps,
+  nextDateStep,
   SECTION_SEARCH,
 } from '../exploreModel'
 
@@ -52,6 +55,36 @@ describe('dateUrgency', () => {
 
   it('marks a passed date calmly, never in red', () => {
     expect(dateUrgency(NOW - 3 * DAY, NOW)).toEqual({ label: 'Passed', tone: 'neutral' })
+  })
+})
+
+describe('tileYear', () => {
+  it('is silent when the month and day say enough', () => {
+    expect(tileYear(NOW + 60 * DAY, NOW)).toBeNull()
+    expect(tileYear(NOW - 60 * DAY, NOW)).toBeNull()
+    // Next January is still the next one.
+    expect(tileYear(new Date(2027, 0, 10, 12).getTime(), NOW)).toBeNull()
+  })
+
+  it('names the year of a day about a year off, or one that passed in another year', () => {
+    expect(tileYear(NOW + 360 * DAY, NOW)).toBe(2027)
+    expect(tileYear(new Date(2025, 9, 20, 12).getTime(), NOW)).toBe(2025)
+  })
+})
+
+describe('dateSteps and nextDateStep', () => {
+  it('keeps only the dates the catalog holds, in order: apply, exam, results', () => {
+    expect(dateSteps({ deadline: null, examDate: null, resultsDate: null })).toEqual([])
+    expect(dateSteps({ deadline: NOW, examDate: null, resultsDate: NOW + DAY }).map(s => s.key)).toEqual(['apply', 'results'])
+    expect(dateSteps({ deadline: NOW, examDate: NOW, resultsDate: NOW }).map(s => s.key)).toEqual(['apply', 'exam', 'results'])
+  })
+
+  it('the next step is the soonest still ahead (today counts); none when all have passed', () => {
+    const steps = dateSteps({ deadline: NOW - 5 * DAY, examDate: NOW + 9 * DAY, resultsDate: NOW + 90 * DAY })
+    expect(nextDateStep(steps, NOW)?.key).toBe('exam')
+    expect(nextDateStep(dateSteps({ deadline: NOW, examDate: NOW + DAY, resultsDate: null }), NOW)?.key).toBe('apply')
+    expect(nextDateStep(steps, NOW + 200 * DAY)).toBeNull()
+    expect(nextDateStep([], NOW)).toBeNull()
   })
 })
 

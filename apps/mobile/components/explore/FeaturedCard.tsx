@@ -4,7 +4,7 @@ import { radius, spacing, weight } from '../../theme/tokens'
 import { PressableScale } from '../ui/Pressable'
 import { Text } from '../ui/Text'
 import { decorative, focusRing } from '../ui/a11y'
-import { fmtLongDate, fmtMonthDay, officialSourceLine, relativeDay } from './exploreModel'
+import { fmtLongDate, fmtMonthDay, officialSourceLine, relativeDay, tileYear } from './exploreModel'
 
 interface Props {
   /** What kind of date leads, e.g. "Next scholarship deadline". */
@@ -22,18 +22,19 @@ interface Props {
 }
 
 /**
- * The deep featured card: an ink ground with maroon and amber shapes, white
- * text, a date capsule ("Closes Oct 20") and one factual line (provider, the
- * exact date, the official source). The caller shows it only when the
+ * The page's one strong element: an ink ground with a maroon shape, how soon
+ * the deadline is in large figures, a date capsule ("Closes Oct 20") and one
+ * line naming who gives it and the official source. The exact date in full is
+ * part of its spoken name. The caller shows it only when the
  * catalog holds an open deadline (exploreModel.pickFeatured), never invented.
  */
 export function FeaturedCard({ eyebrow, title, deadline, provider, externalUrl, onPress, accessibilityHint, now }: Props) {
   const { theme: t } = useTheme()
-  const capsule = `Closes ${fmtMonthDay(deadline)}`
+  const year = tileYear(deadline, now)
+  const capsule = `Closes ${fmtMonthDay(deadline)}${year ? `, ${year}` : ''}`
   const when = relativeDay(deadline, now)
-  const facts = [provider || null, `Apply by ${fmtLongDate(deadline)}`].filter(Boolean).join(' · ')
   const source = officialSourceLine(externalUrl)
-  const label = [eyebrow, title, capsule, when, facts, source].filter(Boolean).join(', ')
+  const label = [eyebrow, title, when, capsule, `Apply by ${fmtLongDate(deadline)}`, provider, source].filter(Boolean).join(', ')
 
   return (
     <PressableScale
@@ -49,18 +50,21 @@ export function FeaturedCard({ eyebrow, title, deadline, provider, externalUrl, 
           backgroundColor: t.textPrimary, // the ink ground (#2d0a0a)
           overflow: 'hidden',
           padding: spacing.xl,
-          gap: spacing.sm,
-          minHeight: 148,
+          gap: spacing.md,
+          minHeight: 176,
         },
         focusRing(t.focusRing, focused),
       ]}
     >
-      {/* Maroon and amber shapes, drawn first so the text sits over them. */}
+      {/* Drawn first so the text sits over it. */}
       <View {...decorative} pointerEvents="none" style={{ position: 'absolute', top: -48, right: -40, width: 168, height: 168, borderRadius: 84, backgroundColor: t.accent, opacity: 0.9 }} />
-      <View {...decorative} pointerEvents="none" style={{ position: 'absolute', bottom: -56, right: 56, width: 112, height: 112, borderRadius: 56, backgroundColor: t.warning, opacity: 0.55 }} />
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
-        <Text role="footnote" color={t.textInverse} style={[weight('600'), { opacity: 0.85, flexShrink: 1 }]}>{eyebrow}</Text>
+      <View style={{ gap: spacing.xs }}>
+        <Text role="footnote" color={t.textInverse} style={[weight('600'), { opacity: 0.85 }]}>{eyebrow}</Text>
+        <Text role="title3" color={t.textInverse} numberOfLines={3}>{title}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md }}>
+        {when ? <Text role="numericLg" color={t.textInverse}>{when}</Text> : null}
         <View
           testID="featured-date"
           style={{
@@ -71,12 +75,12 @@ export function FeaturedCard({ eyebrow, title, deadline, provider, externalUrl, 
           <Text role="footnote" chrome style={weight('600')}>{capsule}</Text>
         </View>
       </View>
-      <Text role="title2" color={t.textInverse} numberOfLines={3}>{title}</Text>
-      <Text role="subheadline" color={t.textInverse} style={{ opacity: 0.9 }}>
-        {when ? `${when} · ${facts}` : facts}
-      </Text>
-      {source ? (
-        <Text role="footnote" color={t.textInverse} style={{ opacity: 0.85 }}>{source}</Text>
+      {provider || source ? (
+        <Text role="footnote" color={t.textInverse} style={{ opacity: 0.85 }}>
+          {provider}
+          {provider && source ? ' · ' : null}
+          {source ? <Text role="footnote" color={t.textInverse}>{source}</Text> : null}
+        </Text>
       ) : null}
     </PressableScale>
   )

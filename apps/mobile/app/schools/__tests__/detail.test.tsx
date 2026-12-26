@@ -156,6 +156,22 @@ describe('SchoolProfileScreen', () => {
     expect(router.dismiss).not.toHaveBeenCalled()
   })
 
+  it('a long course list starts with eight and opens on request; long requirements start as a count', async () => {
+    const { useDb } = require('../../../hooks/useDb')
+    const many = (word: string, n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => `${word} ${i + 1}`))
+    useDb.mockReturnValue(makeDb(SCHOOL, { ...PROFILE, prcTopCourses: many('Course', 12), requirements: many('Paper', 6) }))
+    render(<SchoolProfileScreen />)
+    await screen.findByRole('header', { name: 'University of the Philippines Diliman' })
+    showSegment('Courses')
+    expect(screen.getAllByText(/^Course \d+$/)).toHaveLength(8)
+    fireEvent.press(screen.getByRole('button', { name: 'Show all 12 PRC top courses' }))
+    expect(screen.getAllByText(/^Course \d+$/)).toHaveLength(12)
+    showSegment('Admissions')
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+    fireEvent.press(screen.getByRole('button', { name: 'Show all 6 requirements' }))
+    expect(screen.getAllByRole('checkbox')).toHaveLength(6)
+  })
+
   it('says Iskotify is not affiliated with the school', async () => {
     render(<SchoolProfileScreen />)
     await screen.findByRole('header', { name: 'University of the Philippines Diliman' })

@@ -1,6 +1,6 @@
 import React from 'react'
 import { FlatList } from 'react-native'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native'
 import ListsScreen from '../explore'
 import { aria } from '../../../test-utils/aria'
 import { firstScrollDescendant } from '../../../test-utils/firstScrollDescendant'
@@ -909,14 +909,18 @@ describe('ListsScreen', () => {
       expect(screen.getByRole('button', { name: /^Without Site/ }).props.accessibilityLabel).not.toMatch(/Official site/)
     })
 
-    it('a row with a deadline shows the exact date and a date tile', async () => {
+    it('a row with a deadline shows it once, in the date tile, and says the exact date in its name', async () => {
       const deadline = new Date(2030, 9, 20, 12).getTime()
       const { useDb } = require('../../../hooks/useDb')
       useDb.mockReturnValue(makeDb([scholarship({ deadline })]))
       render(<ListsScreen />)
       fireEvent.press(screen.getByText('Scholarships'))
-      expect(await screen.findByText(/Apply by Oct 20, 2030/)).toBeTruthy()
-      expect(screen.getAllByTestId('date-tile', { includeHiddenElements: true }).length).toBeGreaterThan(0)
+      expect(await screen.findByRole('button', { name: /^DOST-SEI Undergraduate Scholarship, Apply by Oct 20, 2030, National, DOST-SEI/ })).toBeTruthy()
+      expect(screen.queryByText(/Apply by/)).toBeNull()
+      const tile = within(screen.getByTestId('date-tile', { includeHiddenElements: true }))
+      expect(tile.getByText('20', { includeHiddenElements: true })).toBeTruthy()
+      // Years ahead: the day alone would read as this October.
+      expect(tile.getByText('2030', { includeHiddenElements: true })).toBeTruthy()
     })
 
     it('features the next open deadline: ink card, "Closes {date}" capsule, its source only with a URL', async () => {
@@ -929,12 +933,20 @@ describe('ListsScreen', () => {
       render(<ListsScreen />)
       fireEvent.press(screen.getByText('Scholarships'))
       const card = await screen.findByTestId('featured-card')
-      expect(card.props.accessibilityLabel).toMatch(/^Next scholarship deadline, Soon Grant, Closes /)
-      expect(card.props.accessibilityLabel).toMatch(/In 8 days/)
+      expect(card.props.accessibilityLabel).toMatch(/^Next scholarship deadline, Soon Grant, In 8 days, Closes .+, Apply by /)
       expect(card.props.accessibilityLabel).toMatch(/Official site: ched\.gov\.ph$/)
       expect(screen.getByTestId('featured-date')).toBeTruthy()
       fireEvent.press(card)
       expect(require('expo-router').router.push).toHaveBeenCalledWith('/listings/soon')
+    })
+
+    it('with no details saved, one row says what they are for and opens them', async () => {
+      const { useDb } = require('../../../hooks/useDb')
+      useDb.mockReturnValue(makeDb([scholarship({})]))
+      render(<ListsScreen />)
+      fireEvent.press(screen.getByText('Scholarships'))
+      fireEvent.press(await screen.findByRole('button', { name: 'Add your details to see your matches.' }))
+      expect(require('expo-router').router.push).toHaveBeenCalledWith('/profile/scholarship-info')
     })
 
     it('shows no featured card when no listing has an open deadline (never invented)', async () => {

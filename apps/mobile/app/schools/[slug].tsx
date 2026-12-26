@@ -4,7 +4,7 @@ import { useLocalSearchParams, router } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import {
-  Bookmark1Outlined, CheckCircle1Outlined, ChevronLeftOutlined, FileQuestionOutlined, GraduationCap1Outlined,
+  Bookmark1Outlined, CheckCircle1Outlined, ChevronLeftOutlined, FileQuestionOutlined,
   Share1Outlined, Shield2CheckOutlined, XmarkOutlined,
 } from '@lineiconshq/free-icons'
 import { useDb } from '../../hooks/useDb'
@@ -149,10 +149,26 @@ function DifficultyDots({ count }: { count: number }) {
   )
 }
 
-function ChipList({ items }: { items: string[] }) {
+/** Chips shown before "Show all": enough to know the school, not a wall of them. */
+const FIRST_CHIPS = 8
+
+function ChipList({ items, noun }: { items: string[]; noun: string }) {
+  const [open, setOpen] = useState(false)
+  const folds = items.length > FIRST_CHIPS
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-      {items.map(item => <Chip key={item} label={item} />)}
+    <View style={{ gap: spacing.xs }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+        {(folds && !open ? items.slice(0, FIRST_CHIPS) : items).map(item => <Chip key={item} label={item} />)}
+      </View>
+      {folds ? (
+        <Button
+          label={open ? 'Show fewer' : `Show all ${items.length}`}
+          accessibilityLabel={open ? `Show fewer ${noun}` : `Show all ${items.length} ${noun}`}
+          variant="ghost"
+          size="sm"
+          onPress={() => setOpen(v => !v)}
+        />
+      ) : null}
     </View>
   )
 }
@@ -345,7 +361,7 @@ export default function SchoolProfileScreen() {
   const practiceGroup = examSlug ? (
     <InsetGroup inset={false}>
       <InsetRow
-        icon={GraduationCap1Outlined}
+        icon="mock"
         title="View exam and practise"
         onPress={() => router.push(`/listings/${examSlug}`)}
       />
@@ -356,7 +372,7 @@ export default function SchoolProfileScreen() {
       footer="This school's exam isn't modelled on its own yet. General practice covers the core subjects: English, Math, Science and Reading."
     >
       <InsetRow
-        icon={GraduationCap1Outlined}
+        icon="mock"
         title={practice === 'mock' ? 'Practise with the general entrance mock' : 'Practise general entrance topics'}
         onPress={() => router.push(`/practice/start/${focusSlug}`)}
       />
@@ -398,7 +414,7 @@ export default function SchoolProfileScreen() {
         </InsetGroup>
       ) : null}
       {knownFor.length > 0 ? (
-        <Block title="Known for"><ChipList items={knownFor} /></Block>
+        <Block title="Known for"><ChipList items={knownFor} noun="known strengths" /></Block>
       ) : null}
       {profile?.notes ? (
         <Block title="Notes">
@@ -410,16 +426,16 @@ export default function SchoolProfileScreen() {
   )
 
   const courseBlocks = [
-    { title: `Courses offered (${coursesOffered.length})`, items: coursesOffered },
-    { title: 'PRC strong boards', items: prcStrongBoards },
-    { title: 'PRC top courses', items: prcTopCourses },
-    { title: 'Scholarships offered', items: scholarships },
+    { title: `Courses offered (${coursesOffered.length})`, noun: 'courses offered', items: coursesOffered },
+    { title: 'PRC strong boards', noun: 'PRC strong boards', items: prcStrongBoards },
+    { title: 'PRC top courses', noun: 'PRC top courses', items: prcTopCourses },
+    { title: 'Scholarships offered', noun: 'scholarships offered', items: scholarships },
   ].filter(b => b.items.length > 0)
 
   const courses = (
     <View style={{ gap: spacing.xl }}>
       {courseBlocks.length > 0 ? courseBlocks.map(b => (
-        <Block key={b.title} title={b.title}><ChipList items={b.items} /></Block>
+        <Block key={b.title} title={b.title}><ChipList items={b.items} noun={b.noun} /></Block>
       )) : (
         <Text role="body" color={t.textSecondary} style={{ paddingHorizontal: spacing.lg }}>
           Course details for this school are not yet available.
@@ -457,7 +473,7 @@ export default function SchoolProfileScreen() {
       )}
       {requirements.length > 0 ? (
         <Block title="Application requirements" testID="school-requirements">
-          <RequirementsChecklist listingSlug={schoolFocusSlug(slug)} requirements={requirements} />
+          <RequirementsChecklist listingSlug={schoolFocusSlug(slug)} requirements={requirements} collapsible />
         </Block>
       ) : (
         <InsetGroup inset={false} header="Application requirements">
