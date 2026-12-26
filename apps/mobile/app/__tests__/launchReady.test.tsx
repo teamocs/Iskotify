@@ -8,13 +8,14 @@ import { render, screen } from '@testing-library/react-native'
 jest.mock('expo-sqlite', () => {
   const { memo } = jest.requireActual('react')
   // As in the library: only databaseName and options decide a re-render.
-  return { SQLiteProvider: memo(({ children }: { children: React.ReactNode }) => children, () => true) }
+  function SQLiteProvider({ children }: { children: React.ReactNode }) { return children }
+  return { SQLiteProvider: memo(SQLiteProvider, () => true) }
 })
 jest.mock('expo-router', () => {
   const { AfterStart } = require('../../components/AfterStart')
   const { Text } = require('react-native')
   function Stack() { return <AfterStart><Text>Profile page</Text></AfterStart> }
-  Stack.Screen = () => null
+  Stack.Screen = function Screen() { return null }
   return { Stack, router: { replace: jest.fn(), push: jest.fn() }, usePathname: () => '/' }
 })
 jest.mock('expo-updates', () => ({ isEnabled: false }))
