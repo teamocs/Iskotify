@@ -1,17 +1,18 @@
-# Google Play submission pack (draft, 2026-11-25)
+# Google Play submission pack (draft, 2026-11-25; listing text and screenshots redrafted 2026-12-26)
 
-Draft for the owner to review. Counts were read from the live database on 2026-11-25.
+**AI draft. Nothing here is approved until the owner says so.** Counts were read from the live database on 2026-11-25; read them again before submitting.
+No keyword-volume data was available, so the title, short description and first lines rest on judgement, not search numbers.
 Never use UP branding, "guaranteed", "pass" claims, or the web price in the listing.
 
 ## Store listing
 
-**App name (30 max):** Iskotify: UPCAT and CET Review
+**App name (30 max, uses 30):** Iskotify: UPCAT & CET Reviewer
 
-**Short description (80 max):** Practice for UPCAT and other entrance exams. Find scholarships and deadlines.
+**Short description (80 max, uses 70):** Entrance exam mocks, scholarships and deadlines for Filipino students.
 
 **Full description:**
 
-Iskotify helps Filipino senior high school students get ready for college.
+Prepare for UPCAT, ACET, USTET, DCAT and other college entrance tests. Take timed mocks, see why each answer is right, and keep scholarships and deadlines in one place. Independent app, not affiliated with any school.
 
 PRACTICE
 - Timed mock exams for UPCAT, ACET, USTET, DCAT and other entrance tests
@@ -46,7 +47,33 @@ If purchases are on: say "Optional paid plans for unlimited practice and full mo
 ### Graphics still to make
 - App icon 512 x 512 PNG
 - Feature graphic 1024 x 500
-- At least 4 phone screenshots from the new build: Today, mock exam, results, scholarships
+- Eight phone screenshots from the new build (plan below)
+
+### Phone screenshots (8 frames, 1080 x 1920)
+
+One headline per frame, at most 6 words, with all added text under 20% of the frame. PNG without transparency, or JPEG.
+
+| # | Screen | Headline |
+|---|---|---|
+| 1 | Today | Know what to study today |
+| 2 | Mock start | Timed mocks for your entrance exam |
+| 3 | Exam question with a figure | Practice with exam-style questions |
+| 4 | Answer review | See why each answer is right |
+| 5 | Results | Find your next focus |
+| 6 | Explore, scholarships | Scholarships that fit your profile |
+| 7 | Listing | Every deadline, one place |
+| 8 | Progress | Watch your progress grow |
+
+Rules for every frame:
+- Use a realistic demo account: a made-up name, a week or more of practice, an exam in focus, and a scholarship profile filled in (frame 6 needs it).
+- No prices and no Upgrade screen. Check that no upgrade prompt shows either.
+- Do not show the question about a poster with a deliberate spelling mistake. Out of context it reads as our own typo.
+- Use real screens from the build being submitted. Show only dates that are current and confirmed on the day of the capture.
+- No school seals, logos or colours that suggest an affiliation, in the app or around it.
+
+Owner to check before use:
+- Frame 7: "Every deadline" is a broad claim, because the app lists only the deadlines we have. "Deadlines in one place" is the safer wording.
+- Frame 4: capture a question whose explanation is complete.
 
 ## Data safety answers
 

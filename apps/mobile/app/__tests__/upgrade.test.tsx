@@ -94,13 +94,32 @@ describe('Android (Google Play)', () => {
     expect(screen.getByText(/Unlimited full mock exams/)).toBeTruthy()
     // Per-option explanations are free for everyone, never sold as Full Access.
     expect(allText()).not.toMatch(/wrong choice is wrong|every answer choice/i)
-    expect(screen.getByText(/every explanation/i)).toBeTruthy()
     expect(screen.getByText(/doesn't renew by itself/i)).toBeTruthy()
     expect(screen.getByText('Under 18? Ask your parent or guardian before you buy.')).toBeTruthy()
     expect(screen.getByRole('link', { name: /terms/i })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Buy through Google Play' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Restore purchases' })).toBeTruthy()
     expect(mockCapture).toHaveBeenCalledWith('paywall_viewed', expect.objectContaining({ source: 'practice_cap', channel: 'play' }))
+  })
+
+  it('says the free tools stay free, with the whole list one tap away', async () => {
+    render(<UpgradeScreen />)
+    const toggle = await screen.findByRole('button', { name: 'Your free tools stay free' })
+    expect(screen.queryByText(/every explanation/i)).toBeNull()
+    fireEvent.press(toggle)
+    const list = screen.getByText(/every explanation/i)
+    for (const tool of [/diagnostic/, /flashcards/, /Study Sprint/, /notes/, /scholarships/, /estimator/, /one full mock per exam/, /practice questions a day/]) {
+      expect(list).toHaveTextContent(tool)
+    }
+  })
+
+  it('puts the plans first, straight under the title', async () => {
+    render(<UpgradeScreen />)
+    await screen.findByText('₱1,009.00 for 12 months')
+    expect(screen.getByText('Unlimited practice and full mocks. Pay once. No ads.')).toBeTruthy()
+    const text = allText()
+    expect(text.indexOf('Choose a plan')).toBeLessThan(text.indexOf('What you get'))
+    expect(text.indexOf('What you get')).toBeLessThan(text.indexOf('Your free tools stay free'))
   })
 
   it('never mentions a web purchase or the website price', async () => {

@@ -14,11 +14,7 @@ import {
   GoogleOutlined,
   ExitOutlined,
   Trash3Outlined,
-  TrendUp1Outlined,
-  GraduationCap1Outlined,
-  Crown3Outlined,
   PlusOutlined,
-  Bell1Outlined,
 } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { AfterStart } from '../../components/AfterStart'
@@ -43,7 +39,9 @@ import { DeleteAccountSheet } from '../../components/DeleteAccountSheet'
 import { Screen } from '../../components/ui/Screen'
 import { TwoColumn } from '../../components/ui/TwoColumn'
 import { Card } from '../../components/ui/Card'
-import { InsetGroup, InsetRow } from '../../components/ui/InsetGroup'
+import { IconTile, InsetGroup, InsetRow } from '../../components/ui/InsetGroup'
+import { FadeIn } from '../../components/ui/FadeIn'
+import { OpenChevron } from '../../components/ui/OpenChevron'
 import { Avatar } from '../../components/ui/Avatar'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
@@ -162,17 +160,56 @@ function FocusListItem({
   )
 }
 
+// ── Your data: one row that opens in place ──────────────────────────────────
+
+/**
+ * A level-2 heading that holds its own disclosure button (APG accordion). The
+ * rows it opens sit in their own group underneath.
+ */
+function DataSection({ subtitle, children }: { subtitle: string; children: React.ReactNode }) {
+  const { theme: t } = useTheme()
+  const [open, setOpen] = useState(false)
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <View {...heading(2)}>
+        <PressableScale
+          onPress={() => setOpen(v => !v)}
+          accessibilityRole="button"
+          accessibilityLabel={`Your data, ${subtitle}`}
+          aria-expanded={open}
+          style={({ pressed, hovered, focused }) => [
+            {
+              flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: layout.rowMinHeight + 12,
+              paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.group, borderCurve: 'continuous',
+              backgroundColor: pressed ? t.surface2 : hovered ? t.surfaceSubtle : t.surface,
+            },
+            focusRing(t.focusRing, focused),
+          ]}
+        >
+          <IconTile icon="sync" tone="neutral" />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text role="body">Your data</Text>
+            <Text role="subheadline" color={t.textSecondary}>{subtitle}</Text>
+          </View>
+          <OpenChevron open={open} />
+        </PressableScale>
+      </View>
+      {open ? <FadeIn>{children}</FadeIn> : null}
+    </View>
+  )
+}
+
 // ── Main screen ──────────────────────────────────────────────────────────────
 
 /**
- * Profile (opened from the avatar; not a tab). Identity, focus list and
- * target courses on the left; links to Progress and the scholarship profile,
- * then data and account actions on the right (desktop), stacked on phones.
- * Analytics lives in Progress only — this screen links there.
+ * Profile (opened from the avatar; not a tab). The identity card leads, then
+ * the focus list, study settings and target courses; account actions and "Your
+ * data" (folded) on the right on desktop, stacked on phones. Progress is a tab
+ * and has no row here.
  */
 // Profile is a sheet over the tabs on native (a push on web). Going to a tab
 // closes it first, so a second set of tabs is never stacked under the sheet.
-function closeTo(href: '/(tabs)/explore' | '/(tabs)/progress') {
+function closeTo(href: '/(tabs)/explore') {
   if (router.canDismiss?.()) router.dismiss()
   router.navigate(href)
 }
@@ -407,12 +444,10 @@ function Profile() {
   if (status === 'loading') {
     identity = (
       <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-          <Skeleton accessible label="Loading your profile" width={60} height={60} radius={radius.capsule} />
-          <View style={{ flex: 1, gap: spacing.sm }}>
-            <Skeleton width="60%" height={22} />
-            <Skeleton width="40%" height={14} />
-          </View>
+        <View style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md }}>
+          <Skeleton accessible label="Loading your profile" width={72} height={72} radius={radius.capsule} />
+          <Skeleton width="60%" height={28} />
+          <Skeleton width="40%" height={16} />
         </View>
       </Card>
     )
@@ -424,15 +459,15 @@ function Profile() {
     )
   } else {
     identity = (
-      <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-          <Avatar name={profile.fullName} size={60} />
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Text role="title3" numberOfLines={2} maxFontSizeMultiplier={1.6}>{profile.fullName}</Text>
+      <Card elevated>
+        <View style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md }}>
+          <Avatar name={profile.fullName} size={72} />
+          <View style={{ alignSelf: 'stretch', gap: spacing.xs }}>
+            <Text role="title1" numberOfLines={3} maxFontSizeMultiplier={1.5} style={{ textAlign: 'center' }}>{profile.fullName}</Text>
             {subtitle ? (
-              <Text role="subheadline" color={t.textSecondary} numberOfLines={2}>{subtitle}</Text>
+              <Text role="subheadline" color={t.textSecondary} numberOfLines={3} style={{ textAlign: 'center' }}>{subtitle}</Text>
             ) : null}
-            <Text role="footnote" color={t.textSecondary} numberOfLines={1}>
+            <Text role="subheadline" color={t.textSecondary} numberOfLines={2} style={{ textAlign: 'center' }}>
               {profile.listingTitle}
             </Text>
           </View>
@@ -531,21 +566,15 @@ function Profile() {
             <InsetRow
               title="Study reminders"
               subtitle={remindersOn ? `Daily at ${formatHour(dailyReminderHour)}` : 'Off'}
-              icon={Bell1Outlined}
+              icon="bell"
               switchValue={remindersOn}
               onSwitchChange={() => void toggleReminders(reminderListings)}
             />
           ) : null}
           <InsetRow
-            title="Progress and analytics"
-            subtitle="Readiness, accuracy, pace and mistakes"
-            icon={TrendUp1Outlined}
-            onPress={() => closeTo('/(tabs)/progress')}
-          />
-          <InsetRow
             title="Scholarship profile"
-            subtitle={profile.scholarshipIncomplete ? 'Add income, GWA and province for better matches' : 'Complete. Powering your scholarship matches'}
-            icon={GraduationCap1Outlined}
+            subtitle={profile.scholarshipIncomplete ? 'Add details for better matches' : 'Complete'}
+            icon="scholarship"
             iconTone={profile.scholarshipIncomplete ? 'warning' : 'success'}
             onPress={() => router.push('/profile/scholarship-info')}
           />
@@ -569,7 +598,7 @@ function Profile() {
           <InsetRow
             title="Iskotify Full Access"
             subtitle={accessLine}
-            icon={Crown3Outlined}
+            icon="crown"
             iconTone={premium.isPremium ? 'success' : 'accent'}
             trailing={premium.isPremium ? <Badge label="Active" tone="success" /> : undefined}
             accessibilityLabel={premium.isPremium ? `Iskotify Full Access, active. ${accessLine}` : undefined}
@@ -580,7 +609,7 @@ function Profile() {
         {signedIn ? (
           <InsetRow
             title="Sign out"
-            subtitle="Sign out on this device"
+            subtitle="Clears this device. Your cloud backup stays."
             icon={ExitOutlined}
             iconTone="danger"
             destructive
@@ -591,46 +620,46 @@ function Profile() {
       </InsetGroup> : null}
 
       {/* The Privacy Policy and the Terms name "Your data", "Export data" and "Reset app data": change them together. */}
-      <InsetGroup header="Your data" headerLevel={2} inset={false} footer={signedIn
-        ? 'Signing out clears this device. Your cloud backup stays. Reset and delete cannot be undone.'
-        : 'Your progress is saved on this device only. Reset cannot be undone.'}>
-        <InsetRow
-          title="Export data"
-          subtitle="Save your preferences as a JSON file"
-          icon={Download1Outlined}
-          iconTone="neutral"
-          onPress={handleExport}
-        />
-        <InsetRow
-          title="Import data"
-          subtitle="Restore from a previously exported JSON file"
-          icon={Upload1Outlined}
-          iconTone="neutral"
-          onPress={handleImport}
-        />
-        <InsetRow
-          title={Platform.OS === 'web' ? 'Clear data & sign out' : 'Reset app data'}
-          subtitle={Platform.OS === 'web'
-            ? 'Permanently delete all local data in this browser and start over'
-            : 'Delete your study data on this device. Notes are kept'}
-          icon={Trash3Outlined}
-          iconTone="danger"
-          destructive
-          chevron={false}
-          onPress={handleResetAppData}
-        />
-        {signedIn ? (
+      <DataSection subtitle={signedIn ? 'Export, import, reset or delete' : 'Your progress is saved on this device only'}>
+        <InsetGroup inset={false} footer={signedIn ? 'Reset and delete cannot be undone.' : 'Reset cannot be undone.'}>
           <InsetRow
-            title="Delete account"
-            subtitle="Permanently delete your account, backup and reports"
+            title="Export data"
+            subtitle="Save your preferences as a JSON file"
+            icon={Download1Outlined}
+            iconTone="neutral"
+            onPress={handleExport}
+          />
+          <InsetRow
+            title="Import data"
+            subtitle="Restore from a previously exported JSON file"
+            icon={Upload1Outlined}
+            iconTone="neutral"
+            onPress={handleImport}
+          />
+          <InsetRow
+            title={Platform.OS === 'web' ? 'Clear data & sign out' : 'Reset app data'}
+            subtitle={Platform.OS === 'web'
+              ? 'Permanently delete all local data in this browser and start over'
+              : 'Delete your study data on this device. Notes are kept'}
             icon={Trash3Outlined}
             iconTone="danger"
             destructive
             chevron={false}
-            onPress={() => setDeleteOpen(true)}
+            onPress={handleResetAppData}
           />
-        ) : null}
-      </InsetGroup>
+          {signedIn ? (
+            <InsetRow
+              title="Delete account"
+              subtitle="Permanently delete your account, backup and reports"
+              icon={Trash3Outlined}
+              iconTone="danger"
+              destructive
+              chevron={false}
+              onPress={() => setDeleteOpen(true)}
+            />
+          ) : null}
+        </InsetGroup>
+      </DataSection>
     </View>
   )
 

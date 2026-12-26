@@ -1,13 +1,12 @@
 import { Text, View } from 'react-native'
 import { router } from 'expo-router'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { Calculator1Outlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { spacing, radius, iosTextStyle, weight } from '../../theme/tokens'
 import { useBreakpoint, columnCount } from '../../hooks/useBreakpoint'
 import { useAdmissionEstimate } from '../../hooks/useAdmissionEstimate'
 import { MIN_ANSWERS, type SubtestKey } from '../../utils/subtestReadiness'
 import { CAMPUS_STATUS_LABEL, campusAccessibilityLabel, type CampusStatus } from '../../utils/admissionEstimate'
+import { AppIcon } from '../../components/icons/AppIcon'
 import { Screen } from '../../components/ui/Screen'
 import { TwoColumn } from '../../components/ui/TwoColumn'
 import { PageTitle } from '../../components/ui/PageTitle'
@@ -33,6 +32,9 @@ const SUBTEST_ROWS: { key: SubtestKey; label: string }[] = [
 ]
 
 const STATUS_GROUPS: CampusStatus[] = ['Likely', 'Possible', 'Unlikely']
+
+/** Supporting cards carry no outline, so the lifted estimate leads the page. */
+const QUIET = { borderWidth: 0 }
 
 const TABULAR = { fontVariant: ['tabular-nums' as const] }
 
@@ -127,7 +129,7 @@ export default function EstimatorScreen() {
         <>
           <ScoreDisclaimerNotice />
           <EmptyState
-            icon={<Lineicons icon={Calculator1Outlined} size={24} color={t.textSecondary} />}
+            icon={<AppIcon name="calculator" size={28} />}
             title="No grades yet"
             body="Add your Grade 8–11 GWA to see your Estimated Admission Score, based on historical cutoffs."
             actionLabel="Add your grades"
@@ -181,7 +183,7 @@ export default function EstimatorScreen() {
 
     if (status === 'ready' && result && readiness) {
       const summary = (
-        <Card testID="estimate-summary" style={{ gap: spacing.md }}>
+        <Card testID="estimate-summary" elevated style={{ gap: spacing.md }}>
           <CardHeading>Your estimate</CardHeading>
           <RangeBar point={result.point} low={result.low} high={result.high} t={t} />
           <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
@@ -192,7 +194,7 @@ export default function EstimatorScreen() {
       )
 
       const subtests = (
-        <Card>
+        <Card style={QUIET}>
           <CardHeading>Your subtest scores</CardHeading>
           {SUBTEST_ROWS.map((row, idx) => (
             <View
@@ -212,7 +214,7 @@ export default function EstimatorScreen() {
       )
 
       const adjustments = (result.eeas.palugit > 0 || result.eeas.pabigat > 0) ? (
-        <Card style={{ gap: spacing.xs }}>
+        <Card style={[QUIET, { gap: spacing.xs }]}>
           <CardHeading>Adjustments to your estimate</CardHeading>
           <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
             A lower score is better, so a bonus subtracts and a distance adjustment adds.
@@ -231,7 +233,7 @@ export default function EstimatorScreen() {
       ) : null
 
       const outlook = (
-        <Card>
+        <Card style={QUIET}>
           <CardHeading>Per-campus outlook</CardHeading>
           <Text style={[iosTextStyle('footnote', t.textSecondary), { marginBottom: spacing.xs }]} maxFontSizeMultiplier={2}>
             How your estimate compares with each campus&apos;s historical cutoff.
