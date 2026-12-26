@@ -146,7 +146,7 @@ export function SegmentedControl<T extends string>({
                   minHeight: TRACK_MIN - PAD * 2,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  paddingHorizontal: spacing.md,
+                  paddingHorizontal: spacing.xs, // the label is centred; more would cut "Create account" off at 320 wide
                   borderRadius: radius.capsule,
                 },
                 focusRing(t.focusRing, focused),
