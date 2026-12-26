@@ -7,6 +7,7 @@ import { StyleSheet } from 'react-native'
 import { fireEvent, render, screen } from '@testing-library/react-native'
 import { Gear1Outlined } from '@lineiconshq/free-icons'
 import { lightTheme } from '../../../theme/tokens'
+import { AppIcon } from '../../icons/AppIcon'
 import { GlassIconButton } from '../GlassIconButton'
 
 jest.mock('../../../hooks/usePlatformCapabilities', () => ({
@@ -37,6 +38,14 @@ describe('GlassIconButton', () => {
     expect(el).toBeTruthy()
     render(<GlassIconButton icon={Gear1Outlined} accessibilityLabel="Filters" accessibilityHint="Opens filters" onPress={() => {}} />)
     expect(screen.getByRole('button', { name: 'Filters' }).props.accessibilityHint).toBe('Opens filters')
+  })
+
+  it('plays its icon on a press', () => {
+    render(<GlassIconButton icon="search" accessibilityLabel="Search" onPress={() => {}} />)
+    const key = () => screen.UNSAFE_getByType(AppIcon).props.playKey
+    expect(key()).toBe(0)
+    fireEvent.press(screen.getByRole('button', { name: 'Search' }))
+    expect(key()).toBe(1)
   })
 
   it('draws the focus ring on keyboard focus', () => {

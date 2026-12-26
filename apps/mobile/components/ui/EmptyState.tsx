@@ -5,7 +5,7 @@ import { Button, type ButtonVariant } from './Button'
 import { decorative } from './a11y'
 
 interface Props {
-  /** A Lineicons element (or brand artwork). Decorative. */
+  /** An `<AppIcon size={28}>` (or brand artwork). Decorative. */
   icon?: React.ReactNode
   title: string
   body?: string

@@ -16,9 +16,11 @@ import { View, Text, Pressable, Image } from 'react-native'
 import { usePathname, router } from 'expo-router'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { Gear1Outlined } from '@lineiconshq/free-icons'
+import { AppIcon } from '../icons/AppIcon'
+import { usePlayWhen } from '../icons/usePlay'
 import { useTheme } from '../../theme/ThemeContext'
 import { weight, radius, spacing, iosTextStyle } from '../../theme/tokens'
-import { SEARCH_DESTINATION, TAB_DESTINATIONS, activeDestination } from '../navigation/destinations'
+import { SEARCH_DESTINATION, TAB_DESTINATIONS, activeDestination, type Destination } from '../navigation/destinations'
 import { Avatar } from '../ui/Avatar'
 import { useProfileName } from '../../hooks/useProfileName'
 import { focusRing, type WebPressableState } from '../ui/a11y'
@@ -77,6 +79,12 @@ function SidebarLink({ label, sublabel, active, onPress, leading }: ItemProps) {
   )
 }
 
+/** A destination's icon; it plays as its page becomes the current one. */
+function NavIcon({ icon, active }: { icon: Destination['icon']; active: boolean }) {
+  const { theme: t } = useTheme()
+  return <AppIcon name={icon} size={20} color={active ? t.accentText : t.textSecondary} playKey={usePlayWhen(active)} />
+}
+
 /** Rendered only on web at the expanded breakpoint (see app/(tabs)/_layout.tsx). */
 export function SidebarNav() {
   const { theme: t } = useTheme()
@@ -121,7 +129,7 @@ export function SidebarNav() {
               label={dest.label}
               active={active}
               onPress={() => router.push(dest.href as never)}
-              leading={<Lineicons icon={dest.icon} size={20} color={active ? t.accentText : t.textSecondary} />}
+              leading={<NavIcon icon={dest.icon} active={active} />}
             />
           )
         })}
@@ -129,7 +137,7 @@ export function SidebarNav() {
           label={SEARCH_DESTINATION.label}
           active={current === 'search'}
           onPress={() => router.push(SEARCH_DESTINATION.href as never)}
-          leading={<Lineicons icon={SEARCH_DESTINATION.icon} size={20} color={current === 'search' ? t.accentText : t.textSecondary} />}
+          leading={<NavIcon icon={SEARCH_DESTINATION.icon} active={current === 'search'} />}
         />
       </View>
 

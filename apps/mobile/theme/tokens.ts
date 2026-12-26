@@ -218,6 +218,22 @@ export const motion = {
     flood:   560,  // the maroon disc filling or leaving the screen
     count:   720,  // the days counting up on the ticket
   },
+  /**
+   * Icon motion. ONLY components/icons uses it: an icon plays once when it is
+   * picked or pressed, one push and a spring home, then stands still again.
+   * `mass` is spelled out because Reanimated 4 assumes 4, which would ring
+   * four times as long.
+   */
+  icon: {
+    swing: { damping: 11, stiffness: 512, mass: 1 },   // hangs from a pivot and dies down (bell, tassel)
+    body:  { damping: 38, stiffness: 1421, mass: 1 },  // the icon's main mass
+    part:  { damping: 60, stiffness: 2527, mass: 1 },  // a small quick piece (a key, a button)
+    push:    110,  // out to the pose, before the spring brings it back
+    turn:    340,  // one full turn (stopwatch hand, sync arrow)
+    stagger: 45,   // between layers that follow one another
+    travel:  3,    // the farthest a layer goes, in units of the 24 grid
+    squash:  0.1,  // the most a layer is squashed or grown
+  },
 } as const
 
 /**

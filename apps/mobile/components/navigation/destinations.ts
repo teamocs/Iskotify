@@ -1,10 +1,4 @@
-import {
-  GlobeStandOutlined,
-  Home2Outlined,
-  Pencil1Outlined,
-  Search1Outlined,
-  TrendUp1Outlined,
-} from '@lineiconshq/free-icons'
+import type { AppIconName } from '../icons/names'
 
 /**
  * The app's four top-level destinations (redesign direction C, owner-approved
@@ -22,21 +16,21 @@ export type TabName = 'index' | 'practice' | 'explore' | 'progress' | 'search'
 export interface Destination {
   name: TabName
   label: string
-  icon: typeof Home2Outlined
+  icon: AppIconName
   /** Pathname to push (web sidebar) — the URL the tab lives at. */
   href: string
 }
 
 export const TAB_DESTINATIONS: readonly Destination[] = [
-  { name: 'index',    label: 'Today',    icon: Home2Outlined,    href: '/' },
-  { name: 'practice', label: 'Practice', icon: Pencil1Outlined,  href: '/practice' },
-  { name: 'explore',  label: 'Explore',  icon: GlobeStandOutlined, href: '/explore' },
-  { name: 'progress', label: 'Progress', icon: TrendUp1Outlined, href: '/progress' },
+  { name: 'index',    label: 'Today',    icon: 'today',    href: '/' },
+  { name: 'practice', label: 'Practice', icon: 'practice', href: '/practice' },
+  { name: 'explore',  label: 'Explore',  icon: 'explore',  href: '/explore' },
+  { name: 'progress', label: 'Progress', icon: 'progress', href: '/progress' },
 ]
 
 /** Federated search (schools, scholarships, listings): the bar's search control. */
 export const SEARCH_DESTINATION: Destination = {
-  name: 'search', label: 'Search', icon: Search1Outlined, href: '/search',
+  name: 'search', label: 'Search', icon: 'search', href: '/search',
 }
 
 /**

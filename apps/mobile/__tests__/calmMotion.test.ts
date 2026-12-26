@@ -10,7 +10,9 @@
  *  - the tab lens springs on snappy, tab content only crossfades (no shift),
  *    and paged flows cross-fade with at most an 8pt slide;
  *  - the richer story motion (owner, 2026-12-23, onboarding only) lives in
- *    `motion.story`, which only components/story may use.
+ *    `motion.story`, which only components/story may use;
+ *  - the icons' springs live in `motion.icon`, which only components/icons
+ *    may use: once per press or pick, never a loop, still under Reduce Motion.
  */
 import * as fs from 'fs'
 import * as path from 'path'
@@ -134,6 +136,32 @@ describe('story motion (onboarding only)', () => {
       .filter(f => /\bwith(?:Spring|Repeat)\(/.test(f.src) && !/\breduceMotion\b/.test(f.src))
       .map(f => f.rel)
     expect(blind).toEqual([])
+  })
+})
+
+describe('icon motion (components/icons only)', () => {
+  const ICON_USE = /\bmotion\.icon\b|\{[^{}]*\bicon\b[^{}]*\}\s*=\s*motion\b|\bmotion\s*\[\s*['"]icon['"]\s*\]/
+  const icons = FILES.filter(f => f.rel.startsWith('components/icons/'))
+
+  it('motion.icon is used by one engine in components/icons and nowhere else', () => {
+    expect(FILES.filter(f => ICON_USE.test(f.src)).map(f => f.rel)).toEqual(['components/icons/useIconSpring.ts'])
+  })
+
+  it('the icon check also sees destructuring and index access', () => {
+    expect(ICON_USE.test('withSpring(0, motion.icon.swing)')).toBe(true)
+    expect(ICON_USE.test('const { icon } = motion')).toBe(true)
+    expect(ICON_USE.test("motion['icon']")).toBe(true)
+    expect(ICON_USE.test('motion.spring.snappy')).toBe(false)
+  })
+
+  it('icons never loop', () => {
+    expect(icons.filter(f => /\bwithRepeat\b/.test(f.src)).map(f => f.rel)).toEqual([])
+  })
+
+  it('no timed part is longer than the budget, and springs assume unit mass', () => {
+    const { push, turn, stagger, swing, body, part } = motion.icon
+    for (const ms of [push, turn, stagger]) expect(ms).toBeLessThanOrEqual(MAX_MS)
+    for (const s of [swing, body, part]) expect(s.mass).toBe(1)
   })
 })
 

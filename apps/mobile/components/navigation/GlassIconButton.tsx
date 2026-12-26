@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import { Pressable, View } from 'react-native'
 import { Glyph, type IconSource } from '../icons/Glyph'
+import { usePlayOnPress } from '../icons/usePlay'
 import { useTheme } from '../../theme/ThemeContext'
 import { layout } from '../../theme/tokens'
 import { Glass } from '../ui/Glass'
@@ -34,10 +35,11 @@ export function GlassIconButton({
   icon, accessibilityLabel, onPress, accessibilityHint, accessibilityValue, blurTarget, testID, iconColor, disabled = false,
 }: GlassIconButtonProps) {
   const { theme: t } = useTheme()
+  const [playKey, press] = usePlayOnPress(onPress)
   return (
     <Pressable
       testID={testID}
-      onPress={onPress}
+      onPress={press}
       disabled={disabled}
       aria-disabled={disabled}
       accessibilityRole="button"
@@ -58,7 +60,7 @@ export function GlassIconButton({
     >
       <Glass variant="button" blurTarget={blurTarget} style={{ width: VISUAL, height: VISUAL, alignItems: 'center', justifyContent: 'center' }}>
         <View {...decorative}>
-          <Glyph icon={icon} size={20} color={iconColor ?? t.textPrimary} />
+          <Glyph icon={icon} size={20} color={iconColor ?? t.textPrimary} playKey={playKey} />
         </View>
       </Glass>
     </Pressable>

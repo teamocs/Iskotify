@@ -346,7 +346,7 @@ Calm by default (owner feedback, 2026-10-13: "do not over transition or animate 
 | `duration.bar` | 260ms ease-out | | tab capsule minimize / expand, search morph |
 | `duration.page` | 200ms ease-out, `pageTravel` 8pt | | onboarding steps, tour cards |
 
-`pressScale` stays 0.97. `__tests__/calmMotion.test.ts` keeps `spring.bouncy` to AnimatedCheck, bans inline springs and caps every duration at 340ms (the skeleton's loading pulse aside).
+`pressScale` stays 0.97. `__tests__/calmMotion.test.ts` keeps `spring.bouncy` to AnimatedCheck, bans inline springs and caps every duration at 340ms (the skeleton's loading pulse aside). Icon springs are separate; see Icons below.
 
 **Story motion, onboarding only** (owner, 2026-12-23: "be bold and creative"). `components/story` is the one place with richer movement: Kuya Baw is a jointed drawing (`KuyaBaw` + `useKuya`: ring, nod, cheer, wake), the maroon `Stage` floods in from the bell and drains away to the form, and the student plays the scenes (ring for dates, answer, tick a checklist). The same stage returns once for the exam ticket. Rules, held by the same test:
 
@@ -354,6 +354,25 @@ Calm by default (owner feedback, 2026-10-13: "do not over transition or animate 
 - Transform and opacity only. Nothing blocks: Skip is up as soon as the stage is (about a second and a half) and every scene passes with one tap.
 - Reduce Motion shows the same content standing still, with a 120ms fade.
 - A ticket counts days only to an announced date that is still ahead. Otherwise it says the date is to follow.
+
+### Icons
+
+Iskotify draws its own animated icons for the things a student knows by name: tabs, practice modes, subjects, schools, news, results. The names are in `apps/mobile/components/icons/names.ts`. Small utility glyphs (chevrons, close, plus, gear) stay Lineicons.
+
+- Draw one with `<AppIcon name size color />`. Parts with an `icon` prop (`IconTile`, `InsetRow`, `GlassIconButton`, `ListingCard`) take a name too. An icon is always decorative: the control or text beside it says what it is.
+- From 24 up it is drawn in depth: a solid piece, a see-through pane in front, light from the top. Below 24 it is flat two-tone with thin gaps. Both come from one `color`, so the same drawing works on white, on maroon and in grey.
+- It moves once, never in a loop: a tab when it is picked (`usePlayWhen`), a header button when it is pressed (`usePlayOnPress`), a hero icon as it appears (`play="mount"`). Icons in rows and lists stay still. Reduce Motion keeps them all still.
+- At rest an icon is one plain `Svg`. Its moving layers exist only while it plays.
+- The logo's 22.6° diamond appears only where it belongs: the graduation cap's board, the compass needle, a book's cover, the crown's jewel.
+
+**To add an icon**
+
+1. Add its name to `names.ts`. TypeScript then asks for a drawing.
+2. Draw it in `artwork.ts` on the 24 grid with a 2-unit margin, in two to four layers, using the helpers in `shapes.ts` (corners of 2 or 3, strokes of 1.75 to 2). Give each part a tone (`back`, `front`, `face`, `ink`, `cut`), never a colour.
+3. Give it one movement the real object would make: a `pose` to be pushed to and a spring (`swing`, `body` or `part`). At most 3 units of travel and 10% of squash, and never a squash and a turn on one layer.
+4. Look at it at 96, 24 and 18, in maroon on white, white on maroon and grey. If it needs its label to be understood at 18, draw it again.
+
+`components/icons/__tests__/icons.test.tsx` checks the drawings and the playing. The springs are `motion.icon`, which only `components/icons` may use (`calmMotion.test.ts`).
 
 ### Responsive layout
 
@@ -488,7 +507,7 @@ Each enforces the same rules on the files it scans:
 - No raw hex colours (`#rrggbb`) or `rgba()` literals — all colours from `useTheme()` tokens
 - No hand-set `fontSize` — all type from the iOS roles (`<Text role>` / `iosTextStyle()`)
 - No uppercase via `.toUpperCase()` or CSS `text-transform: uppercase` (sentence case only)
-- No emoji or Unicode icon glyphs (›, ‹, ▲, ▼, ✕, ✓, ＋, ↪, ⚠) — use Lineicons only
+- No emoji or Unicode icon glyphs (›, ‹, ▲, ▼, ✕, ✓, ＋, ↪, ⚠) — use an icon: ours by name (`AppIcon`), or a Lineicon for a small utility glyph
 
 A new screen joins the guard for its area (or gets its own) when it is redesigned.
 

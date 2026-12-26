@@ -7,6 +7,8 @@ import { XmarkOutlined } from '@lineiconshq/free-icons'
 // Type-only import for the custom tabBar prop; the app uses expo-router Tabs (JS navigator) by design.
 // react-doctor-disable-next-line react-doctor/rn-no-non-native-navigator
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs'
+import { AppIcon } from '../icons/AppIcon'
+import { usePlayWhen } from '../icons/usePlay'
 import { useTheme } from '../../theme/ThemeContext'
 import { layout, motion, radius, spacing, weight, iosTextStyle } from '../../theme/tokens'
 import { useSafeInsets } from '../../hooks/useSafeInsets'
@@ -105,6 +107,7 @@ function TabItem({ dest, isFocused, onPress }: {
 }) {
   const { theme: t } = useTheme()
   const color = isFocused ? t.accentText : t.textPrimary
+  const playKey = usePlayWhen(isFocused)
   return (
     <Pressable
       onPress={onPress}
@@ -130,7 +133,7 @@ function TabItem({ dest, isFocused, onPress }: {
       }}
     >
       <View {...decorative}>
-        <Lineicons icon={dest.icon} size={22} color={color} />
+        <AppIcon name={dest.icon} size={22} color={color} playKey={playKey} />
       </View>
       <Text
         style={[iosTextStyle('caption', color), weight(isFocused ? '600' : '500')]}
@@ -164,7 +167,7 @@ function RoundButton({ label, icon, color, onPress, testID, hint }: {
       }}
     >
       <View {...decorative}>
-        <Lineicons icon={icon} size={24} color={color} />
+        <AppIcon name={icon} size={24} color={color} />
       </View>
     </Pressable>
   )
@@ -177,7 +180,8 @@ function BarSearchField() {
   return (
     <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: CIRCLE, paddingLeft: spacing.lg, paddingRight: PAD }}>
       <View {...decorative}>
-        <Lineicons icon={SEARCH_DESTINATION.icon} size={20} color={t.textSecondary} />
+        {/* Pressing Search turns the button into this field, so the press plays here. */}
+        <AppIcon name={SEARCH_DESTINATION.icon} size={20} color={t.textSecondary} play="mount" />
       </View>
       <TextInput
         testID="tab-bar-search-field"
