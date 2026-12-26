@@ -15,7 +15,7 @@ describe('ListingCard (the grouped row)', () => {
   it('names the official source only when given, and presses through PressableScale', () => {
     const onPress = jest.fn()
     const { rerender } = render(<ListingCard title="DOST" meta="DOST-SEI · Apply by Oct 20, 2026" source="Official site: sei.dost.gov.ph" onPress={onPress} />)
-    expect(screen.getByText('Official site: sei.dost.gov.ph')).toBeTruthy()
+    expect(screen.getByText('sei.dost.gov.ph')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'DOST, DOST-SEI · Apply by Oct 20, 2026, Official site: sei.dost.gov.ph' })).toBeTruthy()
     expect(screen.UNSAFE_getAllByType(PressableScale)).toHaveLength(1)
     fireEvent.press(screen.getByRole('button'))
@@ -23,6 +23,13 @@ describe('ListingCard (the grouped row)', () => {
 
     rerender(<ListingCard title="DOST" meta="DOST-SEI" source={null} onPress={onPress} />)
     expect(screen.queryByText(/Official site/)).toBeNull()
+  })
+
+  it('leads with the acronym, draws the full name under it, and says the whole title', () => {
+    render(<ListingCard title="UPCAT – University of the Philippines College Admission Test" onPress={() => {}} />)
+    expect(screen.getByText('UPCAT')).toBeTruthy()
+    expect(screen.getByText('University of the Philippines College Admission Test')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'UPCAT – University of the Philippines College Admission Test' })).toBeTruthy()
   })
 
   it('says the exact date a tile already shows without drawing it again', () => {

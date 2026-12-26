@@ -1,73 +1,5 @@
-// Pure helpers for Home's "My Entrance Exams" top fold (FocusExamsFold).
-// No React, no DB — fully unit-testable.
-//
-// The fold always renders FOCUS_EXAM_SLOT_COUNT (6) slots:
-//   1. One 'focused' slot per exam the user has already added to Focus
-//      (priority order, exam type only — school-level focus is excluded by
-//      the caller before this function runs).
-//   2. When fewer than MIN_FILLED_BEFORE_SUGGESTIONS (3) slots are filled,
-//      'suggested' slots fill the gap from DEFAULT_SUGGESTED_EXAM_SLUGS
-//      (skipping any default already in Focus).
-//   3. Any remaining slots are 'blank' (the dashed "+" tile that opens the
-//      exam picker modal).
-
-export const FOCUS_EXAM_SLOT_COUNT = 6
-const MIN_FILLED_BEFORE_SUGGESTIONS = 3
-
-/** Default suggested exams — verified listing slugs (see supabase/migrations/007_seed_listings.sql). */
-export const DEFAULT_SUGGESTED_EXAM_SLUGS: readonly string[] = ['upcat', 'acet', 'dcat-dlsu']
-
-export interface FocusedExamLike {
-  slug: string
-  priority: number
-  title: string
-}
-
-export type FocusExamSlot =
-  | { kind: 'focused'; slug: string; title: string }
-  | { kind: 'suggested'; slug: string; title: string }
-  | { kind: 'blank' }
-
-export interface BuildFocusExamSlotsOpts {
-  /** Default suggestion slugs, in priority order. */
-  defaults?: readonly string[]
-  /** Display titles for default slugs (slug → title). Falls back to the slug itself. */
-  defaultTitles?: Record<string, string>
-  /** Total slot count. Defaults to FOCUS_EXAM_SLOT_COUNT (6). */
-  slotCount?: number
-}
-
-/**
- * buildFocusExamSlots — deterministic 6-slot layout for the FocusExamsFold.
- * Never mutates its inputs. Always returns exactly `slotCount` entries.
- */
-export function buildFocusExamSlots(
-  focusedExams: FocusedExamLike[],
-  opts: BuildFocusExamSlotsOpts = {},
-): FocusExamSlot[] {
-  const slotCount = opts.slotCount ?? FOCUS_EXAM_SLOT_COUNT
-  const defaults = opts.defaults ?? DEFAULT_SUGGESTED_EXAM_SLUGS
-  const defaultTitles = opts.defaultTitles ?? {}
-
-  const focused = [...focusedExams]
-    .sort((a, b) => a.priority - b.priority)
-    .slice(0, slotCount)
-  const focusedSlugSet = new Set(focused.map(f => f.slug))
-
-  const slots: FocusExamSlot[] = focused.map(f => ({ kind: 'focused', slug: f.slug, title: f.title }))
-
-  if (slots.length < MIN_FILLED_BEFORE_SUGGESTIONS) {
-    for (const slug of defaults) {
-      if (slots.length >= MIN_FILLED_BEFORE_SUGGESTIONS || slots.length >= slotCount) break
-      if (focusedSlugSet.has(slug)) continue
-      slots.push({ kind: 'suggested', slug, title: defaultTitles[slug] ?? slug.toUpperCase() })
-    }
-  }
-
-  while (slots.length < slotCount) slots.push({ kind: 'blank' })
-
-  return slots
-}
+// Pure helpers for the exam tiles on Today and the exam picker.
+// No React, no DB: fully unit-testable.
 
 // ── Acronym derivation ───────────────────────────────────────────────────────
 
@@ -124,7 +56,7 @@ export function practiceAvailabilityLabel(a: PracticeAvailability): string | nul
 // ── Tile-tap routing ─────────────────────────────────────────────────────────
 
 /**
- * resolveFocusTileRoute — where a "My Entrance Exams" tile tap should navigate.
+ * resolveFocusTileRoute — where an exam tile tap should navigate.
  *
  *   - A scored tile always goes to its own /practice/start/:slug chooser.
  *   - A scoreless UPCAT tile goes to the (UPCAT) diagnostic.

@@ -4,6 +4,7 @@ import { radius, spacing, weight } from '../../theme/tokens'
 import { PressableScale } from '../ui/Pressable'
 import { Text } from '../ui/Text'
 import { decorative, focusRing } from '../ui/a11y'
+import { titleParts } from '../../utils/listingTitle'
 import { fmtLongDate, fmtMonthDay, officialSourceLine, relativeDay, tileYear } from './exploreModel'
 
 interface Props {
@@ -34,6 +35,7 @@ export function FeaturedCard({ eyebrow, title, deadline, provider, externalUrl, 
   const capsule = `Closes ${fmtMonthDay(deadline)}${year ? `, ${year}` : ''}`
   const when = relativeDay(deadline, now)
   const source = officialSourceLine(externalUrl)
+  const { lead, rest } = titleParts(title)
   const label = [eyebrow, title, when, capsule, `Apply by ${fmtLongDate(deadline)}`, provider, source].filter(Boolean).join(', ')
 
   return (
@@ -61,7 +63,8 @@ export function FeaturedCard({ eyebrow, title, deadline, provider, externalUrl, 
 
       <View style={{ gap: spacing.xs }}>
         <Text role="footnote" color={t.textInverse} style={[weight('600'), { opacity: 0.85 }]}>{eyebrow}</Text>
-        <Text role="title3" color={t.textInverse} numberOfLines={3}>{title}</Text>
+        <Text role="title3" color={t.textInverse} numberOfLines={3}>{lead}</Text>
+        {rest ? <Text role="subheadline" color={t.textInverse} numberOfLines={2} style={{ opacity: 0.85 }}>{rest}</Text> : null}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md }}>
         {when ? <Text role="numericLg" color={t.textInverse}>{when}</Text> : null}

@@ -895,7 +895,7 @@ describe('ListsScreen', () => {
       deadline: null, region: 'National', provider: 'DOST-SEI', externalUrl: '', targetCourses: '[]', ...over,
     })
 
-    it('names "Official site: {host}" on a row only when the listing has an external_url', async () => {
+    it('shows the official host (said as "Official site: {host}") on a row only when the listing has an external_url', async () => {
       const { useDb } = require('../../../hooks/useDb')
       useDb.mockReturnValue(makeDb([
         scholarship({ id: 'a', slug: 'a', title: 'With Site', externalUrl: 'https://www.sei.dost.gov.ph/apply' }),
@@ -904,7 +904,7 @@ describe('ListsScreen', () => {
       render(<ListsScreen />)
       fireEvent.press(screen.getByText('Scholarships'))
       await screen.findByText('With Site')
-      expect(screen.getAllByText('Official site: sei.dost.gov.ph')).toHaveLength(1)
+      expect(screen.getAllByText('sei.dost.gov.ph')).toHaveLength(1)
       expect(screen.getByRole('button', { name: /^With Site, .*Official site: sei\.dost\.gov\.ph/ })).toBeTruthy()
       expect(screen.getByRole('button', { name: /^Without Site/ }).props.accessibilityLabel).not.toMatch(/Official site/)
     })

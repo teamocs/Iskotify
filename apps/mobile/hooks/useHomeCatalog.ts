@@ -8,7 +8,7 @@ import { cachedQuery, subscribe } from '../services/queryCache'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-/** Exam-listing summary — enough for the FocusExamsFold's suggestion titles + picker. */
+/** Exam-listing summary — enough for Today's exam picker. */
 export interface ExamListingSummary {
   slug: string
   title: string

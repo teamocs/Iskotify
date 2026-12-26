@@ -2,6 +2,7 @@ import { View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import { useTheme } from '../../theme/ThemeContext'
 import { spacing } from '../../theme/tokens'
+import { titleParts } from '../../utils/listingTitle'
 import { Card } from '../ui/Card'
 import { Text } from '../ui/Text'
 import { heading } from '../ui/a11y'
@@ -67,7 +68,7 @@ function ExamRing({ item, size }: { item: ExamReadinessItem; size: number }) {
         </Text>
       </View>
       <Text role={size > 100 ? 'headline' : 'subheadline'} numberOfLines={3} style={{ textAlign: 'center' }}>
-        {item.title}
+        {titleParts(item.title).lead}
       </Text>
     </View>
   )

@@ -16,6 +16,7 @@ import { useRefresh } from '../../hooks/useRefresh'
 import { UpdatedAgo } from '../ui/UpdatedAgo'
 import { isSchoolFocusSlug } from '../../utils/focusSlug'
 import { missedTopicDetail, missedTopicHref, progressInsight } from '../../utils/progressInsight'
+import { titleParts } from '../../utils/listingTitle'
 import { trendSummary } from '../../utils/trendSummary'
 import { examSlugLabel } from '../../utils/diagnosticTarget'
 import { useTheme } from '../../theme/ThemeContext'
@@ -164,7 +165,7 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
     >
       <FilterChip label="Overall" selected={activeSlug === 'overall'} onPress={() => setActiveSlug('overall')} />
       {examFilters.map(fl => (
-        <FilterChip key={fl.slug} label={fl.title} selected={activeSlug === fl.slug} onPress={() => setActiveSlug(fl.slug)} />
+        <FilterChip key={fl.slug} label={titleParts(fl.title).lead} accessibilityLabel={fl.title} selected={activeSlug === fl.slug} onPress={() => setActiveSlug(fl.slug)} />
       ))}
     </ScrollView>
   )

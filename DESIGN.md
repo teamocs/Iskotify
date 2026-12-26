@@ -493,6 +493,17 @@ The system enforces these at every layer:
 
 **Accessibility state labels**: never rely on colour alone. Selections and toggles carry `aria-checked` / `aria-selected`; status badges include a text label.
 
+### Screen layouts
+
+Each screen leads with one thing, and folds what a student does not need yet.
+
+- **Today**: tiles. The next step first, then one tile per exam (countdown and score), the streak and "Add an exam". The plan is folded; past dates never show.
+- **Practice**: the mock exam as a ticket, four quick starts, then subjects with their icons.
+- **Mock start, listing**: the main action sits in `<Screen footer>`; requirements and section lists are folded with their count on show.
+- **Results**: the score ring, "Review" first, the longer explanation behind "About this score".
+- **Progress**: exam rings lead, then the insight, week dots and folded sections.
+- **Long exam names**: `titleParts()` leads with the acronym and sets the full name under it. Screen readers always get the whole title. `shortSectionName()` drops a closing aside in the exam's top bar.
+
 ### One Next Step — UX principle
 
 Every screen shows **one primary maroon action** per screen (the "next step"). This is the student's most important action right now.

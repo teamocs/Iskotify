@@ -21,6 +21,7 @@ import { createTimingState, onIdxChange, finalizeTiming, type TimingState } from
 import { buildAttemptRows } from '../../../utils/attemptRows'
 import { prefetchSessionImages } from '../../../utils/prefetchQuestionImages'
 import { subtestBreakdown, nextFocusSubtest } from '../../../utils/subtestBreakdown'
+import { shortSectionName } from '../../../utils/listingTitle'
 import { upcatSubtestHref } from '../../../utils/practiceQuickStart'
 import { SUBTESTS } from '../../../utils/upcatExam'
 import { reviewAnswersLabel } from '../../../components/practice/resultsCopy'
@@ -1106,7 +1107,7 @@ export default function BlueprintExam() {
       columnTestID="exam-reading-column"
       header={
         <ExamFocusHeader
-          title={fq.sectionName || blueprint?.acronym || 'Mock Exam'}
+          title={shortSectionName(fq.sectionName) || blueprint?.acronym || 'Mock Exam'}
           position={idx + 1}
           total={questions.length}
           answered={answeredIdxs.size}

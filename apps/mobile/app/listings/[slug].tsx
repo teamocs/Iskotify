@@ -41,6 +41,7 @@ import { hasReviewContent } from '../../services/practiceSignals'
 import { SAVE_FAILED, useSaveToFocus } from '../../hooks/useSaveToFocus'
 import { scheduleWebPersist } from '../../db/webPersist'
 import { Snackbar } from '../../components/ui/Snackbar'
+import { titleParts } from '../../utils/listingTitle'
 import { matchScholarship, scholarshipProfileIncomplete, studentProfileFromSettings } from '../../utils/scholarshipMatch'
 import type { MatchResult, StudentProfile } from '../../utils/scholarshipMatch'
 
@@ -280,6 +281,7 @@ export default function ListingDetailScreen() {
   // ── Derived ─────────────────────────────────────────────────────────────────
 
   const isExam = listing.type === 'exam'
+  const name = titleParts(listing.title)
   const keyDate = isExam ? (listing.examDate ?? listing.deadline) : (listing.deadline ?? listing.examDate)
   const daysLeft = daysUntilDate(keyDate)
   const requirements = parseJson<unknown[]>(listing.requirements, []).map(String)
@@ -305,8 +307,8 @@ export default function ListingDetailScreen() {
         testID="listing-title"
         collapses={false}
         eyebrow={isExam ? 'Entrance exam' : 'Scholarship'}
-        title={listing.title}
-        subtitle={listing.provider || undefined}
+        title={name.lead}
+        subtitle={[name.rest, name.rest?.includes(listing.provider ?? '') ? null : listing.provider].filter(Boolean).join(' · ') || undefined}
       />
       {listing.status && listing.status !== 'active' && !(listing.status === 'upcoming' && daysLeft != null && daysLeft < 0) ? (
         <Badge label={listing.status.charAt(0).toUpperCase() + listing.status.slice(1)} tone="warning" />

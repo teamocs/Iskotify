@@ -269,7 +269,7 @@ export const glass = {
   iosIntensity:      100,
   androidTint:       'light',
   androidBlurMethod: 'dimezisBlurViewSdk31Plus',
-  androidIntensity:  60,
+  androidIntensity:  90,  // lower lets the text scrolling under the bar show through
   androidBlurReductionFactor: 4,
   labelOverAccent: 'textPrimary',
   // The sign-in sheet (canvas "Sign in"): the page ground at 80% over the

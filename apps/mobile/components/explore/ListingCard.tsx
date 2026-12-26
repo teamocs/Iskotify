@@ -9,6 +9,7 @@ import { Badge } from '../ui/Badge'
 import { PressableScale } from '../ui/Pressable'
 import { Text } from '../ui/Text'
 import { decorative, focusRing } from '../ui/a11y'
+import { titleParts } from '../../utils/listingTitle'
 import { SaveButton } from './SaveButton'
 import type { BadgeSpec } from './exploreModel'
 
@@ -23,7 +24,7 @@ interface Props {
   meta?: string
   /** Facts said but not drawn: the exact date in words, when a DateTile already shows it. */
   spoken?: string | null
-  /** "Official site: {host}" — only when the listing has an official link. */
+  /** "Official site: {host}", only when the listing has an official link. Drawn as the bare host, said in full. */
   source?: string | null
   /** Status badges, most time-critical first. Text carries the meaning. */
   badges?: readonly BadgeSpec[]
@@ -50,6 +51,9 @@ export const ListingCard = memo(function ListingCard({
   icon, leading, title, meta, spoken, source, badges, onPress, saved = false, onToggleSave, accessibilityHint, testID,
 }: Props) {
   const { theme: t } = useTheme()
+  const { lead: name, rest: fullName } = titleParts(title)
+  // The official host speaks for itself on screen; the words "Official site" are said.
+  const host = source?.replace(/^Official site: /, '')
   const label = [title, spoken, meta, source, ...(badges ?? []).map(b => b.label)].filter(Boolean).join(', ')
 
   const lead = leading ?? (icon ? (
@@ -87,12 +91,13 @@ export const ListingCard = memo(function ListingCard({
     >
       {lead ? <View {...decorative} style={{ flexShrink: 0 }}>{lead}</View> : null}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text role="headline" numberOfLines={2}>{title}</Text>
+        <Text role="headline" numberOfLines={2}>{name}</Text>
+        {fullName ? <Text role="subheadline" color={t.textSecondary} numberOfLines={2}>{fullName}</Text> : null}
         {meta || source ? (
           <Text role="footnote" color={t.textSecondary} numberOfLines={2}>
             {meta}
             {meta && source ? ' · ' : null}
-            {source ? <Text role="footnote" color={t.textSecondary}>{source}</Text> : null}
+            {host ? <Text role="footnote" color={t.textSecondary}>{host}</Text> : null}
           </Text>
         ) : null}
         {badges && badges.length > 0 ? (
