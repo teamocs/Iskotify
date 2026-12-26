@@ -107,7 +107,7 @@ function resumeCopy(r: ResumeMock): PlanItemCopy {
   return {
     title: `Finish your ${r.title} ${r.sprint ? 'Study Sprint' : 'mock'}`,
     detail: `${r.answered} of ${r.total} answered. ${r.timed ? 'The clock is still running.' : 'Your answers are saved.'}`,
-    route: `/practice/exam/${r.slug}`,
+    route: `/practice/exam/${r.slug}?resume=1`,
     actionLabel: r.sprint ? 'Resume sprint' : 'Resume mock',
   }
 }

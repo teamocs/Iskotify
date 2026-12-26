@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import withAndroidAccent from '../plugins/withAndroidAccent'
 
 // EAS builds must run under the teamocsph Expo account that owns the project.
 // Without `owner`, a build uses whichever account the machine is logged into
@@ -34,6 +35,15 @@ describe('Expo project ownership', () => {
       'android.permission.RECORD_AUDIO',
       'android.permission.FOREGROUND_SERVICE_DATA_SYNC',
     ])
+  })
+
+  // Android draws the text cursor, selection handles and dialog buttons itself:
+  // Expo's default is navy and AppCompat's accent is teal, neither is ours.
+  it('gives the parts Android draws itself the brand maroon', () => {
+    expect(app.primaryColor).toBe('#800000')
+    const config = withAndroidAccent({ name: 'x', slug: 'x' }, { color: '#800000' }) as { mods?: { android?: object } }
+    expect(Object.keys(config.mods?.android ?? {}).sort()).toEqual(['colors', 'styles'])
+    expect(app.plugins).toContainEqual(['./plugins/withAndroidAccent', { color: '#800000' }])
   })
 
   it('ships no on-device AI or background-download plugins', () => {

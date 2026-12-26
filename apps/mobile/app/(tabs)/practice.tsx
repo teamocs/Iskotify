@@ -379,7 +379,7 @@ export default function PracticeScreen() {
             items={mock.items}
             minutesLabel={minutes(mock.minutes)}
             unfinished={unfinished.runs.get(mock.slug)}
-            onOpen={() => go(`/practice/exam/${mock.slug}`)}
+            onOpen={() => go(`/practice/exam/${mock.slug}${unfinished.runs.has(mock.slug) ? '?resume=1' : ''}`)}
           />
         </View>
       )}

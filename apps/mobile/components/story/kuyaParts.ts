@@ -35,5 +35,15 @@ export const CLAPPER =
 
 export const AMBER = '#E8A33D'
 
-/** A joint on the grid, as the transform origin a layer turns or grows about. */
-export const origin = (x: number, y: number) => `${(x / GRID) * 100}% ${(y / GRID) * 100}%`
+/**
+ * The logo's one slope (22.6°): a square turned 45° and flattened to it. The
+ * flattening goes on an outer view and the turn on an inner one: Android
+ * cannot do both on one view and draws a tilted box instead.
+ */
+export const FLAT = 0.4167
+
+/**
+ * A joint on the grid, as the transform origin a layer turns or grows about.
+ * Whole percents only: React Native reads "48.63%" as 63%.
+ */
+export const origin = (x: number, y: number) => `${Math.round((x / GRID) * 100)}% ${Math.round((y / GRID) * 100)}%`

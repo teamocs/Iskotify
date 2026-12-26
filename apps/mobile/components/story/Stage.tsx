@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { StyleSheet, View, useWindowDimensions } from 'react-native'
+import { StatusBar } from 'expo-status-bar'
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { motion } from '../../theme/tokens'
 import { useTheme } from '../../theme/ThemeContext'
@@ -63,6 +64,8 @@ export function Stage({ open, seeded = false, leaving, onLeft, children }: {
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: leaving ? 'transparent' : t.bg, pointerEvents: leaving ? 'none' : 'auto' }]}>
+      {/* The clock and battery sit on the maroon; the app's dark bar returns with the form. */}
+      {open && !leaving ? <StatusBar style="light" /> : null}
       {/* Its own clip: the disc is larger than the window, and a clipped box
           that also held the buttons would scroll when one takes focus (web). */}
       <View style={[StyleSheet.absoluteFill, { overflow: 'hidden', pointerEvents: 'none' }]}>

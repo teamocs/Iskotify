@@ -41,6 +41,12 @@ describe('RunnerReview: a long review never freezes the page', () => {
     expect(before).toBe(items.length)
   })
 
+  it('keeps each question its number in the run when some are left out', () => {
+    render(<RunnerReview items={[{ ...item('Math', 0), number: 1 }, { ...item('Math', 7), number: 8 }]} answers={{}} expandAll />)
+    settle()
+    expect(screen.getByText(/^Q8\. Math question 7$/)).toBeTruthy()
+  })
+
   it('says a section is still filling, and stops saying so', () => {
     render(<RunnerReview items={items} answers={{}} />)
     fireEvent.press(heading('Math'))

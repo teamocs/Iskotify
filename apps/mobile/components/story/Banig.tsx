@@ -4,10 +4,8 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, with
 import { motion } from '../../theme/tokens'
 import { usePlatformCapabilities } from '../../hooks/usePlatformCapabilities'
 import { decorative } from '../ui/a11y'
-import { AMBER } from './kuyaParts'
+import { AMBER, FLAT } from './kuyaParts'
 
-/** The logo's one slope (22.6°): a square turned 45° and flattened to it. */
-const FLAT = 0.4167
 const STEP = 32
 
 function Diamond({ side, color, delay, on }: { side: number; color: string; delay: number; on: boolean }) {
@@ -21,9 +19,13 @@ function Diamond({ side, color, delay, on }: { side: number; color: string; dela
   }, [on, delay, reduceMotion, p])
   const style = useAnimatedStyle(() => ({
     opacity: Math.min(1, p.value),
-    transform: [{ scaleY: FLAT }, { rotate: '45deg' }, { scale: reduceMotion ? 1 : p.value }],
+    transform: [{ scaleY: FLAT }, { scale: reduceMotion ? 1 : p.value }],
   }))
-  return <Animated.View style={[{ width: side, height: side, backgroundColor: color }, style]} />
+  return (
+    <Animated.View style={[{ width: side, height: side }, style]}>
+      <View style={{ flex: 1, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
+    </Animated.View>
+  )
 }
 
 /**
@@ -74,11 +76,16 @@ function Piece({ i, count, play, spread, color }: { i: number; count: number; pl
       transform: [
         { translateX: Math.cos(angle) * reach * eased },
         { translateY: Math.sin(angle) * reach * eased * 0.8 + t * t * spread * 0.5 },
-        { scaleY: FLAT }, { rotate: `${45 + t * 180}deg` },
+        { scaleY: FLAT },
       ],
     }
   })
-  return <Animated.View style={[{ position: 'absolute', width: 14, height: 14, backgroundColor: color }, style]} />
+  const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${45 + p.value * 180}deg` }] }))
+  return (
+    <Animated.View style={[{ position: 'absolute', width: 14, height: 14 }, style]}>
+      <Animated.View style={[{ flex: 1, backgroundColor: color }, turn]} />
+    </Animated.View>
+  )
 }
 
 /** One burst of banig diamonds, for a real completion only. `play` counts bursts. */

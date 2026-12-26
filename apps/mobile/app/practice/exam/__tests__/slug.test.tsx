@@ -10,7 +10,7 @@ import type { RawUpcatQuestion } from '../../../../utils/upcatExam'
 // Mocks
 // ---------------------------------------------------------------------------
 
-let mockSearchParams: { slug?: string } = {}
+let mockSearchParams: { slug?: string; resume?: string } = {}
 const mockRouterBack = jest.fn()
 
 const mockRouterPush = jest.fn()
@@ -563,6 +563,58 @@ describe('BlueprintExam', () => {
       fireEvent.press(screen.getByRole('button', { name: 'Previous question' }))
       await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
       expect(screen.getByRole('radio', { name: '2', checked: true })).toBeTruthy()
+    })
+
+    describe('opened from a Resume button (?resume=1)', () => {
+      const savedRun = (endTime: number) => ({
+        runKey: 'exam:test-mock', kind: 'exam', slug: 'test-mock', mode: 'full',
+        questionIds: ['Q2', 'Q1'], sectionNames: ['Math', 'Math'],
+        answers: { 0: 3 }, idx: 1, sectionIdx: 0, floorIdx: 0,
+        endTime, sectionEndTime: null, startedAt: Date.now(), updatedAt: Date.now(),
+      })
+      beforeEach(() => { mockSearchParams = { slug: 'test-mock', resume: '1' } })
+
+      it('goes straight back to the question they left', async () => {
+        mockLoadRun.mockResolvedValue(savedRun(Date.now() + 60_000))
+        render(<BlueprintExam />)
+        await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
+      })
+
+      it('still asks what to do when the time ran out', async () => {
+        mockLoadRun.mockResolvedValue(savedRun(Date.now() - 1000))
+        render(<BlueprintExam />)
+        await waitFor(() => expect(screen.getByText('Submit what I answered')).toBeTruthy())
+        expect(screen.queryByText('1+1?')).toBeNull()
+      })
+
+      it('shows the start page when there is nothing to resume', async () => {
+        render(<BlueprintExam />)
+        await waitFor(() => expect(screen.getByText('Full Mock')).toBeTruthy())
+      })
+
+      it('shows the start page when the saved run could not be read', async () => {
+        mockLoadRun.mockRejectedValueOnce(new Error('disk'))
+        render(<BlueprintExam />)
+        await waitFor(() => expect(screen.getByText('Full Mock')).toBeTruthy())
+      })
+    })
+
+    it('reviews only the questions the student reached, under their own numbers', async () => {
+      mockLoadRun.mockResolvedValue({
+        runKey: 'exam:test-mock', kind: 'exam', slug: 'test-mock', mode: 'full',
+        questionIds: ['Q2', 'Q1'], sectionNames: ['Math', 'Math'],
+        answers: {}, idx: 0, sectionIdx: 0, floorIdx: 0,
+        endTime: Date.now() + 60_000, sectionEndTime: null, startedAt: Date.now(), updatedAt: Date.now(),
+      })
+      render(<BlueprintExam />)
+      fireEvent.press(await screen.findByText('Resume where you left off'))
+      await waitFor(() => expect(screen.getByText('2+2?')).toBeTruthy())
+      fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
+      await pressSubmit(/submit (exam|sprint)/i)
+      await waitFor(() => expect(screen.getByText(/never reached are not counted/)).toBeTruthy())
+      fireEvent.press(screen.getByRole('button', { name: /^Review 1 answer/ }))
+      expect(await screen.findByText(/2\+2\?/)).toBeTruthy()
+      expect(screen.queryByText(/1\+1\?/)).toBeNull()
     })
 
     it('does not offer Resume when no saved run exists', async () => {

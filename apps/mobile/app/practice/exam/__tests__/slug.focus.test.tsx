@@ -232,7 +232,7 @@ describe('BlueprintExam focus mode (redesign M2)', () => {
     // the DOM. It now travels as aria-expanded.
     it('exposes the review accordion expanded state as aria-expanded', async () => {
       await startExam()
-      fireEvent.press(screen.getByText('4'))
+      fireEvent.press(screen.getByText('3'))
       fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
       await pressSubmit(/submit exam/i)
       await screen.findByRole('header', { name: 'Mock complete.' })

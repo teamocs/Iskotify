@@ -8,6 +8,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "light",
+    "primaryColor": "#800000",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -68,6 +69,7 @@
         }
       ],
       "expo-localization",
+      ["./plugins/withAndroidAccent", { "color": "#800000" }],
       [
         "expo-build-properties",
         {
