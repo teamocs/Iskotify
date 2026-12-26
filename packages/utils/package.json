@@ -30,13 +30,13 @@
     "clean": "rimraf dist .turbo"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.119.2",
+    "@supabase/supabase-js": "^2.121.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@iskotify/tsconfig": "workspace:*",
     "@vitest/coverage-v8": "^2.1.8",
-    "rimraf": "^6.1.4",
+    "rimraf": "^6.1.6",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8"
   }
