@@ -151,7 +151,7 @@ export function RunnerFrame({
             ) : null}
           </View>
 
-          {/* The bottom glass bar: Previous · Questions · the one primary action. */}
+          {/* The bottom glass bar: Previous · Questions · Skip, then Next. */}
           <Glass variant="header" testID="runner-bottom-bar" style={{ borderTopWidth: 1, borderTopColor: t.divider }}>
             <View
               testID="runner-footer"

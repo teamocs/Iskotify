@@ -2,6 +2,7 @@ import React from 'react'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native'
 import { pressSubmit, reviewAndSubmit } from '../../../../test-utils/submitRun'
 import { Alert } from 'react-native'
+import { primaryActions } from '../../../../test-utils/primaryActions'
 import BlueprintExam from '../[slug]'
 import type { ExamBlueprint } from '../../../../services/examBlueprints'
 import type { RawUpcatQuestion } from '../../../../utils/upcatExam'
@@ -672,6 +673,7 @@ describe('BlueprintExam', () => {
       expect(mockFullMockAllowedNow).toHaveBeenCalledWith(expect.anything(), 'test-mock', 'exam:test-mock')
       expect(screen.queryByRole('button', { name: 'Full Mock' })).toBeNull()
       expect(screen.getByRole('button', { name: /Study Sprint/ })).toBeTruthy()
+      expect(primaryActions()).toEqual(['Unlock Full Access'])
       fireEvent.press(screen.getByRole('button', { name: 'Unlock Full Access' }))
       expect(mockRouterPush).toHaveBeenCalledWith('/upgrade?from=full_mock_cap')
     })
@@ -699,7 +701,12 @@ describe('BlueprintExam', () => {
         endTime: Date.now() + 60_000, sectionEndTime: null, startedAt: Date.now(), updatedAt: Date.now(),
       })
       render(<BlueprintExam />)
-      fireEvent.press(await screen.findByText('Resume where you left off'))
+      await screen.findByText('Resume where you left off')
+      // One maroon action even with a saved mock AND the free one used up.
+      expect(primaryActions()).toEqual(['Resume where you left off'])
+      expect(screen.getByRole('button', { name: 'Unlock Full Access' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: /Study Sprint/ })).toBeTruthy()
+      fireEvent.press(screen.getByText('Resume where you left off'))
       await waitFor(() => expect(screen.getByText('1+1?')).toBeTruthy())
     })
 

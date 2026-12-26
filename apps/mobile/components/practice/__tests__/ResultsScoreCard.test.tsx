@@ -1,6 +1,8 @@
 import React from 'react'
 import { render, screen } from '@testing-library/react-native'
+import { Circle } from 'react-native-svg'
 import { ResultsScoreCard } from '../ResultsScoreCard'
+import { lightTheme } from '../../../theme/tokens'
 
 // Fix 3 (exam safety) + iOS redesign P4: results never read as pass/fail —
 // no verdict words, no band, no percentile, just the raw score in a neutral
@@ -20,6 +22,23 @@ describe('ResultsScoreCard', () => {
     const ring = screen.getByLabelText('Score: 72%, 18 of 25 correct')
     expect(ring.props.accessibilityRole ?? ring.props.role).toMatch(/image|img/)
     expect(ring.props.role).toBe('img')
+  })
+
+  it('splits the ring by section and says each one, in the same single accent', async () => {
+    render(<ResultsScoreCard pct={40} correct={2} total={5} sections={[
+      { name: 'Math', correct: 2, total: 3, pct: 67 }, { name: 'Science', correct: 0, total: 2, pct: 0 },
+    ]} />)
+    expect(screen.getByLabelText('Score: 40%, 2 of 5 correct. Math: 2 of 3, Science: 0 of 2')).toBeTruthy()
+    await screen.findByText('40%')
+    expect(screen.getByText('2 of 5')).toBeTruthy()
+    const strokes = screen.UNSAFE_getAllByType(Circle).map(c => c.props.stroke)
+    // Two tracks and one fill (Science has none), all neutral or the accent.
+    expect(strokes).toEqual([lightTheme.surface2, lightTheme.surface2, lightTheme.accent])
+  })
+
+  it('one section keeps one whole ring and the plain label', () => {
+    render(<ResultsScoreCard pct={50} correct={1} total={2} sections={[{ name: 'Math', correct: 1, total: 2, pct: 50 }]} />)
+    expect(screen.getByLabelText('Score: 50%, 1 of 2 correct')).toBeTruthy()
   })
 
   it('counts up once, with the real score spoken from the start', async () => {

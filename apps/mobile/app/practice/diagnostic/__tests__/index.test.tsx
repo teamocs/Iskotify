@@ -513,6 +513,8 @@ describe('DiagnosticExam', () => {
       expect(await screen.findByRole('header', { name: 'Science diagnostic' })).toBeTruthy()
       expect(screen.getByLabelText('Questions: 2')).toBeTruthy()
       expect(screen.getByLabelText('Time: 2 min')).toBeTruthy()
+      expect(within(screen.getByTestId('screen-footer')).getByRole('button', { name: 'Start' })).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: 'What it covers' }))
       expect(screen.getByText('2 questions')).toBeTruthy()
       expect(screen.queryByRole('timer')).toBeNull()
       expect(mockSaveRun).not.toHaveBeenCalled()
@@ -802,6 +804,20 @@ describe('DiagnosticExam', () => {
       expect(screen.getByText('1 of 1 correct')).toBeTruthy()
       expect(screen.getByLabelText('Science, 1 of 1 correct, 100%')).toBeTruthy()
       expect(screen.getByText(/Questions you never reached are not counted/)).toBeTruthy()
+    })
+
+    it('the review lists only the questions the student reached, under their own numbers', async () => {
+      // Answered the third, opened by the question list: the first was seen, the second never.
+      mockLoadRun.mockResolvedValue(savedRun({ answers: { 0: 0, 2: 1 }, idx: 0 }))
+      render(<DiagnosticExam />)
+      fireEvent.press(await screen.findByText('Submit what I answered'))
+      await waitFor(() => expect(screen.getByText('Diagnostic results')).toBeTruthy())
+      expect(screen.getByText('1 of 2 correct')).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: 'Review 1 answer' }))
+      expect(await screen.findByText(/^Q1\. Sci Q1/)).toBeTruthy()
+      expect(await screen.findByText(/^Q3\. Sci Q3/)).toBeTruthy()
+      expect(screen.queryByText(/Sci Q2/)).toBeNull()
+      expect(screen.getByText(/Not quite\. The answer is A\./)).toBeTruthy() // the answer stays with its question
     })
 
     it('Discard clears the saved run and starts a fresh sample', async () => {

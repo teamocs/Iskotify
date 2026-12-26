@@ -105,3 +105,38 @@ describe('RunnerTopBar mark for review', () => {
     expect(onMark).toHaveBeenCalledTimes(2)
   })
 })
+
+// The clock sits in the title row where it fits, and on its own line where it would squeeze the title.
+describe('RunnerTopBar timers', () => {
+  const at = (width: number, fontScale: number) => jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width, height: 700, scale: 2, fontScale })
+  const timers = [
+    { label: 'Section time left', endTime: Date.now() + 600_000, emphasis: true },
+    { label: 'Total time left', endTime: Date.now() + 3_600_000, emphasis: false },
+  ]
+  const bar = () => render(<RunnerTopBar title="Language Proficiency" position={1} total={4} answered={0} onLeave={jest.fn()} onMark={jest.fn()} timers={timers} />)
+  const order = () => {
+    const tree = JSON.stringify(screen.toJSON())
+    return { flag: tree.indexOf('Mark for review'), main: tree.indexOf('Section time left'), total: tree.indexOf('Total time left'), answered: tree.indexOf('Answered 0 of 4') }
+  }
+  afterEach(() => jest.restoreAllMocks())
+
+  it('a phone at normal text: the main clock before the flag, the total one with the progress bar', () => {
+    at(390, 1)
+    bar()
+    const o = order()
+    expect(o.main).toBeLessThan(o.flag)
+    expect(o.total).toBeGreaterThan(o.answered)
+  })
+
+  it.each([[320, 1], [390, 2]])('%i wide at %ix text: both clocks on a line of their own, every control still there', (width, scale) => {
+    at(width, scale)
+    bar()
+    const o = order()
+    expect(o.main).toBeGreaterThan(o.flag)
+    expect(o.total).toBeGreaterThan(o.main)
+    expect(o.answered).toBeGreaterThan(o.total)
+    expect(screen.getAllByRole('timer')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Leave' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Mark for review' })).toBeTruthy()
+  })
+})

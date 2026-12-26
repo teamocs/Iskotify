@@ -3,7 +3,7 @@ import { View, Text, Pressable } from 'react-native'
 import { router, useFocusEffect } from 'expo-router'
 import { goBackOr } from '../../../components/explore/DetailTopBar'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { ChevronLeftOutlined, FileQuestionOutlined } from '@lineiconshq/free-icons'
+import { ChevronLeftOutlined } from '@lineiconshq/free-icons'
 import { useDb } from '../../../hooks/useDb'
 import { useFirstDownload } from '../../../hooks/useFirstDownload'
 import { getExamBlueprint, getRunnableCountsByCategory, listPublishedBlueprintSlugs, type ExamBlueprint } from '../../../services/examBlueprints'
@@ -12,6 +12,7 @@ import { mockCoverage, type MockCoverage } from '../../../utils/mockCoverage'
 import { getListingMockBest, getListingAccuracy } from '../../../services/homeAggregates'
 import { listUnfinishedExams, type UnfinishedExam } from '../../../services/examRuns'
 import { StillDownloading } from '../../../components/StillDownloading'
+import { AppIcon } from '../../../components/icons/AppIcon'
 import { Screen } from '../../../components/ui/Screen'
 import { ListRow } from '../../../components/ui/ListRow'
 import { StatNumber } from '../../../components/ui/StatNumber'
@@ -135,22 +136,26 @@ export default function ExamPicker() {
           <StillDownloading title="Getting the mock exams ready" />
         ) : state.rows.length === 0 ? (
           <EmptyState
-            icon={<Lineicons icon={FileQuestionOutlined} size={24} color={t.textSecondary} />}
+            icon={<AppIcon name="mock" />}
             title="No mock exams yet"
             body="Mock exams appear here as soon as they are published. Subjects and drills are ready in the meantime."
           />
         ) : (
-          <View style={{ backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' }}>
+          <View style={{ backgroundColor: t.surface, borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' }}>
             {state.rows.map(({ bp, best, ready, items, coverage }, i) => {
               const run = unfinished.get(bp.slug)
               const detail = run ? unfinishedLabel(run) : null
+              // Said only when something is missing: a whole mock needs no label.
+              const partial = coverage.kind === 'partial' ? coverage.label : null
+              const size = `${items} items`
+              const time = length(examMinutes(bp))
               return (
               <View key={bp.slug} style={i === 0 ? undefined : { borderTopWidth: 1, borderTopColor: t.divider }}>
                 {ready ? (
                 <ListRow
                   title={bp.name}
-                  subtitle={detail ?? `${coverage.label} · ${items} items · ${length(examMinutes(bp))}`}
-                  accessibilityLabel={`${bp.name}, ${detail ? `${detail}, ` : ''}${coverage.label}, ${items} items, ${length(examMinutes(bp))}, ${best != null ? `best ${best}%` : run ? 'no score yet' : 'not taken yet'}`}
+                  subtitle={detail ?? [partial, size, time].filter(Boolean).join(' · ')}
+                  accessibilityLabel={[bp.name, detail, partial, size, time, best != null ? `best ${best}%` : run ? 'no score yet' : 'not taken yet'].filter(Boolean).join(', ')}
                   trailing={<StatNumber value={best == null ? '–' : `${best}%`} label={best != null ? 'Best' : run ? 'Started' : 'New'} />}
                   onPress={() => router.push(`/practice/exam/${bp.slug}`)}
                 />
