@@ -19,8 +19,10 @@ interface Props {
   /** A leading node in place of the icon tile (a school's LogoTile, a DateTile). Decorative. */
   leading?: ReactNode
   title: string
-  /** One line of plain facts: city · exam · courses, or provider · exact date. */
+  /** One line of plain facts: city · exam · courses, or the provider. */
   meta?: string
+  /** Facts said but not drawn: the exact date in words, when a DateTile already shows it. */
+  spoken?: string | null
   /** "Official site: {host}" — only when the listing has an official link. */
   source?: string | null
   /** Status badges, most time-critical first. Text carries the meaning. */
@@ -35,8 +37,8 @@ interface Props {
 
 /**
  * Explore's one listing unit, an iOS grouped-list row: a leading tile (icon,
- * logo initials or a date leaf), a semibold title, a footnote line of facts,
- * the official source when there is one, badges, and a chevron. It draws no
+ * logo initials or a date leaf), a semibold title, one supporting line (facts,
+ * then the official source when there is one), badges, and a chevron. It draws no
  * panel of its own: ExploreGrid groups the rows on one surface (phones) or
  * gives each its own rounded tile (tablet and desktop columns). The row is one
  * button whose name includes every fact and badge; it settles to 0.97
@@ -45,19 +47,19 @@ interface Props {
  * page's single primary action.
  */
 export const ListingCard = memo(function ListingCard({
-  icon, leading, title, meta, source, badges, onPress, saved = false, onToggleSave, accessibilityHint, testID,
+  icon, leading, title, meta, spoken, source, badges, onPress, saved = false, onToggleSave, accessibilityHint, testID,
 }: Props) {
   const { theme: t } = useTheme()
-  const label = [title, meta, source, ...(badges ?? []).map(b => b.label)].filter(Boolean).join(', ')
+  const label = [title, spoken, meta, source, ...(badges ?? []).map(b => b.label)].filter(Boolean).join(', ')
 
   const lead = leading ?? (icon ? (
     <View
       style={{
         width: 44, height: 44, borderRadius: radius.field, borderCurve: 'continuous',
-        backgroundColor: t.surface2, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: t.accentSurface, alignItems: 'center', justifyContent: 'center',
       }}
     >
-      <Glyph icon={icon} size={20} color={t.textSecondary} />
+      <Glyph icon={icon} size={24} color={t.accentText} />
     </View>
   ) : null)
 
@@ -86,8 +88,13 @@ export const ListingCard = memo(function ListingCard({
       {lead ? <View {...decorative} style={{ flexShrink: 0 }}>{lead}</View> : null}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text role="headline" numberOfLines={2}>{title}</Text>
-        {meta ? <Text role="footnote" color={t.textSecondary} numberOfLines={2}>{meta}</Text> : null}
-        {source ? <Text role="footnote" color={t.textSecondary} numberOfLines={1}>{source}</Text> : null}
+        {meta || source ? (
+          <Text role="footnote" color={t.textSecondary} numberOfLines={2}>
+            {meta}
+            {meta && source ? ' · ' : null}
+            {source ? <Text role="footnote" color={t.textSecondary}>{source}</Text> : null}
+          </Text>
+        ) : null}
         {badges && badges.length > 0 ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs }}>
             {badges.map(b => <Badge key={b.label} label={b.label} tone={b.tone} />)}

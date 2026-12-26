@@ -25,6 +25,12 @@ describe('ListingCard (the grouped row)', () => {
     expect(screen.queryByText(/Official site/)).toBeNull()
   })
 
+  it('says the exact date a tile already shows without drawing it again', () => {
+    render(<ListingCard title="DOST" spoken="Apply by Oct 20, 2026" meta="DOST-SEI" onPress={() => {}} />)
+    expect(screen.getByRole('button', { name: 'DOST, Apply by Oct 20, 2026, DOST-SEI' })).toBeTruthy()
+    expect(screen.queryByText(/Oct 20/)).toBeNull()
+  })
+
   it('grows with Dynamic Type: a minHeight, never a fixed height', () => {
     render(<ListingCard title="X" onPress={() => {}} />)
     const style = Object.assign({}, ...[screen.getByRole('button').props.style].flat(3).filter(Boolean))
@@ -55,10 +61,13 @@ describe('SectionRail', () => {
 describe('FeaturedCard', () => {
   const deadline = Date.now() + 8 * DAY
 
-  it('shows a "Closes {date}" capsule, the calm relative time and the exact date', () => {
+  it('draws how soon and one "Closes {date}" capsule; the exact date in full is in its name only', () => {
     render(<FeaturedCard eyebrow="Next scholarship deadline" title="DOST-SEI" deadline={deadline} provider="DOST-SEI" onPress={() => {}} />)
     expect(screen.getByText(/^Closes [A-Z][a-z]{2} \d{1,2}$/)).toBeTruthy()
-    expect(screen.getByText(/^In 8 days · DOST-SEI · Apply by /)).toBeTruthy()
+    expect(screen.getByText('In 8 days')).toBeTruthy()
+    expect(screen.queryByText(/Apply by/)).toBeNull()
+    expect(screen.getByTestId('featured-card').props.accessibilityLabel)
+      .toMatch(/^Next scholarship deadline, DOST-SEI, In 8 days, Closes .+, Apply by [A-Z][a-z]{2}, [A-Z][a-z]+ \d{1,2}, \d{4}, DOST-SEI$/)
   })
 
   it('names the official source only when the listing has an external_url', () => {

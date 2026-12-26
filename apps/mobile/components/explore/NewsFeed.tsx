@@ -2,14 +2,11 @@ import { useState, useEffect, useMemo, useCallback } from 'react'
 import { View, type ScrollViewProps } from 'react-native'
 import { router } from 'expo-router'
 import { eq } from 'drizzle-orm'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { ClipboardOutlined, Megaphone1Outlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { useDb } from '../../hooks/useDb'
 import { useBreakpoint, columnCount } from '../../hooks/useBreakpoint'
 import { admissionsUpdates, notes as notesTable } from '../../db/schema'
 import {
-  sortBySeverityThenDate,
   upcomingEvents,
   daysUntil,
   type FeedItem,
@@ -20,7 +17,9 @@ import { Card } from '../ui/Card'
 import { InsetGroup, InsetRow } from '../ui/InsetGroup'
 import { SectionHeader } from '../ui/SectionHeader'
 import { Badge } from '../ui/Badge'
+import { Button } from '../ui/Button'
 import { Skeleton } from '../ui/Skeleton'
+import { Text } from '../ui/Text'
 import { EmptyState } from '../ui/EmptyState'
 import { ErrorState } from '../ui/ErrorState'
 import { CalendarStrip } from '../calendar/CalendarStrip'
@@ -35,6 +34,8 @@ import { requestNotificationPermissions, scheduleNoteReminder, cancelNoteReminde
 import type { QuickReminderPayload } from '../calendar/QuickReminderForm'
 import { fmtShortDate, sourceHost, type BadgeSpec } from './exploreModel'
 import { DateTile } from './DateTile'
+import { isCurrentNews, isPastNews, orderNews } from './newsModel'
+import { AppIcon } from '../icons/AppIcon'
 import { newsSources } from '../../utils/newsSources'
 import { useLatestRequest } from './useLatestRequest'
 import { reminderDayIndices } from '../../utils/localDay'
@@ -70,27 +71,35 @@ function isoToMs(iso: string): number {
 
 // ── Sections ───────────────────────────────────────────────────────────────────
 
-function UpcomingDates({ items }: { items: FeedItem[] }) {
-  const events = upcomingEvents(items).slice(0, 8)
+const UPCOMING_SHOWN = 8
+const NEWS_SHOWN = 5
+/** How many more each tap adds. */
+const NEWS_PAGE = 20
+
+function UpcomingDates({ items, onOpen }: { items: FeedItem[]; onOpen: (item: FeedItem) => void }) {
+  const events = upcomingEvents(items).slice(0, UPCOMING_SHOWN)
   if (events.length === 0) return null
   return (
     <View>
-      <SectionHeader title="Upcoming dates" subtitle="Exam days, deadlines and result releases" />
+      <SectionHeader title="Upcoming dates" />
       <InsetGroup inset={false} testID="upcoming-dates">
         {events.map(item => {
           const when = eventWhen(daysUntil(item.eventDate!))
-          // The trust rule: the exact date, and where it comes from when the feed names a source.
-          const exact = fmtShortDate(isoToMs(item.eventDate!))
+          // The trust rule: where the date comes from, when the feed names a source.
           const host = sourceHost(newsSources(item.sources)[0]?.url)
-          const sub = [exact, item.schoolName, item.eventType, host ? `Source: ${host}` : null].filter(Boolean).join(' · ')
+          const sub = [item.schoolName, item.eventType, host ? `Source: ${host}` : null].filter(Boolean).join(' · ')
+          const exact = fmtShortDate(isoToMs(item.eventDate!))
           return (
             <InsetRow
               key={item.id}
               leading={<DateTile date={item.eventDate!} />}
               title={item.title}
-              subtitle={sub}
+              subtitle={sub || undefined}
               trailing={<Badge label={when.label} tone={when.tone} />}
-              accessibilityLabel={`${item.title}, ${sub}, ${when.label}`}
+              chevron={false}
+              onPress={() => onOpen(item)}
+              accessibilityLabel={[item.title, exact, when.label, sub].filter(Boolean).join(', ')}
+              accessibilityHint="Opens the full announcement"
             />
           )
         })}
@@ -99,38 +108,65 @@ function UpcomingDates({ items }: { items: FeedItem[] }) {
   )
 }
 
+/** One announcement: who it is from and when it was posted; its text is a tap away. */
+function NewsRow({ item, onOpen }: { item: FeedItem; onOpen: (item: FeedItem) => void }) {
+  const past = isPastNews(item)
+  const current = isCurrentNews(item)
+  const sev = severityBadge(item.severity)
+  // How urgent it was only matters while it still is.
+  const badge: BadgeSpec | null = past ? { label: 'Passed', tone: 'neutral' }
+    : current && (item.severity === 'urgent' || item.severity === 'important') ? sev : null
+  const posted = item.reportDate ? `Posted ${fmtShortDate(isoToMs(item.reportDate.slice(0, 10)))}` : null
+  const sub = [item.schoolName, posted].filter(Boolean).join(' · ')
+  const title = current ? `${sev.label}: ${item.title}` : item.title
+  return (
+    <InsetRow
+      title={item.title}
+      subtitle={sub || undefined}
+      trailing={badge ? <Badge label={badge.label} tone={badge.tone} /> : null}
+      onPress={() => onOpen(item)}
+      accessibilityLabel={[title, sub, past ? 'Passed' : null].filter(Boolean).join(', ')}
+      accessibilityHint="Opens the full announcement"
+    />
+  )
+}
+
+/** A few current items; the full list, ending with news about days gone by, is one tap away. */
 function AdmissionsNews({ items, onOpen }: { items: FeedItem[]; onOpen: (item: FeedItem) => void }) {
   const { theme: t } = useTheme()
-  const sorted = useMemo(() => sortBySeverityThenDate(items).slice(0, 12), [items])
+  const [more, setMore] = useState(0)
+  const { current, older } = useMemo(() => orderNews(items), [items])
+  const first = Math.min(current.length, NEWS_SHOWN)
+  const shown = [...current, ...older].slice(0, first + more)
   return (
     <View>
-      <SectionHeader title="Admissions news" subtitle="From schools and scholarship offices, most urgent first" />
-      {sorted.length === 0 ? (
+      <SectionHeader title="Admissions news" />
+      {items.length === 0 ? (
         <Card>
           <EmptyState
-            icon={<Lineicons icon={Megaphone1Outlined} size={26} color={t.textSecondary} />}
+            icon={<AppIcon name="news" size={26} color={t.textSecondary} />}
             title="No admissions news yet"
             body="School announcements, exam dates and result releases show up here as they are published."
           />
         </Card>
       ) : (
-        <InsetGroup inset={false}>
-          {sorted.map(item => {
-            const sev = severityBadge(item.severity)
-            const sub = [item.schoolName, item.body].filter(Boolean).join(' · ')
-            return (
-              <InsetRow
-                key={item.id}
-                title={item.title}
-                subtitle={sub || undefined}
-                trailing={<Badge label={sev.label} tone={sev.tone} />}
-                onPress={() => onOpen(item)}
-                accessibilityLabel={`${sev.label}: ${item.title}${item.schoolName ? `, ${item.schoolName}` : ''}`}
-                accessibilityHint="Opens the full announcement"
-              />
-            )
-          })}
-        </InsetGroup>
+        <View style={{ gap: spacing.xs }}>
+          {shown.length > 0 ? (
+            <InsetGroup inset={false}>
+              {shown.map(item => <NewsRow key={item.id} item={item} onOpen={onOpen} />)}
+            </InsetGroup>
+          ) : (
+            <Text role="footnote" color={t.textSecondary}>Nothing new right now.</Text>
+          )}
+          {items.length > shown.length ? (
+            <Button
+              label={`Show more news (${items.length - shown.length})`}
+              variant="ghost"
+              size="sm"
+              onPress={() => setMore(n => n + NEWS_PAGE)}
+            />
+          ) : null}
+        </View>
       )}
     </View>
   )
@@ -315,16 +351,15 @@ export function NewsFeed({ refreshKey = 0, refreshControl }: { refreshKey?: numb
           onHeaderPress={() => setShowMonth(true)}
         />
       </View>
+      {status === 'ready' && (!empty || download === 'settled') ? <UpcomingDates items={items} onOpen={setSelected} /> : null}
       <InsetGroup inset={false}>
         <InsetRow
-          icon={ClipboardOutlined}
-          iconTone="neutral"
+          icon="requirements"
           title="Results Tracker"
           subtitle="Track school results you're waiting on"
           onPress={() => router.push('/results-tracker')}
         />
       </InsetGroup>
-      {status === 'ready' && (!empty || download === 'settled') ? <UpcomingDates items={items} /> : null}
     </View>
   )
 

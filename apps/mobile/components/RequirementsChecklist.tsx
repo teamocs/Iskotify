@@ -7,6 +7,7 @@ import { useTheme } from '../theme/ThemeContext'
 import { layout, radius, spacing } from '../theme/tokens'
 import { PressableScale } from './ui/Pressable'
 import { Text } from './ui/Text'
+import { OpenChevron } from './ui/OpenChevron'
 import { decorative, focusRing } from './ui/a11y'
 import {
   getAcquiredRequirementIndices,
@@ -18,9 +19,13 @@ interface Props {
   listingSlug: string
   requirements: string[]
   onAcquiredCountChange?: (acquired: number, total: number) => void
+  /** A long list starts closed behind "Show all N". */
+  collapsible?: boolean
 }
 
 const CIRCLE = 24
+/** More documents than this is a long list. */
+const LONG_LIST = 4
 
 /**
  * A requirements checklist as an inset grouped list: one row per document, a
@@ -29,10 +34,11 @@ const CIRCLE = 24
  * 0.97 (PressableScale). Ticks persist to user_requirements, so the listing
  * page and the Requirements screen stay in sync.
  */
-export function RequirementsChecklist({ listingSlug, requirements, onAcquiredCountChange }: Props) {
+export function RequirementsChecklist({ listingSlug, requirements, onAcquiredCountChange, collapsible = false }: Props) {
   const db = useDb()
   const { theme: t } = useTheme()
   const [acquired, setAcquired] = useState<Set<number>>(new Set())
+  const [open, setOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -75,13 +81,32 @@ export function RequirementsChecklist({ listingSlug, requirements, onAcquiredCou
   }, [db, listingSlug])
 
   if (!requirements || requirements.length === 0) return null
+  const folds = collapsible && requirements.length > LONG_LIST
 
   return (
     <View
       testID="requirements-checklist"
       style={{ backgroundColor: t.surface, borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden' }}
     >
-      {requirements.map((req, i) => {
+      {folds ? (
+        <PressableScale
+          onPress={() => setOpen(v => !v)}
+          accessibilityRole="button"
+          accessibilityLabel={`${open ? 'Hide' : 'Show all'} ${requirements.length} requirements`}
+          aria-expanded={open}
+          style={({ pressed, hovered, focused }) => [
+            {
+              minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg,
+              paddingVertical: spacing.md, backgroundColor: pressed ? t.surface2 : hovered ? t.surfaceSubtle : 'transparent',
+            },
+            focusRing(t.focusRing, focused),
+          ]}
+        >
+          <Text role="body" style={{ flex: 1 }}>{`${open ? 'Hide' : 'Show all'} ${requirements.length}`}</Text>
+          <OpenChevron open={open} />
+        </PressableScale>
+      ) : null}
+      {(folds && !open ? [] : requirements).map((req, i) => {
         const isAcquired = acquired.has(i)
         const isLast = i === requirements.length - 1
         return (

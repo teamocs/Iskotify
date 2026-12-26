@@ -6,10 +6,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
 import { eq } from 'drizzle-orm'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import {
-  CertificateBadge1Outlined, GraduationCap1Outlined, Search1Outlined, SearchMinusOutlined,
-  Globe1Outlined,
-} from '@lineiconshq/free-icons'
+import { SearchMinusOutlined } from '@lineiconshq/free-icons'
 import { useDb } from '../../../hooks/useDb'
 import { useFocusListings } from '../../../hooks/useFocusListings'
 import { useSaveToFocus } from '../../../hooks/useSaveToFocus'
@@ -25,15 +22,18 @@ import { ErrorState } from '../../../components/ui/ErrorState'
 import { InsetGroup, InsetRow } from '../../../components/ui/InsetGroup'
 import { Text } from '../../../components/ui/Text'
 import { TabHeader } from '../../../components/TabHeader'
+import { AppIcon } from '../../../components/icons/AppIcon'
 import { SearchField } from '../../../components/explore/SearchField'
 import { ListingCard } from '../../../components/explore/ListingCard'
 import { DateTile } from '../../../components/explore/DateTile'
 import { LogoTile } from '../../../components/explore/LogoTile'
 import { GridSkeleton, StaticGrid } from '../../../components/explore/ExploreGrid'
-import { dateUrgency, truncateQuery, type BadgeSpec } from '../../../components/explore/exploreModel'
+import {
+  dateSteps, dateUrgency, fmtShortDate, nextDateStep, officialSourceLine, truncateQuery, type BadgeSpec, type DateStep,
+} from '../../../components/explore/exploreModel'
 import { useSyncSettled } from '../../../components/explore/useSyncSettled'
 import {
-  EMPTY_RESULTS, listingMeta, resultCount, schoolMeta, searchCatalog, upcomingListings,
+  EMPTY_RESULTS, resultCount, schoolMeta, searchCatalog, upcomingListings,
   type SearchListing, type SearchSchool,
 } from '../../../components/search/searchModel'
 import { addRecent, loadRecentSearches, saveRecentSearches } from '../../../components/search/recentSearches'
@@ -49,13 +49,15 @@ const schoolKey = (s: SearchSchool) => s.id
 const openListing = (slug: string) => router.push(`/listings/${slug}` as never)
 const openSchool = (id: string) => router.push(`/schools/${id}` as never)
 
-/** The date a listing's row leads with: the deadline, else (for an exam) the exam day. */
-function listingDate(l: SearchListing): number | null {
-  return l.deadline ?? (l.type === 'exam' ? l.examDate : null)
-}
+/** A listing's dates: its deadline and, for an exam, the exam day. */
+const listingDates = (l: SearchListing) =>
+  dateSteps({ deadline: l.deadline, examDate: l.type === 'exam' ? l.examDate : null, resultsDate: null })
 
-function listingBadges(l: SearchListing): BadgeSpec[] {
-  const soon = dateUrgency(listingDate(l))
+/** The date a row leads with: the next one ahead, else the last that passed. */
+const leadDate = (steps: DateStep[]) => nextDateStep(steps) ?? steps.at(-1) ?? null
+
+function listingBadges(l: SearchListing, date: number | null): BadgeSpec[] {
+  const soon = dateUrgency(date)
   const out: BadgeSpec[] = soon ? [soon] : []
   if (l.isVerified) out.push({ label: 'Verified', tone: 'neutral' })
   return out
@@ -164,21 +166,29 @@ export default function SearchScreen() {
     void syncOnLaunch(db).finally(() => setAttempt(a => a + 1))
   }, [db])
 
-  const renderListing = useCallback((l: SearchListing) => (
-    <ListingCard
-      icon={listingDate(l) != null ? undefined : l.type === 'exam' ? GraduationCap1Outlined : CertificateBadge1Outlined}
-      leading={listingDate(l) != null ? <DateTile date={listingDate(l)!} /> : undefined}
-      title={l.title}
-      meta={[l.type === 'scholarship' ? l.provider : null, listingMeta(l)].filter(Boolean).join(' · ')}
-      badges={listingBadges(l)}
-      onPress={() => { remember(query); openListing(l.slug) }}
-      accessibilityHint={l.type === 'exam'
-        ? 'Opens the exam: dates, requirements and mock practice'
-        : 'Opens the scholarship: deadline, eligibility and how to apply'}
-      saved={saved.has(l.slug)}
-      onToggleSave={() => toggleSave(l.slug)}
-    />
-  ), [remember, query, saved, toggleSave])
+  const renderListing = useCallback((l: SearchListing) => {
+    const steps = listingDates(l)
+    const lead = leadDate(steps)
+    // Exams and scholarships share these lists, so the line says what the tile's day is.
+    const kind = lead ? (lead.key === 'exam' ? 'Exam day' : 'Deadline') : l.type === 'exam' ? 'Exam date TBA' : null
+    return (
+      <ListingCard
+        icon={lead ? undefined : l.type === 'exam' ? 'school' : 'scholarship'}
+        leading={lead ? <DateTile date={lead.date} /> : undefined}
+        title={l.title}
+        spoken={steps.map(s => `${s.label} ${fmtShortDate(s.date)}`).join(', ')}
+        meta={[kind, l.type === 'scholarship' ? l.provider : null].filter(Boolean).join(' · ')}
+        source={officialSourceLine(l.externalUrl)}
+        badges={listingBadges(l, lead?.date ?? null)}
+        onPress={() => { remember(query); openListing(l.slug) }}
+        accessibilityHint={l.type === 'exam'
+          ? 'Opens the exam: dates, requirements and mock practice'
+          : 'Opens the scholarship: deadline, eligibility and how to apply'}
+        saved={saved.has(l.slug)}
+        onToggleSave={() => toggleSave(l.slug)}
+      />
+    )
+  }, [remember, query, saved, toggleSave])
 
   const renderSchool = useCallback((s: SearchSchool) => (
     <ListingCard
@@ -213,7 +223,7 @@ export default function SearchScreen() {
     body = (
       <View testID="search-offline">
         <EmptyState
-          icon={<Lineicons icon={Globe1Outlined} size={26} color={t.textSecondary} />}
+          icon={<AppIcon name="globe" size={26} color={t.textSecondary} />}
           title="You're offline"
           body="Search runs on this device once the catalog has downloaded. Connect to the internet, then try again."
           actionLabel="Try again"
@@ -232,8 +242,7 @@ export default function SearchScreen() {
                 <InsetRow
                   key={r}
                   title={r}
-                  icon={Search1Outlined}
-                  iconTone="neutral"
+                  icon="search"
                   onPress={() => setQuery(r)}
                   accessibilityLabel={`Search again for ${r}`}
                 />
@@ -243,13 +252,13 @@ export default function SearchScreen() {
         ) : null}
         {upcoming.length > 0 ? (
           <View>
-            <SectionHeader title="Coming up" subtitle="The nearest deadlines and exam dates" />
+            <SectionHeader title="Coming up" />
             <StaticGrid items={upcoming} keyExtractor={listingKey} renderItem={renderListing} />
           </View>
         ) : null}
         {recent.length === 0 && upcoming.length === 0 ? (
           <EmptyState
-            icon={<Lineicons icon={Search1Outlined} size={26} color={t.textSecondary} />}
+            icon={<AppIcon name="search" size={26} color={t.textSecondary} />}
             title="Search the catalog"
             body="Find a school, a scholarship or an entrance exam by name, place or acronym."
           />
@@ -268,7 +277,7 @@ export default function SearchScreen() {
         />
         {upcoming.length > 0 ? (
           <View>
-            <SectionHeader title="Coming up" subtitle="The nearest deadlines and exam dates" />
+            <SectionHeader title="Coming up" />
             <StaticGrid items={upcoming} keyExtractor={listingKey} renderItem={renderListing} />
           </View>
         ) : null}

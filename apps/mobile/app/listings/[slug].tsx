@@ -1,12 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import { View, Linking } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams, router } from 'expo-router'
 import { eq } from 'drizzle-orm'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import {
-  Bookmark1Outlined, Bell1Outlined, Pencil1Outlined, ArrowAngularTopRightOutlined,
-  GraduationCap1Outlined, HourglassOutlined, FileQuestionOutlined, CheckCircle1Outlined, Globe1Outlined,
+  Bookmark1Outlined, ArrowAngularTopRightOutlined, HourglassOutlined, FileQuestionOutlined, CheckCircle1Outlined,
 } from '@lineiconshq/free-icons'
 import { useDb } from '../../hooks/useDb'
 import { useFirstDownload } from '../../hooks/useFirstDownload'
@@ -16,7 +14,8 @@ import { listings as listingsTable, resultWatches } from '../../db/schema'
 import { useTheme } from '../../theme/ThemeContext'
 import { RequirementsChecklist } from '../../components/RequirementsChecklist'
 import { SuggestDateCorrectionModal } from '../../components/SuggestDateCorrectionModal'
-import { ScreenScroll } from '../../components/ui/ScreenScroll'
+import { AppIcon } from '../../components/icons/AppIcon'
+import { Screen } from '../../components/ui/Screen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Chip } from '../../components/ui/Chip'
@@ -31,9 +30,10 @@ import { Text } from '../../components/ui/Text'
 import { decorative, focusRing } from '../../components/ui/a11y'
 import { LargeTitleHeader } from '../../components/navigation/LargeTitleHeader'
 import { DetailTopBar } from '../../components/explore/DetailTopBar'
+import { DateHero } from '../../components/explore/DateHero'
 import { Disclosure } from '../../components/explore/Disclosure'
 import { externalLinkProps } from '../../components/explore/externalLink'
-import { daysUntilDate, fmtLongDate, matchBadge, relativeDay, sourceHost } from '../../components/explore/exploreModel'
+import { dateSteps, daysUntilDate, matchBadge, sourceHost } from '../../components/explore/exploreModel'
 import { radius, spacing, weight } from '../../theme/tokens'
 import { getSettings } from '../../services/settings'
 import { listRunnableBlueprints } from '../../services/examBlueprints'
@@ -174,6 +174,8 @@ export default function ListingDetailScreen() {
   // nothing yet (null while unknown, so no button flashes in and out).
   const [practice, setPractice] = useState<'mock' | 'review' | 'none' | null>(null)
   const [showDateCorrection, setShowDateCorrection] = useState(false)
+  // The save message sits above the footer, whatever its height at this text size.
+  const [footerHeight, setFooterHeight] = useState(0)
   const focus = useFocusListings()
   const inFocus = focus.isInFocus(slug)
   const focusPriority = focus.getPriority(slug)
@@ -257,24 +259,21 @@ export default function ListingDetailScreen() {
 
   if (status !== 'ready' || !listing) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
-        <DetailTopBar fallbackHref={fallbackHref} />
-        <ScreenScroll tabBarInset={false}>
-          {status === 'loading' || (status === 'missing' && download === 'checking') ? <DetailSkeleton /> : status === 'error' ? (
-            <ErrorState title="Couldn't load this listing" onRetry={() => setAttempt(a => a + 1)} />
-          ) : download === 'downloading' ? (
-            <StillDownloading title="Getting this listing ready" actionLabel="Back to Explore" onAction={() => router.replace('/explore')} />
-          ) : (
-            <EmptyState
-              icon={<Lineicons icon={FileQuestionOutlined} size={26} color={t.textSecondary} />}
-              title="We couldn't find this listing"
-              body="It may have been removed or renamed since your last sync."
-              actionLabel="Back to Explore"
-              onAction={() => router.replace('/explore')}
-            />
-          )}
-        </ScreenScroll>
-      </SafeAreaView>
+      <Screen width={twoUp ? 'wide' : 'reading'} header={<DetailTopBar bare fallbackHref={fallbackHref} />}>
+        {status === 'loading' || (status === 'missing' && download === 'checking') ? <DetailSkeleton /> : status === 'error' ? (
+          <ErrorState title="Couldn't load this listing" onRetry={() => setAttempt(a => a + 1)} />
+        ) : download === 'downloading' ? (
+          <StillDownloading title="Getting this listing ready" actionLabel="Back to Explore" onAction={() => router.replace('/explore')} />
+        ) : (
+          <EmptyState
+            icon={<Lineicons icon={FileQuestionOutlined} size={26} color={t.textSecondary} />}
+            title="We couldn't find this listing"
+            body="It may have been removed or renamed since your last sync."
+            actionLabel="Back to Explore"
+            onAction={() => router.replace('/explore')}
+          />
+        )}
+      </Screen>
     )
   }
 
@@ -283,7 +282,6 @@ export default function ListingDetailScreen() {
   const isExam = listing.type === 'exam'
   const keyDate = isExam ? (listing.examDate ?? listing.deadline) : (listing.deadline ?? listing.examDate)
   const daysLeft = daysUntilDate(keyDate)
-  const when = relativeDay(keyDate)
   const requirements = parseJson<unknown[]>(listing.requirements, []).map(String)
   const meta = isScholarship ? parseJson<Record<string, unknown>>(listing.scholarshipMeta, {}) : {}
   const otherBenefits: string[] = Array.isArray(meta.other_benefits) ? (meta.other_benefits as unknown[]).map(String) : []
@@ -299,18 +297,16 @@ export default function ListingDetailScreen() {
     : listing.monthlyStipend != null ? `${peso(listing.monthlyStipend)} monthly stipend`
     : otherBenefits[0] ?? preview(listing.coverage)
 
-  const dateLabel = isExam ? 'Exam date' : 'Application deadline'
-  const countdownName = isExam ? 'Exam' : 'Deadline'
-
   // ── Blocks ──────────────────────────────────────────────────────────────────
 
   const hero = (
     <View style={{ gap: spacing.xs }}>
       <LargeTitleHeader
         testID="listing-title"
+        collapses={false}
         eyebrow={isExam ? 'Entrance exam' : 'Scholarship'}
         title={listing.title}
-        subtitle={[listing.provider, listing.region].filter(Boolean).join(' · ') || undefined}
+        subtitle={listing.provider || undefined}
       />
       {listing.status && listing.status !== 'active' && !(listing.status === 'upcoming' && daysLeft != null && daysLeft < 0) ? (
         <Badge label={listing.status.charAt(0).toUpperCase() + listing.status.slice(1)} tone="warning" />
@@ -318,56 +314,30 @@ export default function ListingDetailScreen() {
     </View>
   )
 
-  // 1. Dates first (exact, with their source), 2. eligibility — the two facts a student decides on.
+  // 1. The next date, 2. where it comes from and who it is for: what a student decides on.
   const keyFacts = (
     <View testID="listing-key-facts" style={{ gap: spacing.lg }}>
-      {daysLeft != null && daysLeft >= 0 && when ? (
-        <View
-          accessible
-          accessibilityLabel={daysLeft === 0 ? `${countdownName} is today` : `${countdownName} ${when.toLowerCase()}`}
-          style={{ paddingHorizontal: spacing.lg }}
-        >
-          <Text role="title2" color={daysLeft <= 7 ? t.warningStrong : t.textPrimary} style={{ fontVariant: ['tabular-nums'] }}>
-            {when}
-          </Text>
-        </View>
-      ) : daysLeft != null ? (
-        <View style={{ paddingHorizontal: spacing.lg }}>
-          <Badge label={isExam ? 'This exam date has passed' : 'The deadline has passed'} tone="neutral" />
-        </View>
-      ) : null}
+      <DateHero steps={dateSteps(listing)} isExam={isExam} />
 
-      <InsetGroup inset={false} testID="listing-dates">
-        {keyDate ? <InsetRow title={dateLabel} subtitle={fmtLongDate(keyDate)} /> : null}
-        {isExam && listing.deadline && listing.examDate ? (
-          <InsetRow title="Application deadline" subtitle={fmtLongDate(listing.deadline)} />
-        ) : null}
-        {listing.resultsDate ? <InsetRow title="Results expected" subtitle={fmtLongDate(listing.resultsDate)} /> : null}
-        {!keyDate ? <InsetRow title="Dates to be announced" /> : null}
+      <InsetGroup inset={false} testID="listing-facts">
         {host ? (
           <InsetRow
             testID="listing-source"
-            icon={Globe1Outlined}
-            iconTone="neutral"
+            icon="globe"
             title={`Official site: ${host}`}
             accessibilityRole="link"
             accessibilityLabel={`Official site: ${host}, opens in your browser`}
             onPress={() => { Linking.openURL(listing.externalUrl).catch(() => { /* no handler for the link */ }) }}
           />
         ) : null}
-        <InsetRow
-          icon={Pencil1Outlined}
-          iconTone="neutral"
-          title="Suggest a date correction"
-          onPress={() => setShowDateCorrection(true)}
-        />
+        <InsetRow icon="school" title="Open to" subtitle={listing.region || 'Students nationwide'} />
       </InsetGroup>
 
-      <View style={{ gap: spacing.sm }}>
-        <Text role="footnote" color={t.textSecondary} style={[weight('600'), { paddingHorizontal: spacing.lg }]}>Eligibility</Text>
-        <View style={{ backgroundColor: t.surface, borderRadius: radius.group, borderCurve: 'continuous', padding: spacing.lg, gap: spacing.sm }}>
-          {isScholarship ? (
-            match && matchResult && !profileIncomplete ? (
+      {isScholarship ? (
+        <View style={{ gap: spacing.sm }}>
+          <Text role="footnote" color={t.textSecondary} style={[weight('600'), { paddingHorizontal: spacing.lg }]}>Eligibility</Text>
+          <View style={{ backgroundColor: t.surface, borderRadius: radius.group, borderCurve: 'continuous', padding: spacing.lg, gap: spacing.sm }}>
+            {match && matchResult && !profileIncomplete ? (
               <View style={{ gap: spacing.sm }}>
                 <Badge label={match.label} tone={match.tone} />
                 {matchResult.reasons.slice(0, 2).map(r => <Bullet key={r} color={t.textSecondary}>{r}</Bullet>)}
@@ -394,49 +364,42 @@ export default function ListingDetailScreen() {
                 </Text>
                 <Button label="Complete profile" variant="secondary" size="sm" onPress={() => router.push('/profile/scholarship-info')} />
               </View>
-            )
-          ) : (
-            <View>
-              <FactRow label="Open to" value={listing.region || 'Students nationwide'} />
-              {listing.provider ? <FactRow label="Given by" value={listing.provider} /> : null}
-            </View>
-          )}
-          {isScholarship && obligation > 0 ? (
-            <View
-              style={{
-                flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start',
-                padding: spacing.md, borderRadius: radius.field, backgroundColor: t.warningSurface,
-              }}
-            >
-              <View {...decorative} style={{ marginTop: 2 }}>
-                <Lineicons icon={HourglassOutlined} size={16} color={t.warningStrong} />
+            )}
+            {obligation > 0 ? (
+              <View
+                style={{
+                  flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start',
+                  padding: spacing.md, borderRadius: radius.field, backgroundColor: t.warningSurface,
+                }}
+              >
+                <View {...decorative} style={{ marginTop: 2 }}>
+                  <Lineicons icon={HourglassOutlined} size={16} color={t.warningStrong} />
+                </View>
+                <Text role="footnote" color={t.warningStrong} style={{ flex: 1 }}>
+                  Requires {obligation} year{obligation === 1 ? '' : 's'} of service after graduation.
+                </Text>
               </View>
-              <Text role="footnote" color={t.warningStrong} style={{ flex: 1 }}>
-                Requires {obligation} year{obligation === 1 ? '' : 's'} of service after graduation.
-              </Text>
-            </View>
-          ) : null}
+            ) : null}
+          </View>
         </View>
-      </View>
+      ) : null}
     </View>
   )
 
-  // 3. One primary action, then the save action (Focus).
+  // 3. The one primary action, held in the footer; saving (Focus) stays in the page.
   const primary = isExam ? (
     practice === 'mock' ? (
       <Button
         testID="primary-action"
         label="Take a mock exam"
         size="lg"
-        fullWidth={!twoUp}
-        icon={<Lineicons icon={GraduationCap1Outlined} size={18} color={t.textInverse} />}
+        fullWidth
+        icon={<AppIcon name="mock" size={20} color={t.textInverse} />}
         onPress={() => router.push(`/practice/exam/${slug}`)}
       />
     ) : practice === 'review' ? (
       // The exam's chooser: topic review now, with "Mock exam coming soon".
-      <Button testID="primary-action" label="Practise for this exam" size="lg" fullWidth={!twoUp} onPress={() => router.push(`/practice/start/${slug}`)} />
-    ) : practice === 'none' ? (
-      <Text role="footnote" color={t.textSecondary}>Practice coming soon</Text>
+      <Button testID="primary-action" label="Practise for this exam" size="lg" fullWidth onPress={() => router.push(`/practice/start/${slug}`)} />
     ) : null
   ) : listing.externalUrl ? (
     <PrimaryLinkButton label="Apply on the official site" url={listing.externalUrl} />
@@ -444,7 +407,6 @@ export default function ListingDetailScreen() {
 
   const actions = (
     <View testID="listing-actions" style={{ gap: spacing.sm }}>
-      {primary}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         <Button
           label={inFocus ? `In Focus #${focusPriority}` : 'Add to Focus'}
@@ -459,18 +421,19 @@ export default function ListingDetailScreen() {
             label={watchingResults ? 'Watching results' : 'Watch results'}
             accessibilityHint={watchingResults ? 'Stops tracking this exam in the Results Tracker' : 'Adds this exam to the Results Tracker'}
             variant="ghost"
-            icon={<Lineicons icon={Bell1Outlined} size={16} color={t.accentText} />}
+            icon={<AppIcon name="bell" size={18} color={t.accentText} />}
             onPress={() => { void toggleResultWatch() }}
           />
         ) : null}
       </View>
+      {isExam && practice === 'none' ? <Text role="footnote" color={t.textSecondary}>Practice coming soon</Text> : null}
     </View>
   )
 
   const requirementsBlock = requirements.length > 0 ? (
     <View>
       <SectionHeader title={`Requirements (${acquiredCount}/${requirements.length})`} subtitle="Tick each document as you get it" />
-      <RequirementsChecklist listingSlug={slug} requirements={requirements} onAcquiredCountChange={setAcquiredCount} />
+      <RequirementsChecklist listingSlug={slug} requirements={requirements} onAcquiredCountChange={setAcquiredCount} collapsible />
     </View>
   ) : null
 
@@ -520,13 +483,20 @@ export default function ListingDetailScreen() {
         </Disclosure>
       ) : null}
 
-      <View style={{ borderTopWidth: 1, borderTopColor: t.divider, paddingTop: spacing.lg, gap: spacing.sm }}>
+      <View style={{ paddingTop: spacing.lg, gap: spacing.sm }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
           <Badge label={listing.isVerified ? 'Verified' : 'Unverified'} tone={listing.isVerified ? 'success' : 'neutral'} />
           <Text role="caption" color={t.textSecondary} style={{ flex: 1, minWidth: 180 }}>
             {listing.provider ? `Iskotify isn’t affiliated with or endorsed by ${listing.provider}. ` : ''}Details change every year. Check the official site before you apply.
           </Text>
         </View>
+        <Button
+          label="Suggest a date correction"
+          variant="ghost"
+          size="sm"
+          onPress={() => setShowDateCorrection(true)}
+          style={{ marginLeft: -spacing.lg }}
+        />
       </View>
     </View>
   )
@@ -541,9 +511,19 @@ export default function ListingDetailScreen() {
   )
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
-      <DetailTopBar fallbackHref={fallbackHref} />
-      <ScreenScroll tabBarInset={false} contentContainerStyle={{ paddingTop: 0 }}>
+    <View style={{ flex: 1 }}>
+      <Screen
+        width={twoUp ? 'wide' : 'reading'}
+        header={<DetailTopBar bare fallbackHref={fallbackHref} />}
+        footer={primary ? (
+          <View
+            onLayout={e => setFooterHeight(e.nativeEvent.layout.height)}
+            style={{ width: '100%', maxWidth: 480, alignSelf: 'center' }}
+          >
+            {primary}
+          </View>
+        ) : undefined}
+      >
         {twoUp ? (
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xxl }}>
             <View style={{ flex: 3, minWidth: 0 }}>{main}</View>
@@ -555,14 +535,16 @@ export default function ListingDetailScreen() {
             {details}
           </View>
         )}
-      </ScreenScroll>
+      </Screen>
 
       <SuggestDateCorrectionModal
         visible={showDateCorrection}
         onClose={() => setShowDateCorrection(false)}
         listingSlug={slug}
       />
-      <Snackbar message={saveMessage} onDismiss={dismissSaveMessage} aboveTabBar={false} />
-    </SafeAreaView>
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: primary ? footerHeight + spacing.md : 0 }}>
+        <Snackbar message={saveMessage} onDismiss={dismissSaveMessage} aboveTabBar={false} />
+      </View>
+    </View>
   )
 }

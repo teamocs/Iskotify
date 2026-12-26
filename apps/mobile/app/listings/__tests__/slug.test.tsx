@@ -1,6 +1,6 @@
 import React from 'react'
 import { Linking } from 'react-native'
-import { act, render, screen, fireEvent } from '@testing-library/react-native'
+import { act, render, screen, fireEvent, within } from '@testing-library/react-native'
 import ListingDetailScreen from '../[slug]'
 import { aria } from '../../../test-utils/aria'
 import { countPrimaryActions } from '../../../test-utils/primaryActions'
@@ -19,11 +19,6 @@ jest.mock('expo-router', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: any) => children,
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
-}))
-
-// ── ScreenScroll (just render children) ───────────────────────────────────
-jest.mock('../../../components/ui/ScreenScroll', () => ({
-  ScreenScroll: ({ children }: any) => children,
 }))
 
 // ── RequirementsChecklist ─────────────────────────────────────────────────
@@ -227,6 +222,71 @@ describe('ListingDetailScreen — exam', () => {
     render(<ListingDetailScreen />)
     await screen.findByRole('button', { name: 'Take a mock exam' })
     expect(countPrimaryActions(screen.UNSAFE_root)).toBe(1)
+    // Always in reach: it sits in the footer, not in the scrolling page.
+    expect(within(screen.getByTestId('screen-footer')).getByRole('button', { name: 'Take a mock exam' })).toBeTruthy()
+  })
+
+  it('says who it is open to once, in one row', async () => {
+    render(<ListingDetailScreen />)
+    await screen.findByTestId('listing-key-facts')
+    expect(screen.getAllByText('Open to')).toHaveLength(1)
+    expect(screen.getAllByText('National')).toHaveLength(1)
+    expect(screen.queryByText('Eligibility')).toBeNull()
+  })
+
+  describe('the dates', () => {
+    const open = async (over: Record<string, unknown>) => {
+      const { useDb } = require('../../../hooks/useDb')
+      useDb.mockReturnValue(makeDb({ ...BASE_EXAM_LISTING, ...over }))
+      render(<ListingDetailScreen />)
+      return within(await screen.findByTestId('date-hero'))
+    }
+
+    it('counts down to the next one: the deadline while it is open, with exam and results on the timeline', async () => {
+      const hero = await open({ deadline: Date.now() + 10 * DAY, resultsDate: Date.now() + 120 * DAY })
+      expect(hero.getByText('In 10 days')).toBeTruthy()
+      expect(hero.getByText('Application deadline')).toBeTruthy()
+      expect(hero.getAllByTestId(/^date-step-/).map(s => s.props.testID)).toEqual(['date-step-apply', 'date-step-exam', 'date-step-results'])
+      expect(hero.queryByText('Passed')).toBeNull()
+    })
+
+    it('after the deadline it counts down to the exam, and marks the deadline Passed', async () => {
+      const hero = await open({ deadline: Date.now() - 10 * DAY })
+      expect(hero.getByText('In 30 days')).toBeTruthy()
+      expect(within(hero.getByTestId('date-step-apply')).getByText('Passed')).toBeTruthy()
+      expect(within(hero.getByTestId('date-step-exam')).queryByText('Passed')).toBeNull()
+      expect(hero.queryByTestId('date-step-results')).toBeNull()
+    })
+
+    it('a single date needs no timeline', async () => {
+      const hero = await open({})
+      expect(hero.queryByTestId('date-timeline')).toBeNull()
+    })
+
+    it('a deadline alone is never called the exam date', async () => {
+      const hero = await open({ examDate: null, deadline: Date.now() + 10 * DAY })
+      expect(hero.getByText('Application deadline')).toBeTruthy()
+      expect(hero.queryByText('Exam date')).toBeNull()
+      expect(hero.getByText('Exam date to be announced')).toBeTruthy()
+    })
+
+    it('says a passed exam date plainly, with no countdown', async () => {
+      const hero = await open({ examDate: Date.now() - 3 * DAY })
+      expect(hero.getByText('This exam date has passed')).toBeTruthy()
+      expect(hero.queryByText(/ago|In \d/)).toBeNull()
+    })
+
+    it('with no dates at all it says so', async () => {
+      const hero = await open({ examDate: null })
+      expect(hero.getByText('Dates to be announced')).toBeTruthy()
+    })
+  })
+
+  it('the date correction is a quiet link after the details', async () => {
+    render(<ListingDetailScreen />)
+    await screen.findByRole('button', { name: 'Suggest a date correction' })
+    const order = textOrder()
+    expect(order.indexOf('"Suggest a date correction"')).toBeGreaterThan(order.indexOf('affiliated with or endorsed'))
   })
 
   it('puts the key facts BEFORE the actions, and actions before About', async () => {
