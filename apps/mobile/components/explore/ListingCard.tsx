@@ -2,6 +2,7 @@ import { memo, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { ChevronLeftOutlined } from '@lineiconshq/free-icons'
+import { Glyph, type IconSource } from '../icons/Glyph'
 import { useTheme } from '../../theme/ThemeContext'
 import { layout, radius, spacing } from '../../theme/tokens'
 import { Badge } from '../ui/Badge'
@@ -11,11 +12,10 @@ import { decorative, focusRing } from '../ui/a11y'
 import { SaveButton } from './SaveButton'
 import type { BadgeSpec } from './exploreModel'
 
-type IconData = Parameters<typeof Lineicons>[0]['icon']
 
 interface Props {
   /** Lineicons icon naming the kind of thing (exam, scholarship, course…). Decorative. */
-  icon?: IconData
+  icon?: IconSource
   /** A leading node in place of the icon tile (a school's LogoTile, a DateTile). Decorative. */
   leading?: ReactNode
   title: string
@@ -57,7 +57,7 @@ export const ListingCard = memo(function ListingCard({
         backgroundColor: t.surface2, alignItems: 'center', justifyContent: 'center',
       }}
     >
-      <Lineicons icon={icon} size={20} color={t.textSecondary} />
+      <Glyph icon={icon} size={20} color={t.textSecondary} />
     </View>
   ) : null)
 

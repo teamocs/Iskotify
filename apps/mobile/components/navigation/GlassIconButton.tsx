@@ -1,15 +1,14 @@
 import type { RefObject } from 'react'
 import { Pressable, View } from 'react-native'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
+import { Glyph, type IconSource } from '../icons/Glyph'
 import { useTheme } from '../../theme/ThemeContext'
 import { layout } from '../../theme/tokens'
 import { Glass } from '../ui/Glass'
 import { decorative, focusRing, type WebPressableState } from '../ui/a11y'
 
-type IconData = Parameters<typeof Lineicons>[0]['icon']
 
 export interface GlassIconButtonProps {
-  icon: IconData
+  icon: IconSource
   /** Required: an icon-only control is unnamed without it. */
   accessibilityLabel: string
   onPress: () => void
@@ -59,7 +58,7 @@ export function GlassIconButton({
     >
       <Glass variant="button" blurTarget={blurTarget} style={{ width: VISUAL, height: VISUAL, alignItems: 'center', justifyContent: 'center' }}>
         <View {...decorative}>
-          <Lineicons icon={icon} size={20} color={iconColor ?? t.textPrimary} />
+          <Glyph icon={icon} size={20} color={iconColor ?? t.textPrimary} />
         </View>
       </Glass>
     </Pressable>

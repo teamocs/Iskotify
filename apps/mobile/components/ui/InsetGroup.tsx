@@ -2,6 +2,7 @@ import { Children, Fragment, createContext, isValidElement, useContext, type Rea
 import { StyleSheet, Switch, View, type StyleProp, type ViewStyle } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { ChevronLeftOutlined } from '@lineiconshq/free-icons'
+import { Glyph, type IconSource } from '../icons/Glyph'
 import { useTheme } from '../../theme/ThemeContext'
 import { layout, radius, spacing, type Theme } from '../../theme/tokens'
 import { pagePadding, useBreakpoint } from '../../hooks/useBreakpoint'
@@ -9,7 +10,6 @@ import { decorative, focusRing, heading } from './a11y'
 import { PressableScale } from './Pressable'
 import { Text } from './Text'
 
-type IconData = Parameters<typeof Lineicons>[0]['icon']
 
 // ── Position in a group ─────────────────────────────────────────────────────
 // A row draws its separator only inside a group and never under the last row.
@@ -43,7 +43,7 @@ const SOLID: Record<IconTileTone, keyof Theme> = {
 }
 
 export interface IconTileProps {
-  icon: IconData
+  icon: IconSource
   /** Default `accent`. */
   tone?: IconTileTone
   /** A solid tone fill with a white glyph instead of the tinted default. */
@@ -65,7 +65,7 @@ export function IconTile({ icon, tone = 'accent', solid }: IconTileProps) {
         backgroundColor: bg, alignItems: 'center', justifyContent: 'center',
       }}
     >
-      <Lineicons icon={icon} size={18} color={fg} />
+      <Glyph icon={icon} size={18} color={fg} />
     </View>
   )
 }
@@ -135,7 +135,7 @@ export interface InsetRowProps {
   /** Second line, textSecondary. */
   subtitle?: string
   /** A 30pt IconTile glyph. */
-  icon?: IconData
+  icon?: IconSource
   iconTone?: IconTileTone
   iconSolid?: boolean
   /** Any other leading node (Avatar). Decorative for screen readers. */
