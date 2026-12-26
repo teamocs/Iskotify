@@ -1,8 +1,9 @@
 import { View, Text, Pressable } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { Layers1Outlined, Trash3Outlined, ChevronLeftOutlined } from '@lineiconshq/free-icons'
+import { Trash3Outlined, ChevronLeftOutlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing, iosTextStyle } from '../../theme/tokens'
+import { AppIcon } from '../icons/AppIcon'
 import { Badge } from '../ui/Badge'
 import { decorative, focusRing, type WebPressableState } from '../ui/a11y'
 
@@ -40,9 +41,7 @@ export function DeckRow({ name, subtitle, dueCount, onOpen, onDelete }: Props) {
           ]
         }}
       >
-        <View {...decorative} style={{ width: 36, height: 36, borderRadius: radius.button, backgroundColor: t.surface2, alignItems: 'center', justifyContent: 'center' }}>
-          <Lineicons icon={Layers1Outlined} size={18} color={t.accentText} />
-        </View>
+        <View {...decorative}><AppIcon name="flashcards" size={28} /></View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={iosTextStyle('headline', t.textPrimary)} numberOfLines={2} maxFontSizeMultiplier={2}>{name}</Text>
           <Text style={iosTextStyle('footnote', t.textSecondary)} numberOfLines={1} maxFontSizeMultiplier={2}>{subtitle}</Text>

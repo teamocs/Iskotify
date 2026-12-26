@@ -1,6 +1,6 @@
 import { View } from 'react-native'
 import { router } from 'expo-router'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
+import { AppIcon } from '../components/icons/AppIcon'
 import { InfoPage, InfoSection, Prose } from '../components/info/InfoPage'
 import { Disclosure } from '../components/explore/Disclosure'
 import { Button } from '../components/ui/Button'
@@ -97,7 +97,7 @@ function TourEntry() {
               backgroundColor: i === 0 ? t.accent : t.surface, alignItems: 'center', justifyContent: 'center',
             }}
           >
-            <Lineicons icon={d.icon} size={20} color={i === 0 ? t.textInverse : t.accentText} />
+            <AppIcon name={d.icon} size={20} color={i === 0 ? t.textInverse : t.accentText} />
           </View>
         ))}
       </View>

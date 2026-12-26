@@ -1,8 +1,6 @@
 import { View } from 'react-native'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { FileQuestionOutlined, StopwatchOutlined } from '@lineiconshq/free-icons'
-import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing } from '../../theme/tokens'
+import { AppIcon } from '../icons/AppIcon'
 import { Screen } from '../ui/Screen'
 import { Skeleton } from '../ui/Skeleton'
 import { EmptyState } from '../ui/EmptyState'
@@ -52,11 +50,10 @@ interface EmptyProps {
 
 /** Nothing to practise here: say why, and offer one way back. */
 export function SessionEmpty({ title, body, fallbackHref = '/practice', icon, actionLabel = 'Back to Practice' }: EmptyProps) {
-  const { theme: t } = useTheme()
   return (
     <Frame fallbackHref={fallbackHref}>
       <EmptyState
-        icon={icon ?? <Lineicons icon={FileQuestionOutlined} size={24} color={t.textSecondary} />}
+        icon={icon ?? <AppIcon name="mock" />}
         title={title}
         body={body}
         actionLabel={actionLabel}
@@ -77,11 +74,10 @@ export function SessionDownloading({ fallbackHref = '/practice', actionLabel = '
 
 /** The questions arrived while the student waited: a timed run starts on their tap, never by itself. */
 export function SessionReady({ title, fallbackHref, onStart }: { title: string; fallbackHref: string; onStart: () => void }) {
-  const { theme: t } = useTheme()
   return (
     <Frame fallbackHref={fallbackHref}>
       <EmptyState
-        icon={<Lineicons icon={StopwatchOutlined} size={24} color={t.textSecondary} />}
+        icon={<AppIcon name="sprint" />}
         title={title}
         body="The clock starts when you tap Start."
         actionLabel="Start"

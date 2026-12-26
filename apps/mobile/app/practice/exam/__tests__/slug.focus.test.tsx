@@ -1,7 +1,7 @@
 import React from 'react'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native'
 import { pressSubmit } from '../../../../test-utils/submitRun'
-import { Alert } from 'react-native'
+import { Alert, ScrollView } from 'react-native'
 import BlueprintExam from '../[slug]'
 import type { ExamBlueprint } from '../../../../services/examBlueprints'
 import type { RawUpcatQuestion } from '../../../../utils/upcatExam'
@@ -123,6 +123,46 @@ describe('BlueprintExam focus mode (redesign M2)', () => {
       expect(screen.getByRole('button', { name: /Study Sprint/ })).toBeTruthy()
     })
 
+    it('keeps both starts below the scroll, the acronym as the title and the full name under it', async () => {
+      render(<BlueprintExam />)
+      await waitFor(() => expect(screen.getByText('Full Mock')).toBeTruthy())
+      const footer = within(screen.getByTestId('screen-footer'))
+      expect(footer.getByRole('button', { name: 'Full Mock' })).toBeTruthy()
+      expect(footer.getByRole('button', { name: /Study Sprint/ })).toBeTruthy()
+      expect(screen.getByRole('header', { name: 'TM' })).toBeTruthy()
+      expect(screen.getByText('Test Mock')).toBeTruthy()
+    })
+
+    it('folds structure, cut-offs and scoring; the rules stay in one line', async () => {
+      mockGetExamBlueprint.mockResolvedValue({
+        ...BLUEPRINT, hasGuessingPenalty: true, mechanicsNote: 'No calculators. Shade one answer.',
+        courseNotes: [{ courseCluster: 'Engineering', note: 'About 2.2 in past years.', minPercentile: null }],
+      })
+      render(<BlueprintExam />)
+      await waitFor(() => expect(screen.getByText('Full Mock')).toBeTruthy())
+      expect(screen.getByText('Wrong −0.25 · Blank 0 · No calculator')).toBeTruthy()
+      expect(screen.getByLabelText('A wrong answer takes off 0.25. A blank counts as 0. No calculator.')).toBeTruthy()
+      expect(screen.getByText('1 section')).toBeTruthy()
+      for (const hidden of [/^2 items/, 'About 2.2 in past years.', /Shade one answer/]) expect(screen.queryByText(hidden)).toBeNull()
+
+      fireEvent.press(screen.getByRole('button', { name: 'Structure' }))
+      expect(screen.getByText(/^2 items/)).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: 'Course cut-offs' }))
+      expect(screen.getByText('Historical figures for context, not a prediction')).toBeTruthy()
+      expect(screen.getByText('About 2.2 in past years.')).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: 'Scoring and rules' }))
+      expect(screen.getByText(/Shade one answer/)).toBeTruthy()
+      expect(screen.getByText(/Wrong answers deduct 0\.25; blanks are 0\./)).toBeTruthy()
+    })
+
+    it('shows no scoring or cut-off row when the exam has nothing to say there', async () => {
+      render(<BlueprintExam />)
+      await waitFor(() => expect(screen.getByText('Full Mock')).toBeTruthy())
+      expect(screen.queryByRole('button', { name: 'Scoring and rules' })).toBeNull()
+      expect(screen.queryByRole('button', { name: /cut-offs/i })).toBeNull()
+      expect(screen.queryByText(/^Wrong /)).toBeNull()
+    })
+
     it('has a named back control', async () => {
       render(<BlueprintExam />)
       await waitFor(() => expect(screen.getByText('Full Mock')).toBeTruthy())
@@ -227,6 +267,47 @@ describe('BlueprintExam focus mode (redesign M2)', () => {
       expect(screen.getByText('2 of 2 correct')).toBeTruthy()
     })
 
+    async function finishWith(over: Partial<ExamBlueprint>) {
+      mockGetExamBlueprint.mockResolvedValue({ ...BLUEPRINT, ...over })
+      await startExam()
+      fireEvent.press(screen.getByRole('radio', { name: '1' }))
+      fireEvent.press(screen.getByRole('button', { name: 'All questions' }))
+      await pressSubmit(/submit exam/i)
+      await screen.findByRole('header', { name: 'Mock complete.' })
+    }
+
+    it('keeps the penalty figure, the scoring note and past cut-offs under "About this score"', async () => {
+      await finishWith({
+        hasGuessingPenalty: true, scoringNote: 'Raw score only.',
+        courseNotes: [{ courseCluster: 'Engineering', note: 'About 2.2 in past years.', minPercentile: null }],
+      })
+      expect(screen.queryByText(/Penalty-adjusted/)).toBeNull()
+      fireEvent.press(screen.getByRole('button', { name: 'About this score' }))
+      expect(screen.getByText('Penalty-adjusted: -0.25')).toBeTruthy()
+      expect(screen.getByText('Raw score only.')).toBeTruthy()
+      expect(screen.getByText('Historical figures for context, not a prediction')).toBeTruthy()
+      expect(screen.getByText('About 2.2 in past years.')).toBeTruthy()
+    })
+
+    it('has no "About this score" when there is nothing in it, and puts the next step before the breakdown', async () => {
+      await finishWith({})
+      expect(screen.queryByRole('button', { name: 'About this score' })).toBeNull()
+      const page = JSON.stringify(screen.toJSON())
+      expect(page.indexOf('results-score-card')).toBeLessThan(page.indexOf('Review 1 answer'))
+      expect(page.indexOf('Review 1 answer')).toBeLessThan(page.indexOf('By skill'))
+    })
+
+    it('"Review N answers" opens the review and scrolls the page to it', async () => {
+      const scrollTo = jest.spyOn(ScrollView.prototype as any, 'scrollTo').mockImplementation(() => {})
+      try {
+        await finishWith({})
+        fireEvent(screen.getByRole('button', { name: 'Math, 1 to review' }), 'layout', { nativeEvent: { layout: { x: 0, y: 900, width: 300, height: 400 } } })
+        fireEvent.press(screen.getByRole('button', { name: 'Review 1 answer' }))
+        expect((scrollTo.mock.calls.at(-1)![0] as { y: number }).y).toBeGreaterThanOrEqual(850)
+        expect(screen.getByRole('button', { name: 'Math, 1 to review', expanded: true })).toBeTruthy()
+      } finally { scrollTo.mockRestore() }
+    })
+
     // Review finding (HIGH): react-native-web 0.21 ignores the nested
     // accessibilityState prop, so the accordion's expanded state never reached
     // the DOM. It now travels as aria-expanded.
@@ -261,7 +342,7 @@ describe('BlueprintExam focus mode (redesign M2)', () => {
       expect(primaryActions()).toEqual(['Full Mock'])
       fireEvent.press(screen.getByText('Full Mock'))
       await waitFor(() => expect(screen.getByText('2+2?')).toBeTruthy())
-      expect(primaryActions()).toEqual(['Skip'])
+      expect(primaryActions()).toEqual([]) // Skip is quiet until there is an answer
       fireEvent.press(screen.getByRole('radio', { name: '4' }))
       expect(primaryActions()).toEqual(['Next'])
       fireEvent.press(screen.getByText('Next'))
@@ -282,11 +363,11 @@ describe('BlueprintExam focus mode (redesign M2)', () => {
       expect(Object.assign({}, ...[digits.props.style].flat(Infinity).filter(Boolean)).fontVariant).toEqual(['tabular-nums'])
     })
 
-    it('puts close, the centred subtest and "Question N of M" (tabular), and a review flag on the glass top bar; Report sits under the question', async () => {
+    it('puts close, the section and "Question N of M" (tabular), and a review flag on the glass top bar; Report sits under the question', async () => {
       await startExam()
       const bar = screen.getByTestId('runner-top-bar')
       expect(within(bar).getByRole('button', { name: 'Leave exam' })).toBeTruthy()
-      expect(within(bar).getByText('TM')).toBeTruthy()
+      expect(within(bar).getByText('Math')).toBeTruthy()
       const pos = within(bar).getByText('Question 1 of 2')
       expect(Object.assign({}, ...[pos.props.style].flat(Infinity).filter(Boolean)).fontVariant).toEqual(['tabular-nums'])
       expect(within(bar).getByRole('button', { name: 'Mark for review' })).toBeTruthy()

@@ -4,10 +4,9 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import {
-  GraduationCap1Outlined, CertificateBadge1Outlined, Book1Outlined, Aeroplane1Outlined,
-  SearchMinusOutlined, Globe1Outlined, Funnel1Outlined,
-} from '@lineiconshq/free-icons'
+import { SearchMinusOutlined, Funnel1Outlined } from '@lineiconshq/free-icons'
+import { AppIcon } from '../../components/icons/AppIcon'
+import type { AppIconName } from '../../components/icons/names'
 import { useDb } from '../../hooks/useDb'
 import { useFocusListings } from '../../hooks/useFocusListings'
 import { useSaveToFocus } from '../../hooks/useSaveToFocus'
@@ -16,15 +15,13 @@ import { useCourseTabOptions } from '../../hooks/useCourseTabOptions'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { listings as listingsTable, careerCourses, careerCountries as countriesTable, careerDestinations as destinationsTable } from '../../db/schema'
 import { useTheme } from '../../theme/ThemeContext'
-import { spacing, layout, radius } from '../../theme/tokens'
+import { spacing, layout } from '../../theme/tokens'
 import { SectionHeader } from '../../components/ui/SectionHeader'
-import { Button } from '../../components/ui/Button'
+import { InsetGroup, InsetRow } from '../../components/ui/InsetGroup'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { WebRefreshButton } from '../../components/ui/WebRefreshButton'
 import { Screen } from '../../components/ui/Screen'
-import { Text } from '../../components/ui/Text'
-import { decorative } from '../../components/ui/a11y'
 import { TabHeader } from '../../components/TabHeader'
 import { GlassIconButton } from '../../components/navigation/GlassIconButton'
 import { NewsFeed } from '../../components/explore/NewsFeed'
@@ -124,13 +121,16 @@ function byExamDate(a: ListingRow, b: ListingRow): number {
 
 // "Universities" is labelled "Schools & exams": entrance exams (UPCAT dates,
 // mocks) live in it, so a student looking for an exam finds it here.
-const TAB_LABELS: { key: Tab; label: string }[] = [
-  { key: 'universities', label: 'Schools & exams' },
-  { key: 'scholarships', label: 'Scholarships' },
-  { key: 'courses', label: 'Courses' },
-  { key: 'destinations', label: 'Destinations' },
-  { key: 'news', label: 'News & dates' },
+const TAB_LABELS: { key: Tab; label: string; icon: AppIconName }[] = [
+  { key: 'universities', label: 'Schools & exams', icon: 'school' },
+  { key: 'scholarships', label: 'Scholarships', icon: 'scholarship' },
+  { key: 'courses', label: 'Courses', icon: 'book' },
+  { key: 'destinations', label: 'Destinations', icon: 'globe' },
+  { key: 'news', label: 'News & dates', icon: 'news' },
 ]
+
+/** "National" on every row says nothing: it is spoken, and drawn only when it narrows who can apply. */
+const localRegion = (region: string) => (/^national$/i.test(region.trim()) ? null : region)
 
 
 const listingKey = (l: ListingRow) => l.id
@@ -142,7 +142,7 @@ const openCountry = (code: string) => router.push(`/career/country/${code}` as n
 
 const renderCourse = (opt: CourseTabOption) => (
   <ListingCard
-    icon={Book1Outlined}
+    icon="book"
     title={opt.label}
     onPress={() => openCourse(opt.courseTab)}
     accessibilityHint="Opens the top schools for this course"
@@ -151,7 +151,7 @@ const renderCourse = (opt: CourseTabOption) => (
 
 const renderCountry = (c: CountryWithCount) => (
   <ListingCard
-    icon={Aeroplane1Outlined}
+    icon="globe"
     title={c.name}
     meta={c.courseCount > 0
       ? `${c.region} · ${c.courseCount} course${c.courseCount === 1 ? '' : 's'} in demand`
@@ -459,13 +459,14 @@ export default function ExploreScreen() {
     } else if (p !== null) {
       badges.push({ label: `Focus #${p}`, tone: 'accent' })
     }
-    const when = l.examDate ? `Exam ${fmtShortDate(l.examDate)}` : 'Exam date TBA'
+    const region = localRegion(l.region)
     return (
       <ListingCard
-        icon={l.examDate ? undefined : GraduationCap1Outlined}
+        icon={l.examDate ? undefined : 'school'}
         leading={l.examDate ? <DateTile date={l.examDate} /> : undefined}
         title={l.title}
-        meta={[when, l.region].filter(Boolean).join(' · ')}
+        spoken={[l.examDate ? `Exam ${fmtShortDate(l.examDate)}` : null, region ? null : l.region].filter(Boolean).join(', ')}
+        meta={[l.examDate ? null : 'Exam date TBA', region].filter(Boolean).join(' · ')}
         source={officialSourceLine(l.externalUrl)}
         badges={badges}
         onPress={() => openListing(l.slug)}
@@ -482,13 +483,14 @@ export default function ExploreScreen() {
     if (soon) badges.push(soon)
     const match = matchBadge(matchStatusMap.get(l.id) ?? 'unknown')
     if (match) badges.push(match)
-    const when = l.deadline ? `Apply by ${fmtShortDate(l.deadline)}` : null
+    const region = localRegion(l.region)
     return (
       <ListingCard
-        icon={l.deadline ? undefined : CertificateBadge1Outlined}
+        icon={l.deadline ? undefined : 'scholarship'}
         leading={l.deadline ? <DateTile date={l.deadline} /> : undefined}
         title={l.title}
-        meta={[l.provider, when, l.region].filter(Boolean).join(' · ')}
+        spoken={[l.deadline ? `Apply by ${fmtShortDate(l.deadline)}` : null, region ? null : l.region].filter(Boolean).join(', ')}
+        meta={[l.provider, region].filter(Boolean).join(' · ')}
         source={officialSourceLine(l.externalUrl)}
         badges={badges}
         onPress={() => openListing(l.slug)}
@@ -540,10 +542,10 @@ export default function ExploreScreen() {
           />
         </View>
       ) : null}
-      <SectionHeader title="Entrance exams" subtitle="Each has dates, requirements and practice. Add your targets to Focus." />
+      <SectionHeader title="Entrance exams" subtitle={exams.some(e => e.examDate) ? 'Dates shown are exam days' : undefined} />
       <StaticGrid items={exams} keyExtractor={listingKey} renderItem={renderExam} />
       <View style={{ marginTop: spacing.md }}>
-        <SectionHeader title="All schools" subtitle="Open a school for its entrance exam, courses and tuition" />
+        <SectionHeader title="All schools" />
       </View>
     </View>
   ) : null
@@ -595,6 +597,12 @@ export default function ExploreScreen() {
               subtitle={profileIncomplete ? undefined : `You match ${eligible} of ${scholarshipData.length}`}
             />
           ) : null}
+          {!q && scholarshipData.length > 0 ? (
+            <SectionHeader
+              title="All scholarships"
+              subtitle={scholarshipData.some(l => l.deadline) ? 'Dates shown are application deadlines' : undefined}
+            />
+          ) : null}
         </View>
       )
       body = (
@@ -607,7 +615,7 @@ export default function ExploreScreen() {
           contentContainerStyle={{ paddingBottom: listBottom }}
           ListEmptyComponent={q ? noMatches('a scholarship') : (
             <EmptyState
-              icon={<Lineicons icon={CertificateBadge1Outlined} size={26} color={t.textSecondary} />}
+              icon={<AppIcon name="scholarship" size={26} color={t.textSecondary} />}
               title="No scholarships yet"
               body="Scholarships appear here once the catalog syncs. Pull down, or use Refresh, to check again."
             />
@@ -640,7 +648,7 @@ export default function ExploreScreen() {
           contentContainerStyle={{ paddingBottom: listBottom }}
           ListEmptyComponent={query.trim() ? noMatches('a course') : (
             <EmptyState
-              icon={<Lineicons icon={Book1Outlined} size={26} color={t.textSecondary} />}
+              icon={<AppIcon name="book" size={26} color={t.textSecondary} />}
               title="No courses yet"
               body="The course list appears once the catalog syncs."
             />
@@ -668,7 +676,7 @@ export default function ExploreScreen() {
           contentContainerStyle={{ paddingBottom: listBottom }}
           ListEmptyComponent={query.trim() ? noMatches('a country') : (
             <EmptyState
-              icon={<Lineicons icon={Globe1Outlined} size={26} color={t.textSecondary} />}
+              icon={<AppIcon name="globe" size={26} color={t.textSecondary} />}
               title="No destinations yet"
               body="Career destinations appear once the catalog syncs."
             />
@@ -780,26 +788,14 @@ export default function ExploreScreen() {
 
 /** One next step when the scholarship profile is missing: complete it. */
 function ProfileNudge() {
-  const { theme: t } = useTheme()
   return (
-    <View
-      style={{
-        flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md,
-        padding: spacing.lg, borderRadius: radius.group, borderCurve: 'continuous', backgroundColor: t.surface,
-      }}
-    >
-      <View {...decorative}>
-        <Lineicons icon={CertificateBadge1Outlined} size={22} color={t.textSecondary} />
-      </View>
-      <Text role="footnote" style={{ flex: 1, minWidth: 200 }}>
-        Add your GWA, family income and province to see which scholarships you qualify for.
-      </Text>
-      <Button
-        label="Complete profile"
-        size="sm"
-        variant="secondary"
+    <InsetGroup inset={false}>
+      <InsetRow
+        icon="scholarship"
+        title="Add your details to see your matches."
+        accessibilityHint="Opens your scholarship details: GWA, family income and province"
         onPress={() => router.push('/profile/scholarship-info')}
       />
-    </View>
+    </InsetGroup>
   )
 }

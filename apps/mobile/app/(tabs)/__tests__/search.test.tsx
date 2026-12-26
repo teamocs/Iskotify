@@ -139,6 +139,17 @@ describe('Search screen states', () => {
     expect(card.props.accessibilityLabel).toMatch(/Official site: sei\.dost\.gov\.ph/)
   })
 
+  it('results: a deadline that passed never hides an exam still ahead', async () => {
+    mockData = { listings: [{ ...LISTINGS[2]!, deadline: NOW - 10 * DAY, examDate: NOW + 5 * DAY }], schools: [] }
+    render(<SearchScreen />)
+    await waitFor(() => expect(screen.getByTestId('search-input')).toBeTruthy())
+    fireEvent.changeText(screen.getByTestId('search-input'), 'upcat')
+    await waitFor(() => expect(screen.getByTestId('search-results')).toBeTruthy())
+    expect(screen.getByText('In 5 days')).toBeTruthy()
+    expect(screen.queryByText('Passed')).toBeNull()
+    expect(screen.getByLabelText(/^UPCAT, Apply by .+, Exam .+, Exam day, Official site: upcat\.up\.edu\.ph, In 5 days/)).toBeTruthy()
+  })
+
   it('results: finds a school by acronym', async () => {
     render(<SearchScreen />)
     await waitFor(() => expect(screen.getByTestId('search-empty')).toBeTruthy())

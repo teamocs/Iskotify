@@ -63,6 +63,14 @@ describe('finish-web-export', () => {
     }
   })
 
+  it('keeps the web fonts too, under the names the page asks for', () => {
+    const font = '/assets/fonts/iskotify-text.0123456789ab.woff2'
+    const page = `<link rel="preload" href="${font}"><script src="${EXPO_ENTRY}"></script>`
+    const dist = makeDist({ [font.slice(1)]: 'font', 'index.html': page })
+    expect(finishWebExport(dist).files).toContain(font)
+    expect(read(dist, 'index.html')).toContain(`href="${font}"`)
+  })
+
   it('stops the deploy when the page has no entry script', () => {
     expect(() => finishWebExport(makeDist({ 'index.html': '<body></body>' }))).toThrow(/entry script/)
   })

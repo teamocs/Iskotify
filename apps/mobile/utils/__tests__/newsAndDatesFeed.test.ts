@@ -43,6 +43,62 @@ describe('buildNewsAndDatesFeed on the local day (Asia/Manila, +8h)', () => {
   })
 })
 
+// Rows deleted on the server stay on installed apps, so this filter is what
+// keeps old news off Today. Fixed clock, Philippine time.
+describe('old news never shows (Philippine time, +8h)', () => {
+  const PH = 8 * 3_600_000
+  const today = (h: number, m: number) => Date.UTC(2026, 11, 26, h - 8, m)
+  const build = (items: FeedItem[], now: number) =>
+    buildNewsAndDatesFeed({ focusedListings: [], noteReminders: [], admissionItems: items, now, offsetMs: PH }).map(e => e.title)
+
+  it.each([[0, 0], [7, 59], [8, 0], [23, 59]])('drops an update whose event was yesterday, whatever its severity (%i:%i)', (h, m) => {
+    const items = ['urgent', 'important', 'info', 'no_change'].map(severity =>
+      admission({ id: severity, severity, title: severity, eventDate: '2026-12-25' }))
+    expect(build(items, today(h, m))).toEqual([])
+  })
+
+  it.each([[0, 0], [7, 59], [8, 0], [23, 59]])('keeps an event of today all day (%i:%i)', (h, m) => {
+    expect(build([admission({ title: 'Today', eventDate: '2026-12-26' })], today(h, m))).toEqual(['Today'])
+  })
+
+  it('drops yesterday when the date arrives with a time on it', () => {
+    expect(build([admission({ eventDate: '2026-12-25T00:00:00+00:00' })], today(12, 0))).toEqual([])
+  })
+
+  it('shows one undated update at most, by its title: its article text never leaves the feed', () => {
+    const items = [
+      admission({ id: 'info', title: 'Info' }),
+      admission({ id: 'urgent', severity: 'urgent', title: 'Urgent', body: 'A long article body' }),
+      admission({ id: 'old', severity: 'urgent', title: 'Old', eventDate: '2025-08-01' }),
+    ]
+    const feed = buildNewsAndDatesFeed({ focusedListings: [], noteReminders: [], admissionItems: items, now: today(9, 0), offsetMs: PH })
+    expect(feed.map(e => e.title)).toEqual(['Urgent'])
+    expect(JSON.stringify(feed)).not.toContain('article body')
+  })
+})
+
+describe('exams that already have a countdown tile', () => {
+  const upcat = { slug: 'upcat', title: 'UPCAT', type: 'exam', examDate: NOW + 20 * DAY, deadline: NOW + 5 * DAY }
+
+  it('list their application deadline, not the exam date again', () => {
+    const feed = buildNewsAndDatesFeed({ focusedListings: [upcat], noteReminders: [], admissionItems: [], now: NOW, examsOnTiles: true })
+    expect(feed.map(e => [e.label, e.date])).toEqual([['Deadline', upcat.deadline]])
+  })
+
+  it('and an admissions event on that exam date does not bring it back', () => {
+    const feed = buildNewsAndDatesFeed({
+      focusedListings: [{ ...upcat, deadline: null }], noteReminders: [], now: NOW, examsOnTiles: true,
+      admissionItems: [admission({ severity: 'urgent', eventDate: '2026-08-13', eventType: 'exam' })],
+    })
+    expect(feed).toEqual([])
+  })
+
+  it('an exam with only an application deadline calls it a deadline', () => {
+    const feed = buildNewsAndDatesFeed({ focusedListings: [{ ...upcat, examDate: null }], noteReminders: [], admissionItems: [], now: NOW })
+    expect(feed[0]!.label).toBe('Deadline')
+  })
+})
+
 describe('buildNewsAndDatesFeed', () => {
   it('returns an empty feed when there is nothing to show', () => {
     const feed = buildNewsAndDatesFeed({ focusedListings: [], noteReminders: [], admissionItems: [], now: NOW })
@@ -80,7 +136,7 @@ describe('buildNewsAndDatesFeed', () => {
     expect(feed.map(f => f.title)).toEqual(['Soonest reminder', 'Mid event', 'Later Exam'])
   })
 
-  it('fills remaining slots with severity-ranked news once dated entries run out', () => {
+  it('adds one news row, the most severe, after the dated entries', () => {
     const feed = buildNewsAndDatesFeed({
       focusedListings: [{ slug: 'upcat', title: 'UPCAT', type: 'exam', examDate: NOW + DAY, deadline: null }],
       noteReminders: [],
@@ -91,10 +147,8 @@ describe('buildNewsAndDatesFeed', () => {
       now: NOW,
       limit: 5,
     })
-    expect(feed.map(f => f.kind)).toEqual(['listing', 'news', 'news'])
-    // Urgent ranks above info among the news rows.
-    expect(feed[1]!.title).toBe('Urgent news')
-    expect(feed[2]!.title).toBe('Info news')
+    expect(feed.map(f => f.title)).toEqual(['UPCAT', 'Urgent news'])
+    expect(feed[1]!.kind).toBe('news')
   })
 
   it('does not surface an admission event twice (as a dated entry AND as news)', () => {

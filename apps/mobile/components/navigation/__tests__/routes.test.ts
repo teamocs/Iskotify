@@ -46,12 +46,14 @@ describe('route files', () => {
 })
 
 describe('Profile presentation', () => {
-  it('is a half-height formSheet with a grabber and the 28pt corner on native', () => {
-    for (const os of ['ios', 'android']) {
-      expect(profileScreenOptions(os)).toEqual({
-        presentation: 'formSheet', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, sheetCornerRadius: 28,
-      })
-    }
+  it('is a half-height formSheet with a grabber and the 28pt corner on iOS', () => {
+    expect(profileScreenOptions('ios')).toEqual({
+      presentation: 'formSheet', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, sheetCornerRadius: 28,
+    })
+  })
+
+  it('is a full page that slides up on Android', () => {
+    expect(profileScreenOptions('android')).toEqual({ animation: 'slide_from_bottom' })
   })
 
   it('is a plain push on web', () => {

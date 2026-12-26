@@ -90,36 +90,41 @@ export function nextPracticeCopy(next: NextPractice): NextPracticeCopy {
     case 'due':
       return {
         title: `Review ${next.count} due card${next.count === 1 ? '' : 's'}`,
-        detail: 'A quick spaced review keeps what you already learned from fading.',
+        detail: 'Keeps what you learned fresh.',
         actionLabel: 'Start review',
+        icon: 'flashcards',
         route: '/practice/due',
       }
     case 'topic':
       return {
         title: `Drill ${next.topicName}`,
-        detail: 'Your weakest topic right now. A short set here moves your readiness the most.',
+        detail: 'Your lowest score right now.',
         actionLabel: 'Start drill',
+        icon: 'drill',
         route: `/practice/${next.topicId}`,
       }
     case 'subtest':
       return {
         title: `Drill ${next.subtest}`,
-        detail: 'Your weakest subject right now. A short set here moves your readiness the most.',
+        detail: 'Your lowest score right now.',
         actionLabel: 'Start drill',
+        icon: 'drill',
         route: upcatDrillHref(next.subtest),
       }
     case 'mock':
       return {
         title: `Take a ${next.title} mock`,
-        detail: `${next.items} items · ${duration(next.minutes)}. Or try a 30-minute Study Sprint from the same screen.`,
+        detail: `${next.items} items · ${duration(next.minutes)}`,
         actionLabel: 'Open mock exam',
+        icon: 'mock',
         route: `/practice/exam/${next.slug}`,
       }
     case 'diagnostic':
       return {
         title: 'Find your starting point',
-        detail: 'A short diagnostic shows which subjects to practise first. No timer pressure.',
+        detail: 'See which subjects to practise first.',
         actionLabel: 'Take the diagnostic',
+        icon: 'diagnostic',
         route: next.exam ? `/practice/diagnostic?exam=${encodeURIComponent(next.exam)}` : '/practice/diagnostic',
       }
     case 'practise':
@@ -127,23 +132,26 @@ export function nextPracticeCopy(next: NextPractice): NextPracticeCopy {
       return next.ready || isSchoolFocusSlug(next.slug)
         ? {
             title: `Keep your ${next.label} practice going`,
-            detail: 'Nothing is due and nothing is weak. A short review keeps your skills moving.',
+            detail: 'Nothing is due. A short review keeps your skills moving.',
             actionLabel: 'Choose practice',
+            icon: 'subjects',
             route: `/practice/start/${encodeURIComponent(next.slug)}`,
           }
         : {
             title: `${next.label} practice is coming soon`,
-            detail: 'There are no questions for this exam yet. Its dates and requirements are ready now.',
+            detail: 'No questions yet. Its dates and requirements are ready now.',
             actionLabel: 'Open exam page',
+            icon: 'school',
             route: `/listings/${encodeURIComponent(next.slug)}`,
           }
     case 'drill':
       return {
         title: next.subtest ? `Keep ${next.subtest} sharp` : 'Keep your skills sharp',
         detail: next.subtest
-          ? 'Nothing is due and nothing is weak. A short drill in your lowest subject keeps it moving.'
-          : 'Nothing is due and nothing is weak. A short mixed drill keeps all four subjects fresh.',
+          ? 'Nothing is due. A short drill in your lowest subject.'
+          : 'Nothing is due. A short drill across all four subjects.',
         actionLabel: 'Start drill',
+        icon: 'drill',
         route: upcatDrillHref(next.subtest),
       }
   }

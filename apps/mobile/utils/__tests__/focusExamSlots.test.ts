@@ -1,58 +1,7 @@
 import {
-  buildFocusExamSlots, buildExamPickerOptions, examAcronym, resolveFocusTileRoute,
+  buildExamPickerOptions, examAcronym, resolveFocusTileRoute,
   practiceAvailability, practiceAvailabilityLabel,
-  DEFAULT_SUGGESTED_EXAM_SLUGS, FOCUS_EXAM_SLOT_COUNT,
 } from '../focusExamSlots'
-
-describe('buildFocusExamSlots', () => {
-  it('returns 6 blank slots when nothing is focused (no defaults given)', () => {
-    const slots = buildFocusExamSlots([], { defaults: [] })
-    expect(slots).toHaveLength(FOCUS_EXAM_SLOT_COUNT)
-    expect(slots.every(s => s.kind === 'blank')).toBe(true)
-  })
-
-  it('fills suggested defaults up to 3 when fewer than 3 are focused', () => {
-    const slots = buildFocusExamSlots([])
-    expect(slots.filter(s => s.kind === 'suggested')).toHaveLength(3)
-    expect(slots.filter(s => s.kind === 'blank')).toHaveLength(FOCUS_EXAM_SLOT_COUNT - 3)
-    const suggestedSlugs = slots.filter(s => s.kind === 'suggested').map(s => (s as { slug: string }).slug)
-    expect(suggestedSlugs).toEqual([...DEFAULT_SUGGESTED_EXAM_SLUGS])
-  })
-
-  it('skips a default already in Focus and only suggests the remaining ones', () => {
-    const slots = buildFocusExamSlots([{ slug: 'upcat', priority: 1, title: 'UPCAT 2026' }])
-    expect(slots[0]).toEqual({ kind: 'focused', slug: 'upcat', title: 'UPCAT 2026' })
-    const suggested = slots.filter(s => s.kind === 'suggested').map(s => (s as { slug: string }).slug)
-    expect(suggested).toEqual(['acet', 'dcat-dlsu'])
-    expect(suggested).not.toContain('upcat')
-  })
-
-  it('shows no suggestions once 3+ exams are already focused', () => {
-    const focused = [
-      { slug: 'a', priority: 1, title: 'A' },
-      { slug: 'b', priority: 2, title: 'B' },
-      { slug: 'c', priority: 3, title: 'C' },
-    ]
-    const slots = buildFocusExamSlots(focused)
-    expect(slots.filter(s => s.kind === 'suggested')).toHaveLength(0)
-    expect(slots.filter(s => s.kind === 'focused')).toHaveLength(3)
-    expect(slots.filter(s => s.kind === 'blank')).toHaveLength(3)
-  })
-
-  it('orders focused slots by priority and caps at the slot count', () => {
-    const focused = Array.from({ length: 8 }, (_, i) => ({ slug: `x${i}`, priority: 8 - i, title: `X${i}` }))
-    const slots = buildFocusExamSlots(focused)
-    expect(slots).toHaveLength(FOCUS_EXAM_SLOT_COUNT)
-    expect(slots.every(s => s.kind === 'focused')).toBe(true)
-    // priority 1 (x7) should lead
-    expect((slots[0] as { slug: string }).slug).toBe('x7')
-  })
-
-  it('never exceeds the requested slot count', () => {
-    const slots = buildFocusExamSlots([], { slotCount: 4 })
-    expect(slots).toHaveLength(4)
-  })
-})
 
 describe('examAcronym', () => {
   it('prefers a supplied blueprint acronym', () => {

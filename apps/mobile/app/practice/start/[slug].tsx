@@ -9,8 +9,7 @@ import { isSchoolFocusSlug, schoolIdFromFocusSlug } from '../../../utils/focusSl
 import { SessionChooser } from '../../../components/practice/SessionChooser'
 import { SessionDownloading, SessionError, SessionLoading } from '../../../components/practice/SessionStates'
 import { useTheme } from '../../../theme/ThemeContext'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { Book1Outlined, StopwatchOutlined } from '@lineiconshq/free-icons'
+import { AppIcon } from '../../../components/icons/AppIcon'
 
 // ── Screen: the exam "chooser" ──────────────────────────────────────────────────
 // Landing screen after tapping a "My Focus" exam/scholarship card. Lets the user
@@ -66,22 +65,21 @@ export default function PracticeStartScreen() {
 
   const review = {
     key: 'review', title: 'Take a review', subtitle: 'Study by subject and topic, at your own pace',
-    icon: <Lineicons icon={Book1Outlined} size={24} color={t.accentText} />,
+    icon: <AppIcon name="book" />,
     onPress: () => router.push(`/practice/review/${contentSlug}`),
   }
   const mock = {
     key: 'mock', title: 'Take a mock exam', subtitle: 'Timed, full exam simulation',
-    icon: <Lineicons icon={StopwatchOutlined} size={24} color={t.accentText} />,
+    icon: <AppIcon name="mock" />,
     onPress: () => router.push(`/practice/exam/${contentSlug}`),
   }
 
   return (
     <SessionChooser
       title={listingTitle}
-      lead="Choose how you want to prepare"
       fallbackHref="/practice"
       recommended={mockAvailable ? { ...mock, actionLabel: 'Start mock exam' } : { ...review, actionLabel: 'Start review' }}
-      options={mockAvailable ? [{ ...review, icon: <Lineicons icon={Book1Outlined} size={20} color={t.textSecondary} /> }] : []}
+      options={mockAvailable ? [{ ...review, icon: <AppIcon name="book" size={20} color={t.textSecondary} /> }] : []}
       optionsTitle="Or study by topic"
       note={mockAvailable ? undefined : { title: 'Mock exam coming soon', body: 'A timed mock for this listing is on the way. Topic reviews are ready now.' }}
     />

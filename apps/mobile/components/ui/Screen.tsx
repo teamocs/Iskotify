@@ -33,6 +33,8 @@ interface Props {
   contentContainerStyle?: StyleProp<ViewStyle>
   /** Scroll the body to an offset inside the content (a results page's Review). */
   scrollRef?: Ref<ScreenScroller>
+  /** The page's one action, held below the scroll so it is always in reach. Not for tab screens. */
+  footer?: React.ReactNode
   testID?: string
 }
 
@@ -52,7 +54,7 @@ export function bottomClearance(insetBottom: number, hasBottomBar: boolean): num
  */
 export function Screen({
   children, header, headerScrolls = false, width = 'reading', scroll = true, tabBarInset = false, padded = true,
-  edges = ['top'], refreshControl, contentContainerStyle, scrollRef: scrollerRef, testID,
+  edges = ['top'], refreshControl, contentContainerStyle, scrollRef: scrollerRef, footer, testID,
 }: Props) {
   const { theme: t } = useTheme()
   const bp = useBreakpoint()
@@ -72,7 +74,7 @@ export function Screen({
   const hasBottomBar = tabBarInset && !(Platform.OS === 'web' && bp === 'expanded')
   const paddingBottom = tabBarInset && usesSystemTabBar()
     ? spacing.xl
-    : bottomClearance(insets.bottom, hasBottomBar)
+    : footer ? spacing.xl : bottomClearance(insets.bottom, hasBottomBar)
   const inScroll = scroll && headerScrolls
 
   const column: ViewStyle = {
@@ -110,6 +112,11 @@ export function Screen({
         ) : (
           <View testID="screen-content" style={[column, { flex: 1 }, contentContainerStyle]}>{children}</View>
         )}
+        {footer ? (
+          <View testID="screen-footer" style={{ borderTopWidth: 1, borderTopColor: t.border, backgroundColor: t.bg, paddingTop: spacing.md, paddingBottom: insets.bottom + spacing.md }}>
+            <View style={column}>{footer}</View>
+          </View>
+        ) : null}
       </LargeTitleBandHost>
     </SafeAreaView>
   )

@@ -75,13 +75,15 @@ export const lightTheme = {
   inputBorder:   '#9c7c7c',
 }
 
-// ── Type: the platform UI font (iOS redesign P1a/P1b) ─────────────────────────
-// Every word is drawn in the system font. The brand fonts were retired in P1b;
-// the legacy roles below are aliases of these iOS roles.
+// ── Type: two families, set only by the roles below ──────────────────────────
+// Titles and scores are Bricolage Grotesque Bold; everything else is Iskotify
+// Text, our subset of IBM Plex Sans ("Plex" is a reserved name). Built by
+// scripts/build-fonts.py, embedded on native by the expo-font plugin (app.json,
+// so nothing loads at startup), and served to the web by app/+html.tsx.
 
-/** The platform UI font for a given OS: undefined on native (SF Pro on iOS,
- *  Roboto on Android, which also gets Dynamic Type for free), the system
- *  stack on web. */
+/** The platform UI font for a given OS: undefined on native (SF Pro, Roboto),
+ *  the system stack on web. What the brand fonts fall back to, and what the
+ *  frozen landing page still draws in. */
 export function systemFontFor(os: string): string | undefined {
   return os === 'web'
     ? "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, sans-serif"
@@ -89,6 +91,19 @@ export function systemFontFor(os: string): string | undefined {
 }
 
 export const systemFont = systemFontFor(Platform.OS)
+
+// The web names come first, then a local stand-in scaled to the same width and
+// height (theme/webFonts.ts), so the page barely moves when the font arrives.
+const familyFor = (name: string, os: string) =>
+  os === 'web' ? `'${name}', '${name} Fallback', ${systemFontFor(os)}` : name
+
+/** Titles and scores: largeTitle, title1, title2, numeric, numericLg. */
+export function displayFontFor(os: string): string { return familyFor('Bricolage Grotesque', os) }
+/** Everything from title3 down. */
+export function textFontFor(os: string): string { return familyFor('Iskotify Text', os) }
+
+export const displayFont = displayFontFor(Platform.OS)
+export const textFont = textFontFor(Platform.OS)
 
 /** Apple's type ramp at the default (Large) content size. Floor stays 12. */
 export const iosTypeScale = [12, 13, 15, 16, 17, 20, 22, 28, 34] as const
@@ -103,27 +118,37 @@ type IosTextRoleStyle = {
 }
 
 /**
- * iOS text roles (Apple HIG sizes/leading at the default content size). The
- * system font applies its own optical tracking, so no letterSpacing is set.
+ * iOS text roles (Apple HIG sizes at the default content size). Every line is
+ * as tall as its font (1.2 x size for the titles, 1.3 for the text font), so
+ * accents and tails never clip; __tests__/typefaces.test.ts reads that from the
+ * font files. Titles are drawn a hair tighter (-0.01em); numbers
+ * are not, and keep figures of one width.
  * Use via `<Text role>` (components/ui/Text) or `iosTextStyle(role, color)`.
  */
 export const iosTextStyles = {
-  largeTitle:  { fontFamily: systemFont, fontSize: 34, lineHeight: 41, fontWeight: '700' },
-  title1:      { fontFamily: systemFont, fontSize: 28, lineHeight: 34, fontWeight: '700' },
-  title2:      { fontFamily: systemFont, fontSize: 22, lineHeight: 28, fontWeight: '700' },
-  title3:      { fontFamily: systemFont, fontSize: 20, lineHeight: 25, fontWeight: '600' },
-  headline:    { fontFamily: systemFont, fontSize: 17, lineHeight: 22, fontWeight: '600' },
-  body:        { fontFamily: systemFont, fontSize: 17, lineHeight: 22, fontWeight: '400' },
-  callout:     { fontFamily: systemFont, fontSize: 16, lineHeight: 21, fontWeight: '400' },
-  subheadline: { fontFamily: systemFont, fontSize: 15, lineHeight: 20, fontWeight: '400' },
-  footnote:    { fontFamily: systemFont, fontSize: 13, lineHeight: 18, fontWeight: '400' },
-  caption:     { fontFamily: systemFont, fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  largeTitle:  { fontFamily: displayFont, fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: -0.34 },
+  title1:      { fontFamily: displayFont, fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.28 },
+  title2:      { fontFamily: displayFont, fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.22 },
+  title3:      { fontFamily: textFont,    fontSize: 20, lineHeight: 26, fontWeight: '600' },
+  headline:    { fontFamily: textFont,    fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  body:        { fontFamily: textFont,    fontSize: 17, lineHeight: 22, fontWeight: '400' },
+  callout:     { fontFamily: textFont,    fontSize: 16, lineHeight: 21, fontWeight: '400' },
+  subheadline: { fontFamily: textFont,    fontSize: 15, lineHeight: 20, fontWeight: '400' },
+  footnote:    { fontFamily: textFont,    fontSize: 13, lineHeight: 18, fontWeight: '400' },
+  caption:     { fontFamily: textFont,    fontSize: 12, lineHeight: 16, fontWeight: '400' },
   // Timers, scores, countdowns: title2 / largeTitle metrics with tabular figures.
-  numeric:     { fontFamily: systemFont, fontSize: 22, lineHeight: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  numericLg:   { fontFamily: systemFont, fontSize: 34, lineHeight: 41, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  numeric:     { fontFamily: displayFont, fontSize: 22, lineHeight: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  numericLg:   { fontFamily: displayFont, fontSize: 34, lineHeight: 41, fontWeight: '700', fontVariant: ['tabular-nums'] },
 } as const satisfies Record<string, IosTextRoleStyle>
 
 export type IosTextRole = keyof typeof iosTextStyles
+
+/**
+ * The iOS system tab bar's labels (app/(tabs)/_layout.ios.tsx only). Naming a
+ * font there resets its size to 14, so this repeats the bar's own 10pt; the
+ * system shows a large label on a long press at the bigger text sizes.
+ */
+export const nativeTabLabel = { fontFamily: textFont, fontSize: 10, fontWeight: '500' } as const
 
 /** An iOS text role as a TextStyle, optionally with a colour (a theme token). */
 export function iosTextStyle(role: IosTextRole, color?: string): TextStyle {
@@ -132,31 +157,20 @@ export function iosTextStyle(role: IosTextRole, color?: string): TextStyle {
 }
 
 /**
- * The legacy text API, kept ONLY for app/landing.tsx: its content is frozen
- * by the owner (2026-10-12), so its six call sites stay as approved. Every
- * other file uses `<Text role>` or `iosTextStyle()` (guarded repo-wide by
- * __tests__/iosLanguageComplete.test.ts). The other retired roles (display,
- * label, button, numeric, numericLg) were removed in the final P4 PR.
- * @deprecated Use iosTextStyle() or <Text role>.
+ * The legacy text API, kept ONLY for app/landing.tsx: the owner froze that page
+ * (2026-10-12), so its six styles are written out here in the system font and do
+ * not follow the roles above. Every other file uses `<Text role>` or
+ * `iosTextStyle()` (guarded by __tests__/iosLanguageComplete.test.ts).
+ * @deprecated Landing only.
  */
-export const legacyTextRoleMap = {
-  title:     'title1',
-  headline:  'title3',
-  titleSm:   'headline',
-  body:      'body',
-  bodySm:    'footnote',
-  caption:   'caption',
-} as const satisfies Record<string, IosTextRole>
-
-/** @deprecated Landing only; see legacyTextRoleMap. */
 export const textStyles = {
-  title:     iosTextStyles[legacyTextRoleMap.title],
-  headline:  iosTextStyles[legacyTextRoleMap.headline],
-  titleSm:   iosTextStyles[legacyTextRoleMap.titleSm],
-  body:      iosTextStyles[legacyTextRoleMap.body],
-  bodySm:    iosTextStyles[legacyTextRoleMap.bodySm],
-  caption:   iosTextStyles[legacyTextRoleMap.caption],
-} as const satisfies Record<keyof typeof legacyTextRoleMap, IosTextRoleStyle>
+  title:     { fontFamily: systemFont, fontSize: 28, lineHeight: 34, fontWeight: '700' },
+  headline:  { fontFamily: systemFont, fontSize: 20, lineHeight: 25, fontWeight: '600' },
+  titleSm:   { fontFamily: systemFont, fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  body:      { fontFamily: systemFont, fontSize: 17, lineHeight: 22, fontWeight: '400' },
+  bodySm:    { fontFamily: systemFont, fontSize: 13, lineHeight: 18, fontWeight: '400' },
+  caption:   { fontFamily: systemFont, fontSize: 12, lineHeight: 16, fontWeight: '400' },
+} as const satisfies Record<string, IosTextRoleStyle>
 
 export type TextStyleRole = keyof typeof textStyles
 
@@ -166,13 +180,9 @@ export function textStyle(role: TextStyleRole, color?: string): TextStyle {
   return color ? { ...base, color } : { ...base }
 }
 
-/**
- * The system font at a given weight. Temporary (P1b): it replaces the retired
- * per-weight brand font names (regular, medium, semibold, bold) at the sites
- * that set a weight on top of a role.
- */
-export function weight<W extends '400' | '500' | '600' | '700'>(w: W): { fontFamily: string | undefined; fontWeight: W } {
-  return { fontFamily: systemFont, fontWeight: w }
+/** A weight on top of a role. The family stays the role's own; the title font has only 700. */
+export function weight<W extends '400' | '500' | '600' | '700'>(w: W): { fontWeight: W } {
+  return { fontWeight: w }
 }
 
 /**
@@ -218,6 +228,22 @@ export const motion = {
     flood:   560,  // the maroon disc filling or leaving the screen
     count:   720,  // the days counting up on the ticket
   },
+  /**
+   * Icon motion. ONLY components/icons uses it: an icon plays once when it is
+   * picked or pressed, one push and a spring home, then stands still again.
+   * `mass` is spelled out because Reanimated 4 assumes 4, which would ring
+   * four times as long.
+   */
+  icon: {
+    swing: { damping: 11, stiffness: 512, mass: 1 },   // hangs from a pivot and dies down (bell, tassel)
+    body:  { damping: 38, stiffness: 1421, mass: 1 },  // the icon's main mass
+    part:  { damping: 60, stiffness: 2527, mass: 1 },  // a small quick piece (a key, a button)
+    push:    110,  // out to the pose, before the spring brings it back
+    turn:    340,  // one full turn (stopwatch hand, sync arrow)
+    stagger: 45,   // between layers that follow one another
+    travel:  3,    // the farthest a layer goes, in units of the 24 grid
+    squash:  0.1,  // the most a layer is squashed or grown
+  },
 } as const
 
 /**
@@ -243,7 +269,7 @@ export const glass = {
   iosIntensity:      100,
   androidTint:       'light',
   androidBlurMethod: 'dimezisBlurViewSdk31Plus',
-  androidIntensity:  60,
+  androidIntensity:  90,  // lower lets the text scrolling under the bar show through
   androidBlurReductionFactor: 4,
   labelOverAccent: 'textPrimary',
   // The sign-in sheet (canvas "Sign in"): the page ground at 80% over the

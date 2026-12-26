@@ -2,10 +2,9 @@
 // react-doctor-disable-next-line react-doctor/rn-prefer-expo-image
 import { Image, Text, View, type ViewStyle } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import {
-  CheckCircle1Outlined, PlusOutlined, Search1Outlined, StopwatchOutlined, Book1Outlined,
-  Pencil1Outlined, CalendarDaysOutlined,
-} from '@lineiconshq/free-icons'
+import { PlusOutlined } from '@lineiconshq/free-icons'
+import { AppIcon } from '../icons/AppIcon'
+import type { AppIconName } from '../icons/names'
 import { useTheme } from '../../theme/ThemeContext'
 import { weight, radius, spacing, iosTextStyle } from '../../theme/tokens'
 import { decorative } from '../ui/a11y'
@@ -71,7 +70,7 @@ function Bar({ value }: { value: number }) {
   )
 }
 
-function IconTile({ icon, active }: { icon: typeof Pencil1Outlined; active?: boolean }) {
+function IconTile({ icon, active }: { icon: AppIconName; active?: boolean }) {
   const { theme: t } = useTheme()
   return (
     <View
@@ -80,7 +79,7 @@ function IconTile({ icon, active }: { icon: typeof Pencil1Outlined; active?: boo
         backgroundColor: active ? t.accentSurface : t.surface2, alignItems: 'center', justifyContent: 'center',
       }}
     >
-      <Lineicons icon={icon} size={18} color={active ? t.accentText : t.textSecondary} />
+      <AppIcon name={icon} size={18} color={active ? t.accentText : t.textSecondary} />
     </View>
   )
 }
@@ -106,7 +105,7 @@ function MiniTabBar({ active }: { active: TabName }) {
                 backgroundColor: on ? t.accentSurface : 'transparent',
               }}
             >
-              <Lineicons icon={d.icon} size={18} color={on ? t.accentText : t.textSecondary} />
+              <AppIcon name={d.icon} size={18} color={on ? t.accentText : t.textSecondary} />
             </View>
             <Text style={iosTextStyle('caption', on ? t.accentText : t.textSecondary)} maxFontSizeMultiplier={1.2}>{d.label}</Text>
           </View>
@@ -124,7 +123,7 @@ function WelcomeVisual() {
       </Panel>
       <Panel>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-          <IconTile icon={Pencil1Outlined} active />
+          <IconTile icon="practice" active />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Line role="footnote" strong tone="accent">Next step</Line>
             <Line role="headline" tone="primary">10 Math questions</Line>
@@ -169,7 +168,7 @@ function PracticeVisual() {
             <Line role="caption">Section 2 of 4</Line>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-            <Lineicons icon={StopwatchOutlined} size={16} color={t.textSecondary} />
+            <AppIcon name="sprint" size={16} color={t.textSecondary} />
             <Line role="numeric" tone="primary">38:12</Line>
           </View>
         </View>
@@ -180,14 +179,14 @@ function PracticeVisual() {
             paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.capsule, backgroundColor: t.successSurface,
           }}
         >
-          <Lineicons icon={CheckCircle1Outlined} size={14} color={t.successStrong} />
+          <AppIcon name="success" size={14} color={t.successStrong} />
           <Text style={iosTextStyle('caption', t.successStrong)} maxFontSizeMultiplier={1.2}>Answers saved</Text>
         </View>
       </Panel>
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        {([[Book1Outlined, 'Drills'], [CalendarDaysOutlined, 'Due today']] as const).map(([icon, label]) => (
+        {([['drill', 'Drills'], ['flashcards', 'Due today']] as const).map(([icon, label]) => (
           <Panel key={label} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm }}>
-            <Lineicons icon={icon} size={16} color={t.accentText} />
+            <AppIcon name={icon} size={16} color={t.accentText} />
             <Line role="footnote" strong tone="primary">{label}</Line>
           </Panel>
         ))}
@@ -212,7 +211,9 @@ function ExploreVisual() {
             borderWidth: 1, borderColor: t.accentBorder,
           }}
         >
-          <Lineicons icon={added ? CheckCircle1Outlined : PlusOutlined} size={14} color={t.accentText} />
+          {added
+            ? <AppIcon name="success" size={14} color={t.accentText} />
+            : <Lineicons icon={PlusOutlined} size={14} color={t.accentText} />}
           <Text style={iosTextStyle('caption', t.accentText)} maxFontSizeMultiplier={1.2}>{added ? 'In focus' : 'Focus'}</Text>
         </View>
       </View>
@@ -226,7 +227,7 @@ function ExploreVisual() {
           minHeight: 40, borderRadius: radius.capsule, backgroundColor: t.surfaceRaised, borderWidth: 1, borderColor: t.inputBorder,
         }}
       >
-        <Lineicons icon={Search1Outlined} size={16} color={t.textSecondary} />
+        <AppIcon name="search" size={16} color={t.textSecondary} />
         <Line role="footnote">Exams, schools, scholarships</Line>
       </View>
       {row('Scholarship application', 'Deadline in 3 weeks', true)}

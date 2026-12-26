@@ -8,11 +8,11 @@ import { Text } from '../ui/Text'
 import { heading } from '../ui/a11y'
 import type { ProgressInsight } from '../../utils/progressInsight'
 
-/** The first thing on Progress: what the numbers below point to, and the one button that acts on it. */
+/** Right under the exam rings: what the numbers point to, and the one button that acts on it. */
 export function ProgressInsightCard({ insight }: { insight: ProgressInsight }) {
   const { theme: t } = useTheme()
   return (
-    <Card testID="progress-insight">
+    <Card testID="progress-insight" style={{ borderWidth: 0 }}>
       <View style={{ gap: spacing.md }}>
         <View style={{ gap: spacing.xs }}>
           <Text role="title3" {...heading(2)}>{insight.title}</Text>

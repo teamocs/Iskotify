@@ -5,9 +5,11 @@ import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, w
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { CheckOutlined, ChevronLeftOutlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
-import { motion, spacing } from '../../theme/tokens'
+import { layout, motion, spacing } from '../../theme/tokens'
 import { usePlatformCapabilities } from '../../hooks/usePlatformCapabilities'
+import { AppIcon } from '../icons/AppIcon'
 import { InsetGroup } from '../ui/InsetGroup'
+import { OpenChevron } from '../ui/OpenChevron'
 import { PressableScale } from '../ui/Pressable'
 import { Text } from '../ui/Text'
 import { decorative, focusRing, type WebPressableState } from '../ui/a11y'
@@ -34,18 +36,26 @@ export const SAVE_FAILED = "Couldn't save. Try again."
  * Today's plan as an inset group with an "N of M" count. Each row has a 24pt
  * check circle (its own 44pt checkbox target, tapped again to untick) and a
  * body that opens the task.
- * Done rows read in textSecondary with a strikethrough. Renders nothing
+ * Done rows read in textSecondary with a strikethrough. A finished plan folds
+ * into its one "3 of 3" line, a disclosure. Renders nothing
  * without items: the hero (NextStepCard) owns the loading, error and
  * all-caught-up states.
  */
 export function TodaysPlanFold({ items, topicNameById, onMarkComplete, onMarkIncomplete }: Props) {
   const { theme: t } = useTheme()
   const [failed, setFailed] = useState(false)
-  if (items.length === 0) return null
+  // The finished plan held open, by its first item: tomorrow's starts folded again.
+  const [openPlan, setOpenPlan] = useState<number | null>(null)
+  const first = items[0]
+  if (!first) return null
   const done = items.filter(i => i.completedAt != null).length
+  const complete = done === items.length
+  const open = !complete || openPlan === first.id
 
   const toggle = async (item: PlanItemLike) => {
     setFailed(false)
+    // The last tick made here leaves the list open, so it shows and can be taken back.
+    if (item.completedAt == null && done === items.length - 1) setOpenPlan(first.id)
     const saved = await (item.completedAt == null ? onMarkComplete(item.id) : onMarkIncomplete(item.id))
     if (saved === false) {
       setFailed(true)
@@ -55,8 +65,12 @@ export function TodaysPlanFold({ items, topicNameById, onMarkComplete, onMarkInc
 
   return (
     <View testID="todays-plan">
-      <TodaySectionHeader title="Today's plan" meta={`${done} of ${items.length}`} metaLabel={`${done} of ${items.length} done`} />
-      <InsetGroup inset={false}>
+      {complete ? (
+        <FoldedHeader count={`${done} of ${items.length}`} open={open} onToggle={() => setOpenPlan(open ? null : first.id)} />
+      ) : (
+        <TodaySectionHeader title="Today's plan" meta={`${done} of ${items.length}`} metaLabel={`${done} of ${items.length} done`} />
+      )}
+      {open ? <InsetGroup inset={false}>
         {items.map((item, i) => (
           <PlanRow
             key={item.id}
@@ -66,7 +80,7 @@ export function TodaysPlanFold({ items, topicNameById, onMarkComplete, onMarkInc
             onToggle={() => { void toggle(item) }}
           />
         ))}
-      </InsetGroup>
+      </InsetGroup> : null}
       {failed ? (
         <Text
           role="footnote"
@@ -78,6 +92,30 @@ export function TodaysPlanFold({ items, topicNameById, onMarkComplete, onMarkInc
           {SAVE_FAILED}
         </Text>
       ) : null}
+    </View>
+  )
+}
+
+/** The finished plan's one line: a heading that holds the button opening the list. */
+function FoldedHeader({ count, open, onToggle }: { count: string; open: boolean; onToggle: () => void }) {
+  const { theme: t } = useTheme()
+  return (
+    <View accessibilityRole="header" aria-level={2}>
+      <PressableScale
+        onPress={onToggle}
+        accessibilityRole="button"
+        accessibilityLabel={`Today's plan, ${count} done`}
+        aria-expanded={open}
+        style={({ focused }) => [
+          { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: layout.rowMinHeight, paddingHorizontal: spacing.xs },
+          focusRing(t.focusRing, focused),
+        ]}
+      >
+        <View {...decorative}><AppIcon name="success" size={24} color={t.success} /></View>
+        <Text role="headline" style={{ flexShrink: 1 }}>{"Today's plan"}</Text>
+        <Text role="subheadline" color={t.textSecondary} style={{ flexGrow: 1 }}>{count}</Text>
+        <OpenChevron open={open} />
+      </PressableScale>
     </View>
   )
 }

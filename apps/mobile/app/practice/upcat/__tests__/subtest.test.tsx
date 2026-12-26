@@ -845,7 +845,7 @@ describe('UpcatExam', () => {
     it('offers Submit / Discard instead of Resume, and never auto-submits', async () => {
       await open(saved())
       expect(await screen.findByText('Submit what I answered')).toBeTruthy()
-      expect(screen.getByText('Discard')).toBeTruthy()
+      expect(within(screen.getByTestId('screen-footer')).getByText('Discard')).toBeTruthy()
       expect(screen.queryByText('Resume where you left off')).toBeNull()
       expect(mockRecordAttempts).not.toHaveBeenCalled()
     })
@@ -865,6 +865,20 @@ describe('UpcatExam', () => {
       expect(screen.queryByLabelText('Science score')).toBeNull()
       expect(screen.getByText('Review 1 answer')).toBeTruthy()
       expect(screen.getByText('Questions you never reached are not counted.')).toBeTruthy()
+    })
+
+    it('the review lists only the questions the score counts, under their own numbers', async () => {
+      // M1 answered, then S1 (the third) opened from the question list and answered; M2 and S2 never seen.
+      await open(saved({ answers: { 0: 1, 2: 0 }, idx: 0 }))
+      fireEvent.press(await screen.findByText('Submit what I answered'))
+      expect(await screen.findByText('Practice complete.')).toBeTruthy()
+      expect(screen.getByLabelText('Score: 50%, 1 of 2 correct. Mathematics: 1 of 1, Science: 0 of 1')).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: 'Review 1 answer' }))
+      expect(await screen.findByText(/^Q1\. M1\?/)).toBeTruthy()
+      expect(await screen.findByText(/^Q3\. S1\?/)).toBeTruthy()
+      expect(screen.queryByText(/M2\?/)).toBeNull()
+      expect(screen.queryByText(/S2\?/)).toBeNull()
+      expect(screen.getByText(/Not quite\. The answer is B\./)).toBeTruthy()
     })
 
     it('a failed stale submit is not retried by the timer', async () => {

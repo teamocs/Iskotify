@@ -23,7 +23,7 @@ interface Props {
 
 /**
  * The timed runners' glass top bar (mock exam, UPCAT subtest, diagnostic):
- * leave · subtest and "Question N of M" · review flag, then the timer capsule(s).
+ * leave · subtest and "Question N of M" · the clock · review flag.
  * A section-timed exam leads with the section clock; the total follows.
  */
 export function ExamFocusHeader({

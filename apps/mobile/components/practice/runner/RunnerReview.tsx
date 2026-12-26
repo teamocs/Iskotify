@@ -62,8 +62,7 @@ export function RunnerReview({ items, answers, expandAll = false, onLayout }: Pr
             <View
               key={sec.sectionName}
               style={{
-                backgroundColor: t.surface, borderWidth: 1, borderColor: t.border,
-                borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden',
+                backgroundColor: t.surface, borderRadius: radius.group, borderCurve: 'continuous', overflow: 'hidden',
               }}
             >
               <Pressable

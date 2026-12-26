@@ -1,4 +1,5 @@
 import React from 'react'
+import { StyleSheet } from 'react-native'
 import { render, screen, fireEvent } from '@testing-library/react-native'
 import LandingScreen from '../landing'
 import { setAccountNotice, takeAccountNotice, ACCOUNT_DELETED_NOTICE } from '../../services/accountNotice'
@@ -57,6 +58,14 @@ describe('LandingScreen (first impression)', () => {
     expect(screen.getByText(/Practice for the exam/)).toBeTruthy()
     expect(screen.getByText(/Find schools and scholarships/)).toBeTruthy()
     expect(screen.getByText(/Know what to do today/)).toBeTruthy()
+  })
+
+  it('keeps its own words in the system font (frozen by the owner)', () => {
+    render(<LandingScreen />)
+    const style = (text: RegExp) => StyleSheet.flatten(screen.getByText(text).props.style)
+    expect(style(/UPCAT/)).toMatchObject({ fontFamily: undefined, fontSize: 20, lineHeight: 25, fontWeight: '600' })
+    expect(style(/Practice for the exam/)).toMatchObject({ fontFamily: undefined, fontSize: 17, lineHeight: 22 })
+    expect(style(/Signing in backs up/)).toMatchObject({ fontFamily: undefined, fontSize: 12, lineHeight: 16 })
   })
 
   it('offers Google sign-in as the one primary action', () => {

@@ -1,15 +1,15 @@
 import type { RefObject } from 'react'
 import { Pressable, View } from 'react-native'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
+import { Glyph, type IconSource } from '../icons/Glyph'
+import { usePlayOnPress } from '../icons/usePlay'
 import { useTheme } from '../../theme/ThemeContext'
 import { layout } from '../../theme/tokens'
 import { Glass } from '../ui/Glass'
 import { decorative, focusRing, type WebPressableState } from '../ui/a11y'
 
-type IconData = Parameters<typeof Lineicons>[0]['icon']
 
 export interface GlassIconButtonProps {
-  icon: IconData
+  icon: IconSource
   /** Required: an icon-only control is unnamed without it. */
   accessibilityLabel: string
   onPress: () => void
@@ -35,10 +35,11 @@ export function GlassIconButton({
   icon, accessibilityLabel, onPress, accessibilityHint, accessibilityValue, blurTarget, testID, iconColor, disabled = false,
 }: GlassIconButtonProps) {
   const { theme: t } = useTheme()
+  const [playKey, press] = usePlayOnPress(onPress)
   return (
     <Pressable
       testID={testID}
-      onPress={onPress}
+      onPress={press}
       disabled={disabled}
       aria-disabled={disabled}
       accessibilityRole="button"
@@ -59,7 +60,7 @@ export function GlassIconButton({
     >
       <Glass variant="button" blurTarget={blurTarget} style={{ width: VISUAL, height: VISUAL, alignItems: 'center', justifyContent: 'center' }}>
         <View {...decorative}>
-          <Lineicons icon={icon} size={20} color={iconColor ?? t.textPrimary} />
+          <Glyph icon={icon} size={20} color={iconColor ?? t.textPrimary} playKey={playKey} />
         </View>
       </Glass>
     </Pressable>

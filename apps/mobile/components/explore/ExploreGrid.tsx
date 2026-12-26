@@ -1,12 +1,11 @@
 import { useCallback, type ReactElement } from 'react'
-import { StyleSheet, View, type ListRenderItemInfo, type StyleProp, type ViewStyle, type FlatListProps } from 'react-native'
+import { View, type ListRenderItemInfo, type StyleProp, type ViewStyle, type FlatListProps } from 'react-native'
 import Animated, { useAnimatedRef } from 'react-native-reanimated'
 import { useScrollToTopOnReselect, useTabBarScrollHandler } from '../navigation/TabBarScrollContext'
 import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing, type Theme } from '../../theme/tokens'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { Skeleton } from '../ui/Skeleton'
-import { decorative } from '../ui/a11y'
 import { exploreColumns } from './exploreModel'
 
 // Half the gutter sits on each side of a cell; the list pulls back by the
@@ -28,9 +27,9 @@ interface Props<T> {
 
 /**
  * The cell around one row. One column (phones): the rows sit on one inset
- * grouped panel — the first rounds the top corners, the last the bottom, a
- * hairline (inset to the text) between them — the iOS grouped list, built
- * per cell so the list can stay virtualised. Several columns (tablet,
+ * grouped panel — the first rounds the top corners, the last the bottom,
+ * with no lines between them: the tiles and spacing keep them apart. Built per
+ * cell so the list can stay virtualised. Several columns (tablet,
  * desktop): each row is its own rounded tile.
  */
 function cellStyle(t: Theme, cols: number, index: number, count: number): ViewStyle {
@@ -58,16 +57,6 @@ function GroupedCell({ cols, index, count, children }: { cols: number; index: nu
     >
       <View testID="explore-cell" style={cellStyle(t, cols, index, count)}>
         {children}
-        {single && index < count - 1 ? (
-          <View
-            testID="explore-cell-separator"
-            {...decorative}
-            style={{
-              position: 'absolute', bottom: 0, right: 0, left: spacing.lg + 44 + spacing.md,
-              height: StyleSheet.hairlineWidth, backgroundColor: t.divider,
-            }}
-          />
-        ) : null}
       </View>
     </View>
   )

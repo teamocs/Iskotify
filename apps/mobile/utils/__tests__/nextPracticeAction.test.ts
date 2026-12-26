@@ -156,13 +156,13 @@ describe('nextPracticeCopy', () => {
   it('describes a mock by its size and length, in hours when long', () => {
     const c = nextPracticeCopy({ kind: 'mock', slug: 'upcat', title: 'UPCAT', items: 180, minutes: 150 })
     expect(c.title).toBe('Take a UPCAT mock')
-    expect(c.detail).toBe('180 items · 2.5 h. Or try a 30-minute Study Sprint from the same screen.')
+    expect(c.detail).toBe('180 items · 2.5 h')
     expect(c.route).toBe('/practice/exam/upcat')
   })
 
   it('describes a short mock in minutes', () => {
     expect(nextPracticeCopy({ kind: 'mock', slug: 's', title: 'S', items: 20, minutes: 45 }).detail)
-      .toBe('20 items · 45 min. Or try a 30-minute Study Sprint from the same screen.')
+      .toBe('20 items · 45 min')
   })
 
   it('routes a subtest drill to the UPCAT quick drill for that subtest', () => {

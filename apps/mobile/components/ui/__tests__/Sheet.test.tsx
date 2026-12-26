@@ -33,7 +33,7 @@ jest.mock('react-native-reanimated', () => {
 })
 
 import { Sheet } from '../Sheet'
-import { sheetRouteOptions } from '../sheetRoute'
+import { hasSheetEdge, sheetRouteOptions } from '../sheetRoute'
 import { profileScreenOptions } from '../../navigation/profileSheet'
 
 afterEach(() => {
@@ -43,14 +43,21 @@ afterEach(() => {
 })
 
 describe('sheetRouteOptions (routed sheets)', () => {
-  it.each(['ios', 'android'])('%s: a native formSheet at half and full height, grabber, 28pt corner', (os) => {
-    expect(sheetRouteOptions(os)).toEqual({
+  it('iOS: a native formSheet at half and full height, grabber, 28pt corner', () => {
+    expect(sheetRouteOptions('ios')).toEqual({
       presentation: 'formSheet',
       sheetAllowedDetents: [0.5, 1],
       sheetGrabberVisible: true,
       sheetCornerRadius: 28,
     })
-    expect(sheetRouteOptions(os).sheetCornerRadius).toBe(radius.sheet)
+    expect(sheetRouteOptions('ios')).toMatchObject({ sheetCornerRadius: radius.sheet })
+  })
+
+  it('Android: a full page, never a formSheet (its end could not be scrolled to), padding its own top edge', () => {
+    expect(sheetRouteOptions('android')).toEqual({ animation: 'slide_from_bottom' })
+    expect(hasSheetEdge('android')).toBe(false)
+    expect(hasSheetEdge('web')).toBe(false)
+    expect(hasSheetEdge('ios')).toBe(true)
   })
 
   it('web: a plain push (no native sheet)', () => {

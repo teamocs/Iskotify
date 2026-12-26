@@ -229,8 +229,9 @@ describe('UpdatesScreen', () => {
     await waitFor(() => {
       // Title appears in both Upcoming dates and Admissions news
       expect(screen.getAllByText('ACET Exam Day').length).toBeGreaterThanOrEqual(1)
-      // The exact date leads the facts (the trust rule), then school and kind.
-      expect(screen.getByText(/ · Ateneo · Exam$/)).toBeTruthy()
+      // The tile shows the day; the row's name says the exact date (the trust rule).
+      expect(screen.getByText('Ateneo · Exam')).toBeTruthy()
+      expect(screen.getByRole('button', { name: /^ACET Exam Day, [A-Z][a-z]{2} \d{1,2}, \d{4}, In 5 days, Ateneo · Exam$/ })).toBeTruthy()
       expect(screen.getByText('In 5 days')).toBeTruthy()
       expect(screen.getByRole('header', { name: 'Upcoming dates' })).toBeTruthy()
     })
@@ -242,7 +243,51 @@ describe('UpdatesScreen', () => {
     const { useDb } = require('../../../hooks/useDb')
     useDb.mockReturnValue(makeDb([{ ...EVENT_ROW, sources: '[{"label":"ateneo.edu","url":"https://www.ateneo.edu/acet"}]' }]))
     render(<UpdatesScreen />)
-    expect(await screen.findByText(/ · Ateneo · Exam · Source: ateneo\.edu$/)).toBeTruthy()
+    expect(await screen.findByText('Ateneo · Exam · Source: ateneo.edu')).toBeTruthy()
+  })
+
+  it('an upcoming date opens its announcement', async () => {
+    const { useDb } = require('../../../hooks/useDb')
+    useDb.mockReturnValue(makeDb([EVENT_ROW]))
+    render(<UpdatesScreen />)
+    fireEvent.press((await screen.findAllByRole('button', { name: /^ACET Exam Day, / }))[0]!)
+    expect(screen.getByTestId('modal-body').props.children).toBe('Bring your permit.')
+  })
+
+  it('news about a day that has passed is never upcoming nor current: only the full list has it, marked Passed', async () => {
+    const { useDb } = require('../../../hooks/useDb')
+    const past = { ...URGENT_ROW, id: 'p1', title: 'Old Exam Day', eventDate: '2020-03-01', eventType: 'Exam' }
+    useDb.mockReturnValue(makeDb([past, INFO_ROW]))
+    render(<UpdatesScreen />)
+    await screen.findByText('USTET Results Released')
+    expect(screen.queryByText('Old Exam Day')).toBeNull()
+    expect(screen.queryByText('Upcoming dates')).toBeNull()
+    fireEvent.press(screen.getByRole('button', { name: 'Show more news (1)' }))
+    expect(screen.getByRole('button', { name: /^Old Exam Day, .+, Passed$/ })).toBeTruthy()
+    expect(screen.queryByText('Urgent')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Show more news/ })).toBeNull()
+  })
+
+  it('an old announcement with no date is not current either, and carries no urgency', async () => {
+    const { useDb } = require('../../../hooks/useDb')
+    useDb.mockReturnValue(makeDb([{ ...URGENT_ROW, reportDate: '2020-03-01' }]))
+    render(<UpdatesScreen />)
+    expect(await screen.findByText('Nothing new right now.')).toBeTruthy()
+    expect(screen.queryByText('UPCAT Application Now Open')).toBeNull()
+    fireEvent.press(screen.getByRole('button', { name: 'Show more news (1)' }))
+    expect(screen.getByText(/Posted Mar 1, 2020$/)).toBeTruthy()
+    expect(screen.queryByText('Urgent')).toBeNull()
+  })
+
+  it('a long feed opens a page at a time and ends with every item shown', async () => {
+    const { useDb } = require('../../../hooks/useDb')
+    useDb.mockReturnValue(makeDb(Array.from({ length: 30 }, (_, i) => ({ ...INFO_ROW, id: `n${i}`, title: `Notice ${i}` }))))
+    render(<UpdatesScreen />)
+    expect(await screen.findAllByText(/^Notice /)).toHaveLength(5)
+    fireEvent.press(screen.getByRole('button', { name: 'Show more news (25)' }))
+    expect(screen.getAllByText(/^Notice /)).toHaveLength(25)
+    fireEvent.press(screen.getByRole('button', { name: 'Show more news (5)' }))
+    expect(screen.getAllByText(/^Notice /)).toHaveLength(30)
   })
 
   it('hides Upcoming Events section when no future events', async () => {

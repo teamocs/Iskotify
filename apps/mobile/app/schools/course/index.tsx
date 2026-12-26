@@ -1,12 +1,11 @@
 import { View } from 'react-native'
 import { router } from 'expo-router'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { Book1Outlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../../theme/ThemeContext'
 import { spacing } from '../../../theme/tokens'
 import { Screen } from '../../../components/ui/Screen'
 import { SectionHeader } from '../../../components/ui/SectionHeader'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { AppIcon } from '../../../components/icons/AppIcon'
 import { DetailTopBar } from '../../../components/explore/DetailTopBar'
 import { ListingCard } from '../../../components/explore/ListingCard'
 import { ExploreGrid, GridSkeleton, StaticGrid } from '../../../components/explore/ExploreGrid'
@@ -21,7 +20,7 @@ import type { CourseTabOption } from '../../../utils/courseTabs'
 const courseKey = (c: CourseTabOption) => c.courseTab
 const renderCourse = (opt: CourseTabOption) => (
   <ListingCard
-    icon={Book1Outlined}
+    icon="book"
     title={opt.label}
     onPress={() => router.push(('/schools/course/' + opt.courseTab) as never)}
     accessibilityHint="Opens the top schools for this course"
@@ -42,7 +41,7 @@ export default function CoursePickerScreen() {
         <GridSkeleton label="Loading courses" />
       ) : dbEmpty ? (
         <EmptyState
-          icon={<Lineicons icon={Book1Outlined} size={26} color={t.textSecondary} />}
+          icon={<AppIcon name="book" size={26} color={t.textSecondary} />}
           title="Courses are still syncing"
           body="Course list is still loading — try again in a moment."
         />

@@ -122,6 +122,53 @@ export function fmtMonthDay(ts: number): string {
   return new Date(ts).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })
 }
 
+/**
+ * The year to print on a date tile: only when "Oct 20" alone would be read as
+ * the wrong October (a day more than about eleven months off, or one that
+ * passed in another year). Null when the month and day say enough.
+ */
+export function tileYear(ts: number, now: number = Date.now()): number | null {
+  const d = daysUntilDate(ts, now) ?? 0
+  const year = new Date(ts).getFullYear()
+  if (d > 330 || (d < 0 && year !== new Date(now).getFullYear())) return year
+  return null
+}
+
+// ── A listing's dates, in the order they happen ──────────────────────────────
+
+export type DateStepKey = 'apply' | 'exam' | 'results'
+export interface DateStep {
+  key: DateStepKey
+  /** Short label on the timeline. */
+  label: string
+  /** What the date is, in full, over the countdown. */
+  title: string
+  /** Subject of the spoken countdown: "Exam in 30 days". */
+  noun: string
+  date: number
+}
+
+const STEP_WORDS: Record<DateStepKey, Pick<DateStep, 'label' | 'title' | 'noun'>> = {
+  apply:   { label: 'Apply by',         title: 'Application deadline', noun: 'Deadline' },
+  exam:    { label: 'Exam',             title: 'Exam date',            noun: 'Exam' },
+  results: { label: 'Results expected', title: 'Results expected',     noun: 'Results' },
+}
+
+/** Apply, exam, results: only the dates the catalog holds. */
+export function dateSteps(l: { deadline: number | null; examDate: number | null; resultsDate: number | null }): DateStep[] {
+  const dates: Record<DateStepKey, number | null> = { apply: l.deadline, exam: l.examDate, results: l.resultsDate }
+  return (['apply', 'exam', 'results'] as const).flatMap((key) => {
+    const date = dates[key]
+    return date == null ? [] : [{ key, ...STEP_WORDS[key], date }]
+  })
+}
+
+/** The soonest step still ahead; null when every date has passed (or there is none). */
+export function nextDateStep(steps: readonly DateStep[], now: number = Date.now()): DateStep | null {
+  const open = steps.filter(s => (daysUntilDate(s.date, now) ?? -1) >= 0)
+  return [...open].sort((a, b) => a.date - b.date)[0] ?? null
+}
+
 // ── Schools ──────────────────────────────────────────────────────────────────
 
 const SMALL_WORDS = new Set(['of', 'the', 'and', 'de', 'la', 'del', 'in', 'for', 'at', 'ng', 'sa'])

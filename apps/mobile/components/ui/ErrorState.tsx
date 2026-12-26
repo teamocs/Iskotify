@@ -1,6 +1,5 @@
 import { View, Text } from 'react-native'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { CloudRefreshClockwiseOutlined } from '@lineiconshq/free-icons'
+import { AppIcon } from '../icons/AppIcon'
 import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing, iosTextStyle } from '../../theme/tokens'
 import { Button } from './Button'
@@ -36,7 +35,7 @@ export function ErrorState({
           alignItems: 'center', justifyContent: 'center',
         }}
       >
-        <Lineicons icon={CloudRefreshClockwiseOutlined} size={26} color={t.warningStrong} />
+        <AppIcon name="sync" size={26} color={t.warningStrong} />
       </View>
       {/* The title carries the alert role so the retry button stays separately focusable. */}
       <Text accessibilityRole="alert" style={[iosTextStyle('headline', t.textPrimary), { textAlign: 'center' }]}>{title}</Text>

@@ -2,8 +2,6 @@ import { useState, useEffect, useMemo, useCallback } from 'react'
 import { View, Text } from 'react-native'
 import { router } from 'expo-router'
 import { inArray } from 'drizzle-orm'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { ClipboardOutlined } from '@lineiconshq/free-icons'
 import { useDb } from '../../hooks/useDb'
 import { useFocusListings } from '../../hooks/useFocusListings'
 import { isSchoolFocusSlug } from '../../utils/focusSlug'
@@ -19,6 +17,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { AppIcon } from '../../components/icons/AppIcon'
 import { DetailTopBar } from '../../components/explore/DetailTopBar'
 import { RequirementsChecklist } from '../../components/RequirementsChecklist'
 
@@ -47,7 +46,7 @@ function parseRequirements(raw: string | null | undefined): string[] {
 // component the listing page renders — so ticks persist to user_requirements
 // and both screens stay in sync.
 // ---------------------------------------------------------------------------
-function ListingSection({ item }: { item: ListingRequirements }) {
+function ListingSection({ item, collapsible }: { item: ListingRequirements; collapsible: boolean }) {
   const { theme: t } = useTheme()
   const [acquired, setAcquired] = useState(0)
   const total = item.requirements.length
@@ -78,6 +77,7 @@ function ListingSection({ item }: { item: ListingRequirements }) {
             listingSlug={item.slug}
             requirements={item.requirements}
             onAcquiredCountChange={onAcquiredCountChange}
+            collapsible={collapsible}
           />
         </>
       ) : (
@@ -167,13 +167,13 @@ export default function RequirementsScreen() {
         >
           {sections.map(item => (
             <View key={item.slug} style={twoUp ? { flexBasis: '47%', flexGrow: 1, minWidth: 0 } : undefined}>
-              <ListingSection item={item} />
+              <ListingSection item={item} collapsible={sections.length > 1} />
             </View>
           ))}
         </View>
       ) : (
         <EmptyState
-          icon={<Lineicons icon={ClipboardOutlined} size={26} color={t.textSecondary} />}
+          icon={<AppIcon name="requirements" size={26} color={t.textSecondary} />}
           title="Nothing to track yet"
           body="Add an exam or scholarship to Focus from Explore, and its requirements show up here."
           actionLabel="Browse Explore"

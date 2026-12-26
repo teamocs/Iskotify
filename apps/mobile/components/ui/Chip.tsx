@@ -40,12 +40,14 @@ interface FilterChipProps {
   mode?: 'single' | 'multiple'
   /** Use 'tab' when the chip row switches sections (inside a tablist). */
   role?: 'tab'
+  /** The spoken name when the label is shortened; it must start with the label. */
+  accessibilityLabel?: string
   accessibilityHint?: string
   testID?: string
 }
 
 /** Tappable filter / section chip. ≥44pt target, visible check when selected. */
-export function FilterChip({ label, selected, onPress, mode = 'single', role, accessibilityHint, testID }: FilterChipProps) {
+export function FilterChip({ label, selected, onPress, mode = 'single', role, accessibilityLabel = label, accessibilityHint, testID }: FilterChipProps) {
   const { theme: t } = useTheme()
   const a11yRole = role ?? (mode === 'multiple' ? 'checkbox' : 'radio')
   const fg = selected ? t.accentText : t.textSecondary
@@ -65,7 +67,7 @@ export function FilterChip({ label, selected, onPress, mode = 'single', role, ac
       {...webKeys}
       testID={testID}
       accessibilityRole={a11yRole}
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       // State rides on aria-*: react-native-web maps it to the DOM, native folds
       // it into accessibility state. Checkbox/radio are checked, tab is selected.

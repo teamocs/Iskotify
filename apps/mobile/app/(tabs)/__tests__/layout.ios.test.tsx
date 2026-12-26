@@ -98,6 +98,11 @@ describe('iOS tab layout (native tabs)', () => {
     expect(mockCalls.tabs).toMatchObject({ minimizeBehavior: 'onScrollDown', tintColor: '#800000' })
   })
 
+  it('labels the tabs in the text font, at the size the system bar uses', () => {
+    render(<TabLayout />)
+    expect(mockCalls.tabs?.labelStyle).toEqual({ fontFamily: 'Iskotify Text', fontSize: 10, fontWeight: '500' })
+  })
+
   it('has no trigger for a legacy route (profile, listings, updates, analytics)', () => {
     render(<TabLayout />)
     for (const legacy of ['profile', 'listings', 'updates', 'analytics']) {

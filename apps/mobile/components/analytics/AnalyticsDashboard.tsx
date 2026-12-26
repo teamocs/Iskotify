@@ -16,6 +16,7 @@ import { useRefresh } from '../../hooks/useRefresh'
 import { UpdatedAgo } from '../ui/UpdatedAgo'
 import { isSchoolFocusSlug } from '../../utils/focusSlug'
 import { missedTopicDetail, missedTopicHref, progressInsight } from '../../utils/progressInsight'
+import { titleParts } from '../../utils/listingTitle'
 import { trendSummary } from '../../utils/trendSummary'
 import { examSlugLabel } from '../../utils/diagnosticTarget'
 import { useTheme } from '../../theme/ThemeContext'
@@ -35,6 +36,7 @@ import { decorative, focusRing } from '../ui/a11y'
 import { ProgressInsightCard } from './ProgressInsightCard'
 import { ProgressSection } from './ProgressSection'
 import { SubjectReadinessList } from './SubjectReadinessList'
+import { HabitTiles } from './HabitTiles'
 import { WeeklyChart } from './WeeklyChart'
 import { TrendLineChart } from './TrendLineChart'
 import { ExamReadinessCard } from './ExamReadinessCard'
@@ -91,9 +93,9 @@ interface Props {
 }
 
 /**
- * Progress: readiness and analytics (redesign M2, iOS language P4). One
- * sentence and one action first, then the exam readiness rings, then the habit tiles (tabular StatNumbers), study
- * time and readiness side by side on expanded widths; secondary detail sits
+ * Progress: readiness and analytics (redesign M2, iOS language P4). The exam
+ * rings lead, with one sentence and one action right under them. Then the two
+ * habit tiles, study time and readiness by subject; everything else sits
  * behind disclosures. Every figure is a neutral number: no verdict, no
  * pass/fail band, no pace status (owner, 2026-10-13).
  */
@@ -124,7 +126,6 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
     ? 'All exams'
     : (focusListings.find(l => l.slug === activeSlug)?.title ?? activeSlug)
 
-  const activeDays = analytics.weeklyData.filter(d => d.sessionCount > 0).length
   const weekMinutes = analytics.weeklyData.reduce((sum, d) => sum + (d.minutes ?? 0), 0)
 
   // Until readiness is read there is no telling which subject is lowest.
@@ -142,6 +143,8 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
   const mistakesSummary = analytics.mostMissedTopics.length > 0
     ? `${analytics.mostMissedTopics.length} area${analytics.mostMissedTopics.length !== 1 ? 's' : ''} to review`
     : 'No mistakes tracked yet'
+  const sessionsSummary = `${analytics.sessionCount} session${analytics.sessionCount === 1 ? '' : 's'}`
+    + (analytics.avgAccuracy !== null ? `, ${analytics.avgAccuracy}% average accuracy` : '')
   const latestMock = analytics.mockAttemptHistory[analytics.mockAttemptHistory.length - 1]
   const examAccuracy = analytics.examAccuracy ?? {}
   const examRings = examFilters.map(fl => ({ slug: fl.slug, title: fl.title, pct: examAccuracy[fl.slug] ?? null }))
@@ -150,7 +153,8 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
   const sessions = showAllSessions ? analytics.recentSessions : analytics.recentSessions.slice(0, TOP_N)
   const hiddenCount = analytics.recentSessions.length - TOP_N
 
-  const filters = (
+  // With no exam in focus there is nothing to choose between.
+  const filters = examFilters.length === 0 && activeSlug === 'overall' ? null : (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
@@ -161,7 +165,7 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
     >
       <FilterChip label="Overall" selected={activeSlug === 'overall'} onPress={() => setActiveSlug('overall')} />
       {examFilters.map(fl => (
-        <FilterChip key={fl.slug} label={fl.title} selected={activeSlug === fl.slug} onPress={() => setActiveSlug(fl.slug)} />
+        <FilterChip key={fl.slug} label={titleParts(fl.title).lead} accessibilityLabel={fl.title} selected={activeSlug === fl.slug} onPress={() => setActiveSlug(fl.slug)} />
       ))}
     </ScrollView>
   )
@@ -170,8 +174,8 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
   if (analytics.isLoading && analytics.sessionCount === 0) {
     content = (
       <View style={{ gap: spacing.lg }}>
-        <Skeleton accessible label="Loading your progress" height={96} />
-        <Skeleton height={160} />
+        <Skeleton accessible label="Loading your progress" height={240} />
+        <Skeleton height={148} />
         <Skeleton height={120} />
       </View>
     )
@@ -189,37 +193,19 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
       </Card>
     )
   } else {
-    const twoUp = bp !== 'compact'
-    const tile = { flexBasis: twoUp ? '22%' : '45%', flexGrow: 1 } as const
     content = (
-      <View style={{ gap: spacing.xxl }}>
+      <View style={{ gap: spacing.md }}>
+        {examRings.length > 0 ? <ExamReadinessCard items={examRings} /> : null}
+
         {!readinessKnown && readiness.loading ? <Skeleton height={148} />
           : insight ? <ProgressInsightCard insight={insight} /> : null}
 
-        {examRings.length > 0 ? <ExamReadinessCard items={examRings} /> : null}
-
-        {/* Habit tiles: real counts only, tabular so they don't jitter. */}
-        <Card>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg, columnGap: spacing.md }}>
-            <View testID="habit-tile" style={tile}>
-              <StatNumber
-                value={analytics.streak}
-                unit={analytics.streak === 1 ? 'day' : 'days'}
-                // The streak is global; with an exam filter on, the other tiles are not.
-                label={activeSlug === 'overall' ? 'Day streak' : 'Day streak (all exams)'}
-              />
-            </View>
-            <View testID="habit-tile" style={tile}><StatNumber value={analytics.sessionCount} label="Sessions" /></View>
-            <View testID="habit-tile" style={tile}><StatNumber value={activeDays} label="Active days this week" /></View>
-            <View testID="habit-tile" style={tile}>
-              <StatNumber value={analytics.avgAccuracy !== null ? `${analytics.avgAccuracy}%` : '–'} label="Average accuracy" />
-            </View>
-          </View>
-        </Card>
+        <HabitTiles streak={analytics.streak} week={analytics.weeklyData} filtered={activeSlug !== 'overall'} />
 
         <TwoColumn
+          gap={spacing.md}
           primary={
-            <View style={{ gap: spacing.xxl }}>
+            <View style={{ gap: spacing.md }}>
               <ProgressSection
                 title="Study time"
                 summary={weekMinutes > 0 ? `${weekMinutes} minute${weekMinutes === 1 ? '' : 's'} in the last 7 days` : 'No practice yet this week'}
@@ -234,11 +220,12 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
               <ProgressSection
                 title="Progress trend"
                 summary={trendSummary(analytics.accuracyTrend)}
+                collapsible
               >
                 <TrendLineChart points={analytics.accuracyTrend} />
               </ProgressSection>
 
-              <ProgressSection title="Topics you've practiced" summary={scopeTitle}>
+              <ProgressSection title="Topics you've practiced" summary={scopeTitle} collapsible>
                 {analytics.topicMastery.length > 0 ? (
                   analytics.topicMastery.map((m, i) => (
                     <View key={`${m.label}-${i}`} style={{ gap: spacing.xs, paddingVertical: spacing.sm }}>
@@ -260,7 +247,7 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
             </View>
           }
           secondary={
-            <View style={{ gap: spacing.xxl }}>
+            <View style={{ gap: spacing.md }}>
               <ProgressSection title="Pace" summary={paceSummary} collapsible>
                 {analytics.avgTime.overallAvgMs !== null ? (
                   <View style={{ gap: spacing.sm }}>
@@ -353,9 +340,13 @@ export function AnalyticsDashboard({ initialFilter = 'overall', scrollable = tru
               {analytics.recentSessions.length > 0 ? (
                 <ProgressSection
                   title="Recent sessions"
-                  summary={`Last one ${fmtDate(analytics.recentSessions[0]!.completedAt)}`}
+                  summary={sessionsSummary}
                   collapsible
                 >
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xxxl, rowGap: spacing.md, paddingBottom: spacing.md }}>
+                    <StatNumber value={analytics.sessionCount} label="Sessions" />
+                    <StatNumber value={analytics.avgAccuracy !== null ? `${analytics.avgAccuracy}%` : '–'} label="Average accuracy" />
+                  </View>
                   {sessions.map((rs, i) => (
                     <Row key={rs.id} first={i === 0}>
                       <View style={{ flex: 1, minWidth: 0 }}>

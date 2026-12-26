@@ -1,6 +1,7 @@
 /** The four tabs, and which one each route belongs to. */
 import React from 'react'
 import { render, screen } from '@testing-library/react-native'
+import { AppIcon } from '../../icons/AppIcon'
 import { FloatingTabBar } from '../FloatingTabBar'
 import { activeDestination, SEARCH_DESTINATION, TAB_DESTINATIONS } from '../destinations'
 
@@ -23,6 +24,24 @@ describe('the tab bar', () => {
     render(<FloatingTabBar {...makeProps('index')} />)
     expect(screen.getAllByRole('tab').map(t => t.props.accessibilityLabel)).toEqual(['Today', 'Practice', 'Explore', 'Progress'])
     for (const old of ['Home', 'Exams', 'Lists', 'Updates', 'Profile']) expect(screen.queryByText(old)).toBeNull()
+  })
+})
+
+describe('tab icons', () => {
+  const key = (name: string) => screen.UNSAFE_getAllByType(AppIcon).find(i => i.props.name === name)!.props.playKey
+
+  it('play when their tab is picked, not when the bar appears or the tab is left', () => {
+    const { rerender } = render(<FloatingTabBar {...makeProps('index')} />)
+    expect([key('today'), key('explore')]).toEqual([0, 0])
+    rerender(<FloatingTabBar {...makeProps('explore')} />)
+    expect([key('today'), key('explore')]).toEqual([0, 1])
+    rerender(<FloatingTabBar {...makeProps('index')} />)
+    expect([key('today'), key('explore')]).toEqual([1, 1])
+  })
+
+  it('Search plays as its button turns into the field', () => {
+    render(<FloatingTabBar {...makeProps('search')} />)
+    expect(screen.UNSAFE_getAllByType(AppIcon).find(i => i.props.name === 'search')!.props.play).toBe('mount')
   })
 })
 

@@ -15,7 +15,7 @@ jest.mock('../../../hooks/useBreakpoint', () => ({
 import { Sheet } from '../Sheet'
 import { ListRow } from '../ListRow'
 import { InfoBanner } from '../InfoBanner'
-import { systemFont, iosTextStyles } from '../../../theme/tokens'
+import { textFont, iosTextStyles } from '../../../theme/tokens'
 import { aria } from '../../../test-utils/aria'
 
 const { useTheme } = require('../../../theme/ThemeContext')
@@ -99,9 +99,9 @@ describe('InfoBanner', () => {
     render(<InfoBanner message="Add an exam" actionLabel="Explore" onAction={() => {}} />)
     const msg = StyleSheet.flatten(screen.getByText('Add an exam').props.style)
     const act = StyleSheet.flatten(screen.getByText('Explore').props.style)
-    // The system font (P1b): weight comes from the role, not a per-weight family.
-    expect(msg.fontFamily).toBe(systemFont)
-    expect(act.fontFamily).toBe(systemFont)
+    // One family: weight comes from fontWeight, not a per-weight name.
+    expect(msg.fontFamily).toBe(textFont)
+    expect(act.fontFamily).toBe(textFont)
     expect(msg.fontWeight).toBe(iosTextStyles.footnote.fontWeight)
     expect(act.fontWeight).toBe('600')
   })

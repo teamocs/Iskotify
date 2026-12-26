@@ -25,14 +25,14 @@ jest.mock('../../../hooks/useAnalytics', () => ({
   useAnalytics: (slug: string) => mockUseAnalytics(slug),
 }))
 
+const FOCUS = [
+  { slug: 'upcat', title: 'UPCAT 2026', priority: 1 },
+  { slug: 'school:x', title: 'Some School', priority: 2 },
+  { slug: 'acet', title: 'ACET 2026', priority: 3 },
+]
+const mockFocus = { list: FOCUS }
 jest.mock('../../../hooks/useFocusListings', () => ({
-  useFocusListings: () => ({
-    focusListings: [
-      { slug: 'upcat', title: 'UPCAT 2026', priority: 1 },
-      { slug: 'school:x', title: 'Some School', priority: 2 },
-      { slug: 'acet', title: 'ACET 2026', priority: 3 },
-    ],
-  }),
+  useFocusListings: () => ({ focusListings: mockFocus.list }),
 }))
 
 jest.mock('../../../hooks/usePracticeData', () => ({
@@ -106,6 +106,7 @@ describe('AnalyticsDashboard (Progress)', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockBp.value = 'compact'
+    mockFocus.list = FOCUS
     mockUseAnalytics.mockReturnValue(data)
     mockReadiness.mockReturnValue(readiness)
   })
@@ -137,12 +138,15 @@ describe('AnalyticsDashboard (Progress)', () => {
   })
 
   describe('summary numbers', () => {
-    it('reads each number as one labelled StatNumber, in sentence case', () => {
+    it('reads each number as one labelled phrase, in sentence case', () => {
       render(<AnalyticsDashboard />)
+      expect(screen.getByLabelText('Day streak: 4 days')).toBeTruthy()
+      expect(screen.getByLabelText('Active 2 of the last 7 days: Mon, Fri')).toBeTruthy()
+      const recent = screen.getByRole('button', { name: /^Recent sessions/ })
+      expect(within(recent).getByText('12 sessions, 78% average accuracy')).toBeTruthy()
+      fireEvent.press(recent)
       expect(screen.getByLabelText('Sessions: 12')).toBeTruthy()
       expect(screen.getByLabelText('Average accuracy: 78%')).toBeTruthy()
-      expect(screen.getByLabelText('Day streak: 4 days')).toBeTruthy()
-      expect(screen.getByLabelText('Active days this week: 2')).toBeTruthy()
       expect(screen.queryByText('SESSIONS')).toBeNull()
       expect(screen.queryByText('AVG ACCURACY')).toBeNull()
     })
@@ -156,14 +160,26 @@ describe('AnalyticsDashboard (Progress)', () => {
   describe('what to do next (F33)', () => {
     const lead = () => within(screen.getByTestId('progress-insight'))
 
-    it('opens with one sentence and one action, before any number', () => {
+    it('one sentence and one action sit right under the exam rings, before every other number', () => {
       const { router } = require('expo-router')
       render(<AnalyticsDashboard />)
       expect(lead().getByRole('header', { name: 'Science is your lowest subject' })).toBeTruthy()
       fireEvent.press(lead().getByRole('button', { name: 'Practice Science' }))
       expect(router.push).toHaveBeenCalledWith('/practice/upcat/Science?mode=quick')
       const text = allText()
-      expect(text.indexOf('Science is your lowest subject')).toBeLessThan(text.indexOf('Exam readiness'))
+      const at = text.indexOf('Science is your lowest subject')
+      expect(at).toBeGreaterThan(text.indexOf('Exam readiness'))
+      for (const later of ['Day streak', 'Study time', 'Readiness by subject']) {
+        expect(at).toBeLessThan(text.indexOf(later))
+      }
+    })
+
+    it('leads the page when no exam is in focus', () => {
+      mockFocus.list = []
+      render(<AnalyticsDashboard />)
+      expect(screen.queryByTestId('exam-readiness-card')).toBeNull()
+      const text = allText()
+      expect(text.indexOf('Science is your lowest subject')).toBeLessThan(text.indexOf('Day streak'))
     })
 
     it('does not ask for more answers when readiness simply could not be read', () => {
@@ -188,6 +204,12 @@ describe('AnalyticsDashboard (Progress)', () => {
       fireEvent.press(screen.getByRole('radio', { name: 'UPCAT 2026' }))
       expect(mockUseAnalytics).toHaveBeenLastCalledWith('upcat')
       expect(screen.getByRole('radio', { name: 'UPCAT 2026', checked: true })).toBeTruthy()
+    })
+
+    it('is not shown when there is no exam to pick', () => {
+      mockFocus.list = FOCUS.filter(f => f.slug.startsWith('school:'))
+      render(<AnalyticsDashboard />)
+      expect(screen.queryByRole('radio', { name: 'Overall' })).toBeNull()
     })
   })
 
@@ -253,6 +275,22 @@ describe('AnalyticsDashboard (Progress)', () => {
   })
 
   describe('exam readiness (P4)', () => {
+    it('says what the percent is: practice accuracy', () => {
+      render(<AnalyticsDashboard />)
+      expect(within(screen.getByTestId('exam-readiness-card')).getByText('Practice accuracy')).toBeTruthy()
+    })
+
+    it('draws a lone ring larger than rings that share the row', () => {
+      const { StyleSheet } = require('react-native')
+      const drawn = () => StyleSheet.flatten(screen.getAllByTestId('exam-ring-drawing')[0]!.props.style).width
+      const { unmount } = render(<AnalyticsDashboard />)
+      const shared = drawn()
+      unmount()
+      mockFocus.list = FOCUS.slice(0, 1)
+      render(<AnalyticsDashboard />)
+      expect(drawn()).toBeGreaterThan(shared)
+    })
+
     it('draws one labelled ring per focused exam (schools excluded) with its percent and name', () => {
       render(<AnalyticsDashboard />)
       expect(screen.getByRole('header', { name: 'Exam readiness' })).toBeTruthy()
@@ -300,6 +338,7 @@ describe('AnalyticsDashboard (Progress)', () => {
 
     it('labels the 8-week trend for screen readers', () => {
       render(<AnalyticsDashboard />)
+      fireEvent.press(screen.getByRole('button', { name: /^Progress trend/ }))
       expect(screen.getByLabelText(/^Weekly accuracy trend, latest 70%/)).toBeTruthy()
     })
   })
@@ -307,7 +346,9 @@ describe('AnalyticsDashboard (Progress)', () => {
   describe('progress trend', () => {
     it('gives the change in words, and names the first and latest value on the chart', () => {
       render(<AnalyticsDashboard />)
-      expect(screen.getByText('50% to 70%, Aug 1 to Aug 8')).toBeTruthy()
+      const toggle = screen.getByRole('button', { name: 'Progress trend, 50% to 70%, Aug 1 to Aug 8' })
+      expect(within(toggle).getByText('50% to 70%, Aug 1 to Aug 8')).toBeTruthy()
+      fireEvent.press(toggle)
       const labels = screen.getAllByText(/^(100|70|50|0)%$/, { includeHiddenElements: true } as never).map((n: any) => [n.props.children].flat().join(''))
       expect(labels).toEqual(expect.arrayContaining(['100%', '0%', '70%']))
       expect(labels.filter((l: string) => l === '50%')).toHaveLength(2)
@@ -315,6 +356,28 @@ describe('AnalyticsDashboard (Progress)', () => {
   })
 
   describe('detail sections', () => {
+    it('opens with study time and readiness showing, and the trend and topics folded', () => {
+      render(<AnalyticsDashboard />)
+      expect(screen.getByLabelText(/^Study time by day/)).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Science, 30%' })).toBeTruthy()
+      expect(screen.queryByLabelText(/^Weekly accuracy trend/)).toBeNull()
+      expect(screen.queryByText('Algebra')).toBeNull()
+      const topics = screen.getByRole('button', { name: /^Topics you've practiced/ })
+      expect(aria(topics, 'aria-expanded')).toBe(false)
+      fireEvent.press(topics)
+      expect(screen.getByText('Algebra')).toBeTruthy()
+      expect(screen.getByText('85%')).toBeTruthy()
+    })
+
+    it('a section title is a level-2 heading, open or folded', () => {
+      render(<AnalyticsDashboard />)
+      expect(aria(screen.getByRole('header', { name: 'Study time' }), 'aria-level')).toBe(2)
+      const pace = screen.getByRole('button', { name: /^Pace/ })
+      let n: any = pace.parent
+      while (n && n.props.accessibilityRole !== 'header') n = n.parent
+      expect(n.props['aria-level']).toBe(2)
+    })
+
     it('Pace is a disclosure: collapsed with a summary, expands on press', () => {
       render(<AnalyticsDashboard />)
       const toggle = screen.getByRole('button', { name: /^Pace/ })
@@ -355,7 +418,7 @@ describe('AnalyticsDashboard (Progress)', () => {
   describe('no verdicts (P4)', () => {
     it('no verdict words in any visible text or accessibility label, with every disclosure open', () => {
       render(<AnalyticsDashboard />)
-      for (const name of [/^Pace/, /^Most common mistakes/, /^Mock score history/, /^Recent sessions/]) {
+      for (const name of [/^Progress trend/, /^Topics/, /^Pace/, /^Most common mistakes/, /^Mock score history/, /^Recent sessions/]) {
         fireEvent.press(screen.getByRole('button', { name }))
       }
       expect(allText()).not.toMatch(VERDICT)
@@ -369,9 +432,23 @@ describe('AnalyticsDashboard (Progress)', () => {
   })
 
   describe('habit tiles', () => {
-    it('show only real numbers: streak, sessions, active days and accuracy', () => {
+    it('are two: the streak and the active days', () => {
       render(<AnalyticsDashboard />)
-      expect(screen.getAllByTestId('habit-tile')).toHaveLength(4)
+      expect(screen.getAllByTestId('habit-tile')).toHaveLength(2)
+    })
+
+    it('draws seven week dots, filled only for the days with practice', () => {
+      render(<AnalyticsDashboard />)
+      const hidden = { includeHiddenElements: true } as never
+      expect(screen.getAllByTestId('week-dot-active', hidden)).toHaveLength(2)
+      expect(screen.getAllByTestId('week-dot', hidden)).toHaveLength(5)
+      expect(screen.getByText('Active, last 7 days')).toBeTruthy()
+    })
+
+    it('a week with no practice reads as a plain zero', () => {
+      mockUseAnalytics.mockReturnValue({ ...data, weeklyData: week.map(d => ({ ...d, sessionCount: 0, minutes: 0 })) })
+      render(<AnalyticsDashboard />)
+      expect(screen.getByLabelText('Active 0 of the last 7 days')).toBeTruthy()
     })
 
     it('says the streak covers all exams when an exam filter is on (the other tiles are filtered)', () => {

@@ -94,7 +94,8 @@ It is applied by `AdminShell`, the admin login, the admin 403, and the `Dialog` 
 preset's families globally, and do not add `.admin-type` to a landing file
 (`app/__tests__/fonts.test.tsx` guards both). Do **not** add a `<link>` to
 fonts.googleapis.com; it re-introduces a render-blocking request. The mobile app
-draws in the system font too (see the mobile type section).
+has its own two typefaces, Bricolage Grotesque and Iskotify Text, self-hosted as
+well (see the mobile type section).
 
 **iOS text styles** (additive; the stock `text-xs…` scale stays): `text-large-title`
 34/41 · `title-1` 28/34 · `title-2` 22/28 · `title-3` 20/25 · `headline` 17/22 semibold ·
@@ -284,7 +285,7 @@ The iOS text roles (Apple HIG sizes at the default content size). The floor is *
 | `largeTitle` | 34/41 | 700 | Page titles (the h1) |
 | `title1` | 28/34 | 700 | Big section or dialog titles |
 | `title2` | 22/28 | 700 | Section titles |
-| `title3` | 20/25 | 600 | Card titles, sub-headings |
+| `title3` | 20/26 | 600 | Card titles, sub-headings |
 | `headline` | 17/22 | 600 | Row titles, button labels |
 | `body` | 17/22 | 400 | Reading text |
 | `callout` | 16/21 | 400 | Supporting text |
@@ -298,9 +299,18 @@ The iOS text roles (Apple HIG sizes at the default content size). The floor is *
 <Text style={[iosTextStyle('footnote', t.textSecondary), weight('600')]}>Label</Text>
 ```
 
-The legacy `textStyle()` API (display, title, titleSm, bodySm, label, button…) was retired in the final P4 PR. Six aliases (`title`, `headline`, `titleSm`, `body`, `bodySm`, `caption`) remain, deprecated, only for the owner-frozen `app/landing.tsx`; `typography` / `typo` are gone. `__tests__/iosLanguageComplete.test.ts` keeps them out of every other file.
+The legacy `textStyle()` API (display, title, titleSm, bodySm, label, button…) was retired in the final P4 PR. Six styles (`title`, `headline`, `titleSm`, `body`, `bodySm`, `caption`) remain, deprecated and fixed at their old system-font values, only for the owner-frozen `app/landing.tsx`; `typography` / `typo` are gone. `__tests__/iosLanguageComplete.test.ts` keeps them out of every other file.
 
-Font: the platform UI font (SF Pro on iOS, Roboto on Android, the system stack on web), set by the theme roles (`iosTextStyle` / `<Text role>`) via `systemFont` in `theme/tokens.ts`. Outfit and Lexend are no longer loaded on mobile (iOS redesign P1b); nothing loads before first paint. Weight bumps on top of a role use `weight()`; never set a literal `fontFamily` (guarded by `__tests__/noBrandFonts.test.ts`). Admin and the landing page keep Outfit/Lexend for now.
+**Typefaces.** Two families, set only by the roles above (`theme/tokens.ts`):
+
+- **Bricolage Grotesque Bold** (`displayFont`): `largeTitle`, `title1`, `title2`, `numeric`, `numericLg`. It has one weight, 700. The titles are tracked -0.01em; numbers are not, and use its tabular figures.
+- **Iskotify Text** (`textFont`): everything else, at 400, 500, 600 and 700. It is our subset of IBM Plex Sans, renamed because "Plex" is a reserved name. All its figures already share one width.
+
+Every line is at least as tall as its font (1.2 x size for titles, 1.3 for text), so accents and tails never clip. Change the weight of a role with `weight()`, which sets only `fontWeight`; never set a `fontFamily` or a `fontSize`. There are no italics. A character neither font has (such as ⁺ ⁻ ⇌ ∠) is drawn in the system font.
+
+Files: `python apps/mobile/scripts/build-fonts.py` builds everything from pinned Google Fonts sources (setup at the top of the script): `assets/fonts` (native, embedded by the `expo-font` plugin in `app.json`, so nothing loads at startup and a font change needs a new build), `public/assets/fonts` (web, named by content, 75 KB budget for both) and `theme/webFonts.ts` (`@font-face` rules, with local stand-ins scaled to match so the page barely moves). Guard: `__tests__/typefaces.test.ts`.
+
+The owner-frozen `app/landing.tsx` keeps its own text in the system font.
 
 #### Spacing and radius
 
@@ -346,7 +356,7 @@ Calm by default (owner feedback, 2026-10-13: "do not over transition or animate 
 | `duration.bar` | 260ms ease-out | | tab capsule minimize / expand, search morph |
 | `duration.page` | 200ms ease-out, `pageTravel` 8pt | | onboarding steps, tour cards |
 
-`pressScale` stays 0.97. `__tests__/calmMotion.test.ts` keeps `spring.bouncy` to AnimatedCheck, bans inline springs and caps every duration at 340ms (the skeleton's loading pulse aside).
+`pressScale` stays 0.97. `__tests__/calmMotion.test.ts` keeps `spring.bouncy` to AnimatedCheck, bans inline springs and caps every duration at 340ms (the skeleton's loading pulse aside). Icon springs are separate; see Icons below.
 
 **Story motion, onboarding only** (owner, 2026-12-23: "be bold and creative"). `components/story` is the one place with richer movement: Kuya Baw is a jointed drawing (`KuyaBaw` + `useKuya`: ring, nod, cheer, wake), the maroon `Stage` floods in from the bell and drains away to the form, and the student plays the scenes (ring for dates, answer, tick a checklist). The same stage returns once for the exam ticket. Rules, held by the same test:
 
@@ -354,6 +364,25 @@ Calm by default (owner feedback, 2026-10-13: "do not over transition or animate 
 - Transform and opacity only. Nothing blocks: Skip is up as soon as the stage is (about a second and a half) and every scene passes with one tap.
 - Reduce Motion shows the same content standing still, with a 120ms fade.
 - A ticket counts days only to an announced date that is still ahead. Otherwise it says the date is to follow.
+
+### Icons
+
+Iskotify draws its own animated icons for the things a student knows by name: tabs, practice modes, subjects, schools, news, results. The names are in `apps/mobile/components/icons/names.ts`. Small utility glyphs (chevrons, close, plus, gear) stay Lineicons.
+
+- Draw one with `<AppIcon name size color />`. Parts with an `icon` prop (`IconTile`, `InsetRow`, `GlassIconButton`, `ListingCard`) take a name too. An icon is always decorative: the control or text beside it says what it is.
+- From 24 up it is drawn in depth: a solid piece, a see-through pane in front, light from the top. Below 24 it is flat two-tone with thin gaps. Both come from one `color`, so the same drawing works on white, on maroon and in grey.
+- It moves once, never in a loop: a tab when it is picked (`usePlayWhen`), a header button when it is pressed (`usePlayOnPress`), a hero icon as it appears (`play="mount"`). Icons in rows and lists stay still. Reduce Motion keeps them all still.
+- At rest an icon is one plain `Svg`. Its moving layers exist only while it plays.
+- The logo's 22.6° diamond appears only where it belongs: the graduation cap's board, the compass needle, a book's cover, the crown's jewel.
+
+**To add an icon**
+
+1. Add its name to `names.ts`. TypeScript then asks for a drawing.
+2. Draw it in `artwork.ts` on the 24 grid with a 2-unit margin, in two to four layers, using the helpers in `shapes.ts` (corners of 2 or 3, strokes of 1.75 to 2). Give each part a tone (`back`, `front`, `face`, `ink`, `cut`), never a colour.
+3. Give it one movement the real object would make: a `pose` to be pushed to and a spring (`swing`, `body` or `part`). At most 3 units of travel and 10% of squash, and never a squash and a turn on one layer.
+4. Look at it at 96, 24 and 18, in maroon on white, white on maroon and grey. If it needs its label to be understood at 18, draw it again.
+
+`components/icons/__tests__/icons.test.tsx` checks the drawings and the playing. The springs are `motion.icon`, which only `components/icons` may use (`calmMotion.test.ts`).
 
 ### Responsive layout
 
@@ -411,7 +440,7 @@ Example responsive screen:
 | `SegmentedControl` | Capsule track with a sliding white thumb (spring.snappy; jumps under Reduce Motion), haptic tick on change. ≥ 44pt. | `radiogroup` / `radio` with `aria-checked` (no tab panel); roving tabindex, Left/Right, Home/End and Space on web |
 | `SearchField` | Search input: 12pt field radius, `inputBorder` edge, 44pt "Clear search" button, optional visible label. | Named by its label or `accessibilityLabel` |
 | `SectionHeader` | Section title with optional trailing action. | `role="heading"` via `<Text accessibilityRole="header">` |
-| `Sheet` | In-place modal panel (use it for forms with inputs): 28pt corners, glass header, slides in on spring.smooth and out over 200ms before unmounting (crossfade both ways under Reduce Motion); a centred dialog from medium widths up. Routed sheets use `sheetRouteOptions()` (native formSheet, detents 0.5 / 1, grabber, 28pt). | `role="dialog"`, `aria-modal="true"`, `aria-label` |
+| `Sheet` | In-place modal panel (use it for forms with inputs): 28pt corners, glass header, slides in on spring.smooth and out over 200ms before unmounting (crossfade both ways under Reduce Motion); a centred dialog from medium widths up. Routed sheets use `sheetRouteOptions()` (iOS formSheet, detents 0.5 / 1, grabber, 28pt; Android a full page that slides up, because scrolling inside its formSheet does not raise it; web a push). Pad the top safe area unless `hasSheetEdge()`. | `role="dialog"`, `aria-modal="true"`, `aria-label` |
 | `EmptyState` / `ErrorState` | Feedback states when lists are empty or errors occur (loading uses `Skeleton`). | Clear messaging |
 | `PageTransition` | A paged flow's page change (onboarding steps, tour cards): a 200ms ease-out crossfade with at most an 8pt slide (never a spring); a 120ms crossfade under Reduce Motion. | Transform and opacity only |
 | `InfoBanner` | Top-of-screen alert/notification. | `role="alert"` if notifying of an error or state change |
@@ -436,7 +465,7 @@ Each lives at a route: `/`, `/practice`, `/explore`, `/progress`.
 
 **Sidebar** (expanded web ≥ 1024): persistent left sidebar with four destination links plus a Search row (aria-current="page" on the active one), Profile at the bottom (avatar + name, pressable to open profile detail), Settings link.
 
-**Profile access**: avatar in every tab header opens profile detail view (`app/profile/index.tsx`, a root route, not a tab: a formSheet with detents 0.5 / 1 on native, a push on web). On web sidebar, Profile is a destination link at the bottom.
+**Profile access**: avatar in every tab header opens profile detail view (`app/profile/index.tsx`, a root route, not a tab: a formSheet with detents 0.5 / 1 on iOS, a full page on Android and web). On web sidebar, Profile is a destination link at the bottom.
 
 **Search** (`app/(tabs)/search.tsx`, `/search`): federated search over the on-device catalog (schools, scholarships, entrance exams). It is a tab route but not one of the four destinations: `SEARCH_DESTINATION` is drawn as the bar's own search control. Results name a deadline and official site only when the catalog holds one.
 
@@ -464,6 +493,17 @@ The system enforces these at every layer:
 
 **Accessibility state labels**: never rely on colour alone. Selections and toggles carry `aria-checked` / `aria-selected`; status badges include a text label.
 
+### Screen layouts
+
+Each screen leads with one thing, and folds what a student does not need yet.
+
+- **Today**: tiles. The next step first, then one tile per exam (countdown and score), the streak and "Add an exam". The plan is folded; past dates never show.
+- **Practice**: the mock exam as a ticket, four quick starts, then subjects with their icons.
+- **Mock start, listing**: the main action sits in `<Screen footer>`; requirements and section lists are folded with their count on show.
+- **Results**: the score ring, "Review" first, the longer explanation behind "About this score".
+- **Progress**: exam rings lead, then the insight, week dots and folded sections.
+- **Long exam names**: `titleParts()` leads with the acronym and sets the full name under it. Screen readers always get the whole title. `shortSectionName()` drops a closing aside in the exam's top bar.
+
 ### One Next Step — UX principle
 
 Every screen shows **one primary maroon action** per screen (the "next step"). This is the student's most important action right now.
@@ -475,6 +515,7 @@ Status scores (progress, accuracy, rankings) use **neutral colours** (`surface` 
 ### Guard tests
 
 One guard per redesigned area:
+- `apps/mobile/__tests__/typefaces.test.ts` — type: the two families come only from the roles; the font files, native config, web page and line heights agree; no other font, literal `fontFamily` or italics
 - `apps/mobile/app/(tabs)/__tests__/m2DesignTokens.test.ts` — Today, Progress, Profile; since the iOS P4 Today PR also no legacy role names (`textStyle`, `typo`, `titleSm`, `bodySm`…) and no fixed `height:` anywhere in `components/home`, and no `typo.*` / `fontSize` in `components/calendar`. The one allowed uppercase is Today's date eyebrow (owner spec, 2026-10-13).
 - `apps/mobile/__tests__/englishOnly.test.ts` — English only (brandbook §6): no Taglish ("Tara… natin", "Kaya mo", "Tapos na", "Salamat"…) anywhere in app/, components/, utils/, services/ and hooks/, outside the tagline and the frozen landing page
 - `apps/mobile/__tests__/noScareCopy.test.ts` — app-wide voice (brandbook §5–6): no "behind" as status text, no "only N … left" or "N days left" (outside an allowlisted neutral label), no emoji in `app/`, `components/`, `utils/`, `services/` (notifications) and `hooks/`
@@ -488,7 +529,7 @@ Each enforces the same rules on the files it scans:
 - No raw hex colours (`#rrggbb`) or `rgba()` literals — all colours from `useTheme()` tokens
 - No hand-set `fontSize` — all type from the iOS roles (`<Text role>` / `iosTextStyle()`)
 - No uppercase via `.toUpperCase()` or CSS `text-transform: uppercase` (sentence case only)
-- No emoji or Unicode icon glyphs (›, ‹, ▲, ▼, ✕, ✓, ＋, ↪, ⚠) — use Lineicons only
+- No emoji or Unicode icon glyphs (›, ‹, ▲, ▼, ✕, ✓, ＋, ↪, ⚠) — use an icon: ours by name (`AppIcon`), or a Lineicon for a small utility glyph
 
 A new screen joins the guard for its area (or gets its own) when it is redesigned.
 

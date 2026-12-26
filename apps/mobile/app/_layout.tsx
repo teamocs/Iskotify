@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useContext, useEffect, useState, useCallback } from 'react'
 import { Platform, View, Image, InteractionManager } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { Stack, router, type Href } from 'expo-router'
@@ -84,7 +84,9 @@ export default function RootLayout() {
           <WebHead />
           <DrizzleProvider>
             <ThemeProvider>
-              <AppInit onReady={handleReady} ready={appReady} />
+              <AppReadyContext.Provider value={appReady}>
+                <AppInit onReady={handleReady} />
+              </AppReadyContext.Provider>
               <WebSetupOverlay />
             </ThemeProvider>
           </DrizzleProvider>
@@ -97,14 +99,18 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardProviderCompat>
-        {/* DB + navigation tree — children only render once SQLite is open */}
-        <SQLiteProvider databaseName="iskotify.db" options={{ enableChangeListener: true }}>
-          <DrizzleProvider>
-            <ThemeProvider>
-              <AppInit onReady={handleReady} ready={appReady} />
-            </ThemeProvider>
-          </DrizzleProvider>
-        </SQLiteProvider>
+        {/* DB + navigation tree — children only render once SQLite is open.
+            SQLiteProvider is memoized and ignores new children, so nothing below
+            it sees a changed prop from here: "ready" goes down as context. */}
+        <AppReadyContext.Provider value={appReady}>
+          <SQLiteProvider databaseName="iskotify.db" options={{ enableChangeListener: true }}>
+            <DrizzleProvider>
+              <ThemeProvider>
+                <AppInit onReady={handleReady} />
+              </ThemeProvider>
+            </DrizzleProvider>
+          </SQLiteProvider>
+        </AppReadyContext.Provider>
 
         {/*
           Loading overlay lives OUTSIDE SQLiteProvider so it shows on the very
@@ -127,8 +133,9 @@ export default function RootLayout() {
   )
 }
 
-function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
+function AppInit({ onReady }: { onReady: () => void }) {
   const db = useDb()
+  const ready = useContext(AppReadyContext)
 
   // Iskotify Full Access (P3): the cached state at once, then the server's, kept
   // fresh on foreground and auth changes. A no-op with the paywall flag off.
@@ -351,9 +358,7 @@ function AppInit({ onReady, ready }: { onReady: () => void; ready: boolean }) {
       {/* Consent for the current Terms covers every route, deep links included. It
           starts checking once the launch routing below has run (`ready`). */}
       <ConsentGate enabled={ready}>
-        <AppReadyContext.Provider value={ready}>
-          {Platform.OS === 'web' ? <RouteFade>{stack}</RouteFade> : stack}
-        </AppReadyContext.Provider>
+        {Platform.OS === 'web' ? <RouteFade>{stack}</RouteFade> : stack}
       </ConsentGate>
       {Platform.OS === 'web' ? <WebDialogHost /> : null}
     </>

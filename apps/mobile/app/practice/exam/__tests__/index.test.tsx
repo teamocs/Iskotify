@@ -65,8 +65,8 @@ describe('Mock exams list (redesign M2)', () => {
   it('lists each mock with size, length and best score as a neutral number', async () => {
     render(<ExamPicker />)
     await act(async () => {})
-    const row = screen.getByRole('button', { name: 'UPCAT, Full mock ready, 180 items, 2.5 h, best 72%' })
-    expect(screen.getByRole('button', { name: 'ACET, Full mock ready, 100 items, 45 min, not taken yet' })).toBeTruthy()
+    const row = screen.getByRole('button', { name: 'UPCAT, 180 items, 2.5 h, best 72%' })
+    expect(screen.getByRole('button', { name: 'ACET, 100 items, 45 min, not taken yet' })).toBeTruthy()
     fireEvent.press(row)
     expect(mockPush).toHaveBeenCalledWith('/practice/exam/upcat')
     // No coloured verdict badges.
@@ -98,7 +98,7 @@ describe('Mock exams list (redesign M2)', () => {
     expect(screen.getByRole('button', { name: /^UPCAT/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^ACET/ })).toBeNull()
     expect(screen.getByText('Coming soon')).toBeTruthy()
-    expect(screen.getByText('Full mock ready · 180 items · 2.5 h')).toBeTruthy()
+    expect(screen.getByText('180 items · 2.5 h')).toBeTruthy()
   })
 
   it('a category whose runnable count is zero (e.g. only figure-less visual questions) is not ready', async () => {
@@ -134,7 +134,7 @@ describe('Mock exams list (redesign M2)', () => {
       : ACET))
     render(<ExamPicker />)
     await act(async () => {})
-    expect(screen.getByRole('button', { name: 'UPCAT, Full mock ready, 210 items, 2.5 h, best 72%' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'UPCAT, 210 items, 2.5 h, best 72%' })).toBeTruthy()
   })
 
   it('times a section-locked exam by its section clocks, not the declared total', async () => {
@@ -143,7 +143,7 @@ describe('Mock exams list (redesign M2)', () => {
       : UPCAT))
     render(<ExamPicker />)
     await act(async () => {})
-    expect(screen.getByRole('button', { name: 'ACET, Full mock ready, 100 items, 45 min, not taken yet' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'ACET, 100 items, 45 min, not taken yet' })).toBeTruthy()
   })
 
   it('shows an empty state when none are published', async () => {

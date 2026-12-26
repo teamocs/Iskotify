@@ -2,26 +2,29 @@ import { memo, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { ChevronLeftOutlined } from '@lineiconshq/free-icons'
+import { Glyph, type IconSource } from '../icons/Glyph'
 import { useTheme } from '../../theme/ThemeContext'
 import { layout, radius, spacing } from '../../theme/tokens'
 import { Badge } from '../ui/Badge'
 import { PressableScale } from '../ui/Pressable'
 import { Text } from '../ui/Text'
 import { decorative, focusRing } from '../ui/a11y'
+import { titleParts } from '../../utils/listingTitle'
 import { SaveButton } from './SaveButton'
 import type { BadgeSpec } from './exploreModel'
 
-type IconData = Parameters<typeof Lineicons>[0]['icon']
 
 interface Props {
   /** Lineicons icon naming the kind of thing (exam, scholarship, course…). Decorative. */
-  icon?: IconData
+  icon?: IconSource
   /** A leading node in place of the icon tile (a school's LogoTile, a DateTile). Decorative. */
   leading?: ReactNode
   title: string
-  /** One line of plain facts: city · exam · courses, or provider · exact date. */
+  /** One line of plain facts: city · exam · courses, or the provider. */
   meta?: string
-  /** "Official site: {host}" — only when the listing has an official link. */
+  /** Facts said but not drawn: the exact date in words, when a DateTile already shows it. */
+  spoken?: string | null
+  /** "Official site: {host}", only when the listing has an official link. Drawn as the bare host, said in full. */
   source?: string | null
   /** Status badges, most time-critical first. Text carries the meaning. */
   badges?: readonly BadgeSpec[]
@@ -35,8 +38,8 @@ interface Props {
 
 /**
  * Explore's one listing unit, an iOS grouped-list row: a leading tile (icon,
- * logo initials or a date leaf), a semibold title, a footnote line of facts,
- * the official source when there is one, badges, and a chevron. It draws no
+ * logo initials or a date leaf), a semibold title, one supporting line (facts,
+ * then the official source when there is one), badges, and a chevron. It draws no
  * panel of its own: ExploreGrid groups the rows on one surface (phones) or
  * gives each its own rounded tile (tablet and desktop columns). The row is one
  * button whose name includes every fact and badge; it settles to 0.97
@@ -45,19 +48,22 @@ interface Props {
  * page's single primary action.
  */
 export const ListingCard = memo(function ListingCard({
-  icon, leading, title, meta, source, badges, onPress, saved = false, onToggleSave, accessibilityHint, testID,
+  icon, leading, title, meta, spoken, source, badges, onPress, saved = false, onToggleSave, accessibilityHint, testID,
 }: Props) {
   const { theme: t } = useTheme()
-  const label = [title, meta, source, ...(badges ?? []).map(b => b.label)].filter(Boolean).join(', ')
+  const { lead: name, rest: fullName } = titleParts(title)
+  // The official host speaks for itself on screen; the words "Official site" are said.
+  const host = source?.replace(/^Official site: /, '')
+  const label = [title, spoken, meta, source, ...(badges ?? []).map(b => b.label)].filter(Boolean).join(', ')
 
   const lead = leading ?? (icon ? (
     <View
       style={{
         width: 44, height: 44, borderRadius: radius.field, borderCurve: 'continuous',
-        backgroundColor: t.surface2, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: t.accentSurface, alignItems: 'center', justifyContent: 'center',
       }}
     >
-      <Lineicons icon={icon} size={20} color={t.textSecondary} />
+      <Glyph icon={icon} size={24} color={t.accentText} />
     </View>
   ) : null)
 
@@ -85,9 +91,15 @@ export const ListingCard = memo(function ListingCard({
     >
       {lead ? <View {...decorative} style={{ flexShrink: 0 }}>{lead}</View> : null}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text role="headline" numberOfLines={2}>{title}</Text>
-        {meta ? <Text role="footnote" color={t.textSecondary} numberOfLines={2}>{meta}</Text> : null}
-        {source ? <Text role="footnote" color={t.textSecondary} numberOfLines={1}>{source}</Text> : null}
+        <Text role="headline" numberOfLines={2}>{name}</Text>
+        {fullName ? <Text role="subheadline" color={t.textSecondary} numberOfLines={2}>{fullName}</Text> : null}
+        {meta || source ? (
+          <Text role="footnote" color={t.textSecondary} numberOfLines={2}>
+            {meta}
+            {meta && source ? ' · ' : null}
+            {host ? <Text role="footnote" color={t.textSecondary}>{host}</Text> : null}
+          </Text>
+        ) : null}
         {badges && badges.length > 0 ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs }}>
             {badges.map(b => <Badge key={b.label} label={b.label} tone={b.tone} />)}
