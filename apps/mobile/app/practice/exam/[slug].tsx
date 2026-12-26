@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useState, useEffect, useEffectEvent, useMemo, useRef, useCallback } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { useLocalSearchParams, router } from 'expo-router'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
@@ -144,7 +144,7 @@ function Panel({ children, tone = 'neutral' }: { children: React.ReactNode; tone
 }
 
 export default function BlueprintExam() {
-  const { slug } = useLocalSearchParams<{ slug: string }>()
+  const { slug, resume } = useLocalSearchParams<{ slug: string; resume?: string }>()
   const db = useDb()
   const { theme: t } = useTheme()
   const bp = useBreakpoint()
@@ -196,6 +196,9 @@ export default function BlueprintExam() {
   const review = useReviewReveal()
   // Fix 1: resume-in-progress-run state.
   const [resumeAvailable, setResumeAvailable] = useState(false)
+  // Opened from a "Resume" button (?resume=1): go straight back into the saved run,
+  // once, holding the loading page until it is known whether there is one.
+  const [autoResume, setAutoResume] = useState(resume === '1')
   // P3 Full Access: the free full mock for this exam is used up (never true with the paywall flag off).
   const [fullMockLocked, setFullMockLocked] = useState(false)
   const startingRef = useRef(false)
@@ -299,6 +302,8 @@ export default function BlueprintExam() {
 
   useEffect(() => { void loadExam() }, [loadExam])
 
+  const resumeFromLink = useEffectEvent(() => { resumeExam() })
+
   // Fix 1: once the exam is loaded (prestart), check for a saved in-progress
   // run for this blueprint so the prestart screen can offer "Resume".
   useEffect(() => {
@@ -310,10 +315,12 @@ export default function BlueprintExam() {
         savedRunRef.current = run
         setResumeStale(isRunExpired(run, Date.now()))
         setResumeAvailable(true)
+        if (autoResume) resumeFromLink()
       }
-    })
+    }).catch(err => console.warn('[exam/[slug]] loadRun failed:', err))
+      .finally(() => { if (!cancelled) setAutoResume(false) })
     return () => { cancelled = true }
-  }, [run.status, slug, loadRun])
+  }, [run.status, slug, loadRun, autoResume])
 
   // P3 Full Access: a free student gets one full mock per exam. Study Sprint and
   // resuming a started run are never gated. Re-checked whenever the premium
@@ -730,7 +737,7 @@ export default function BlueprintExam() {
   // a fixed options zone, a fixed footer, and — on expanded widths only — the
   // question navigator as a side panel.
 
-  if (run.status === 'loading' || (run.status === 'unavailable' && download === 'checking')) {
+  if (run.status === 'loading' || (run.status === 'prestart' && autoResume) || (run.status === 'unavailable' && download === 'checking')) {
     return (
       <Screen header={<View style={{ paddingTop: spacing.sm }}><BackButton /></View>}>
         <View accessible accessibilityLabel="Loading mock exam" aria-busy style={{ gap: spacing.md, paddingTop: spacing.md }}>
@@ -911,7 +918,12 @@ export default function BlueprintExam() {
     const correct = questions.reduce((n, fq, i) => n + (answers[i] === fq.q.correctIndex ? 1 : 0), 0)
     const wrong = questions.reduce((n, fq, i) => n + (answers[i] !== undefined && answers[i] !== fq.q.correctIndex ? 1 : 0), 0)
     // Only the questions the student reached count, the same set the saved sessions use.
-    const total = questions.reduce((n, _fq, i) => n + (isReached(i, answers, visitedRef.current) ? 1 : 0), 0)
+    // The review lists the same ones, so a mock handed in early does not open 200
+    // questions nobody saw; those stay fresh for the next one.
+    const reached = questions.map((fq, i) => ({ ...fq, i })).filter(({ i }) => isReached(i, answers, visitedRef.current))
+    const reachedAnswers: Record<number, number> = {}
+    reached.forEach(({ i }, n) => { const a = answers[i]; if (a !== undefined) reachedAnswers[n] = a })
+    const total = reached.length
     const unreached = questions.length - total
     const score = scoreBlueprintExam(total, correct, wrong, blueprint.hasGuessingPenalty, blueprint.guessingPenalty)
     const pct = total ? Math.round((correct / total) * 100) : 0
@@ -977,8 +989,9 @@ export default function BlueprintExam() {
 
           {/* Wave 3b: Review grouped by section, collapsed accordion, wrong-answers-first */}
           <RunnerReview
-            items={questions.map(({ q, sectionName }) => ({
+            items={reached.map(({ q, sectionName, i }) => ({
               id: q.questionId,
+              number: i + 1,
               sectionName,
               questionText: q.questionText,
               options: q.options,
@@ -991,7 +1004,7 @@ export default function BlueprintExam() {
               imageWidth: q.imageWidth,
               imageHeight: q.imageHeight,
             }))}
-            answers={answers}
+            answers={reachedAnswers}
             expandAll={review.revealed}
             onLayout={review.onReviewLayout}
           />

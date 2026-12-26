@@ -17,6 +17,8 @@ const CARD_HEIGHT_GUESS = 560
 export type RunnerReviewItem = Omit<ReviewCardProps, 'index' | 'selectedIndex'> & {
   id: string
   sectionName: string
+  /** Its number in the run, when the list leaves some questions out. */
+  number?: number
 }
 
 interface Props {
@@ -100,9 +102,9 @@ export function RunnerReview({ items, answers, expandAll = false, onLayout }: Pr
                     {sec.questionRefs.slice(0, counts[sec.sectionName]).map(ref => {
                       const item = items[ref.flatIndex]
                       if (!item) return null
-                      const { id, sectionName: _section, ...card } = item
+                      const { id, sectionName: _section, number, ...card } = item
                       return (
-                        <ReviewCard key={id} {...card} index={ref.flatIndex + 1} selectedIndex={answers[ref.flatIndex]} />
+                        <ReviewCard key={id} {...card} index={number ?? ref.flatIndex + 1} selectedIndex={answers[ref.flatIndex]} />
                       )
                     })}
                   </View>

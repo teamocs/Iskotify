@@ -19,6 +19,7 @@ import { KuyaBaw, RingWaves } from './KuyaBaw'
 import { Reveal } from './Reveal'
 import { Stage } from './Stage'
 import { StoryButton } from './StoryButton'
+import { StoryDots } from './StoryDots'
 import { Wordmark } from './Wordmark'
 import { AnswerScene, DatesScene, MatScene, RINGS } from './scenes'
 import { useKuya } from './useKuya'
@@ -211,7 +212,7 @@ export function StoryIntro({ leaving, onLeave, onLeft }: {
                   </SceneBox>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingTop: spacing.lg }}>
-                  <Dots current={scene} total={SCENES.length} />
+                  <StoryDots current={scene} total={SCENES.length} />
                   <View style={{ flex: 1 }}>
                     <StoryButton label={scene === SCENES.length ? 'Set up my plan' : 'Next'} onPress={next} />
                   </View>
@@ -244,22 +245,5 @@ function Beckon({ size }: { size: number }) {
       {...decorative}
       style={[{ position: 'absolute', width: size * 1.1, height: size * 1.1, borderRadius: size, borderWidth: 3, borderColor: '#E8A33D', pointerEvents: 'none' }, style]}
     />
-  )
-}
-
-function Dots({ current, total }: { current: number; total: number }) {
-  const { theme: t } = useTheme()
-  return (
-    <View accessible accessibilityLabel={`${current} of ${total}`} style={{ flexDirection: 'row', gap: spacing.sm }}>
-      {Array.from({ length: total }, (_, i) => (
-        <View
-          key={i}
-          style={{
-            width: 10, height: 10, backgroundColor: i + 1 === current ? '#E8A33D' : t.textInverse,
-            opacity: i + 1 === current ? 1 : 0.45, transform: [{ scaleY: 0.4167 }, { rotate: '45deg' }, { scale: 1.3 }],
-          }}
-        />
-      ))}
-    </View>
   )
 }

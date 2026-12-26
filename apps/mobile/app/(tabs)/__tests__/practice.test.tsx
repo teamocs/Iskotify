@@ -390,7 +390,7 @@ describe('PracticeScreen (redesign M2)', () => {
       expect(screen.getByText('Finish your ACET mock')).toBeTruthy()
       expect(screen.getByText('2 of 3 answered. The clock is still running.')).toBeTruthy()
       fireEvent.press(screen.getByRole('button', { name: /^Resume mock/ }))
-      expect(router.push).toHaveBeenCalledWith('/practice/exam/acet')
+      expect(router.push).toHaveBeenCalledWith('/practice/exam/acet?resume=1')
     })
 
     // F38: Today and Practice used to pick by different rules.
@@ -466,7 +466,8 @@ describe('PracticeScreen (redesign M2)', () => {
       await renderSettled()
       const card = screen.getByTestId('practice-mock-card')
       expect(within(card).getByText('2 of 3 answered')).toBeTruthy()
-      expect(within(card).getByRole('button', { name: 'Resume the UPCAT full mock' })).toBeTruthy()
+      fireEvent.press(within(card).getByRole('button', { name: 'Resume the UPCAT full mock' }))
+      expect(router.push).toHaveBeenCalledWith('/practice/exam/upcat?resume=1')
       mockRuns.value = new Map([['upcat', { answered: 2, total: 3, expired: true, sprint: false }]])
       screen.rerender(<PracticeScreen />)
       expect(within(card).getByText(/^time ran out, 2 of 3 answered$/i)).toBeTruthy()
