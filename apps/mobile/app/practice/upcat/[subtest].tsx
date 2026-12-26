@@ -21,6 +21,7 @@ import { loadAnswerStyle } from '../../../hooks/useAnswerStyle'
 import { selection, success } from '../../../lib/haptics'
 import { ReportQuestionModal } from '../../../components/practice/ReportQuestionModal'
 import { ExamReviewSheet } from '../../../components/practice/ExamReviewSheet'
+import { ResultsTop } from '../../../components/practice/ResultsTop'
 import { ResultsScoreCard } from '../../../components/practice/ResultsScoreCard'
 import { ExamFocusHeader } from '../../../components/practice/ExamFocusHeader'
 import { QuestionNavPanel } from '../../../components/practice/QuestionNavPanel'
@@ -28,6 +29,7 @@ import { SessionDownloading, SessionLoading, SessionEmpty, SessionError, Session
 import { useReviewReveal } from '../../../components/practice/useReviewReveal'
 import { RunnerFrame } from '../../../components/practice/runner/RunnerFrame'
 import { RunnerActions } from '../../../components/practice/runner/RunnerActions'
+import { reachedForReview } from '../../../components/practice/runner/reachedForReview'
 import { RunnerReview } from '../../../components/practice/runner/RunnerReview'
 import { submitQuestionReport } from '../../../services/questionReports'
 import { Screen } from '../../../components/ui/Screen'
@@ -623,7 +625,17 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
   if (run.status === 'prestart') {
     const resumeRun = savedRunNow() ?? { endTime: null, checked: null }
     return (
-      <Screen header={<DetailTopBar bare fallbackHref={homeHref} />}>
+      <Screen
+        header={<DetailTopBar bare fallbackHref={homeHref} />}
+        footer={(
+          <View style={{ gap: spacing.sm }}>
+            {resumeStale
+              ? <Button label="Submit what I answered" onPress={submitStaleRun} fullWidth size="lg" />
+              : <Button label="Resume where you left off" onPress={resumeExam} fullWidth size="lg" />}
+            <Button label={resumeStale ? 'Discard' : 'Start over'} variant="secondary" fullWidth onPress={() => { void startOver() }} />
+          </View>
+        )}
+      >
         <PageTitle
           title={resumeStale ? 'Your last attempt ran out of time' : 'Resume where you left off?'}
           lead={resumeStale
@@ -634,19 +646,6 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
                 ? 'Your answers are saved, and there is no clock.'
                 : `Your answers are saved, and the clock stopped when you left: ${timeLeftLabel(resumeRun, Date.now())}.`}
         />
-        <View style={{ gap: spacing.sm }}>
-          {resumeStale ? (
-            <>
-              <Button label="Submit what I answered" onPress={submitStaleRun} fullWidth size="lg" />
-              <Button label="Discard" variant="secondary" fullWidth onPress={() => { void startOver() }} />
-            </>
-          ) : (
-            <>
-              <Button label="Resume where you left off" onPress={resumeExam} fullWidth size="lg" />
-              <Button label="Start over" variant="secondary" fullWidth onPress={() => { void startOver() }} />
-            </>
-          )}
-        </View>
       </Screen>
     )
   }
@@ -690,37 +689,46 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
     const unreached = questions.length - res.overall.total
     const pct = res.overall.total ? Math.round((res.overall.correct / res.overall.total) * 100) : 0
     const counts = resultCounts(questions, answers, i => isReached(i, answers, visitedRef.current))
-    const label = subtestParam === 'all' ? 'the full mock' : (subtestParam ?? 'this subtest')
     // Mistakes mode counts only the missed questions (not their passage-set companions).
     const missed = questions.filter((q, i) => mistakeIds.has(q.questionId) && isReached(i, answers, visitedRef.current))
     const fixed = missed.filter(q => answers[questions.indexOf(q)] === q.correctIndex).length
+    const rows = Object.entries(res.bySubtest).map(([st, b]) => ({
+      name: st, correct: b.correct, total: b.total, pct: b.total ? Math.round((b.correct / b.total) * 100) : 0,
+    }))
+    // The review lists what the score counts: never a question the student did not see.
+    const reached = reachedForReview(questions, answers, i => isReached(i, answers, visitedRef.current))
     return (
       <Screen scrollRef={review.scrollRef}>
         <View style={{ gap: spacing.xxl, paddingTop: spacing.lg }}>
-          {/* Peak-end moment: warm, short, then the facts. Never a verdict. */}
-          <PageTitle
+          {/* One neutral ring whatever the score (Fix 3). The estimate delta is the
+              only headline, and only when it exists. */}
+          <ResultsTop
             title="Practice complete."
-            lead={isMistakes
-              ? `You fixed ${fixed} of ${missed.length} mistake${missed.length === 1 ? '' : 's'}.`
-              : `Here is how ${label} went. Every session shows you what to practise next.`}
-          />
+            lead={isMistakes ? `You fixed ${fixed} of ${missed.length} mistake${missed.length === 1 ? '' : 's'}.` : undefined}
+            actions={(
+              <>
+                <Button label={reviewAnswersLabel(counts.wrong + counts.skipped)} onPress={review.reveal} fullWidth size="lg" />
+                <Button
+                  label={isMistakes ? 'Retry mistakes' : `Retake ${noun}`}
+                  variant="tinted"
+                  fullWidth
+                  onPress={() => router.replace(isMistakes ? '/practice/mistakes' : `/practice/upcat/${subtestParam}?mode=${mode}`)}
+                />
+              </>
+            )}
+          >
+            <ResultsScoreCard
+              pct={pct}
+              correct={res.overall.correct}
+              total={res.overall.total}
+              wrong={counts.wrong}
+              skipped={counts.skipped}
+              headline={scoreDelta}
+              sections={rows}
+            />
+          </ResultsTop>
 
-          {/* Fix 3 + P4: one neutral ring regardless of score — no pass/fail colouring.
-              The estimate delta is the only headline, and only when it exists. */}
-          <ResultsScoreCard
-            pct={pct}
-            correct={res.overall.correct}
-            total={res.overall.total}
-            wrong={counts.wrong}
-            skipped={counts.skipped}
-            headline={scoreDelta}
-          />
-
-          <ResultsBreakdown
-            rows={Object.entries(res.bySubtest).map(([st, b]) => ({
-              name: st, correct: b.correct, total: b.total, pct: b.total ? Math.round((b.correct / b.total) * 100) : 0,
-            }))}
-          />
+          <ResultsBreakdown rows={rows} />
           {unreached > 0 ? (
             <Text style={iosTextStyle('caption', t.textSecondary)} maxFontSizeMultiplier={2}>
               Questions you never reached are not counted.
@@ -728,8 +736,9 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
           ) : null}
 
           <RunnerReview
-            items={questions.map(q => ({
+            items={reached.listed.map(({ q, number }) => ({
               id: q.questionId,
+              number,
               sectionName: q.subtest,
               questionText: q.questionText,
               options: q.options,
@@ -742,27 +751,17 @@ export default function UpcatExam({ variant }: { variant?: 'mistakes' } = {}) {
               imageWidth: q.imageWidth,
               imageHeight: q.imageHeight,
             }))}
-            answers={answers}
+            answers={reached.answers}
             expandAll={review.revealed}
             onLayout={review.onReviewLayout}
           />
 
-          {/* Fix 3 + P4: one primary "Review N answers", a tinted drill, the way back quiet. */}
-          <View style={{ gap: spacing.sm }}>
-            <Button label={reviewAnswersLabel(counts.wrong + counts.skipped)} onPress={review.reveal} fullWidth size="lg" />
-            <Button
-              label={isMistakes ? 'Retry mistakes' : `Retake ${noun}`}
-              variant="tinted"
-              fullWidth
-              onPress={() => router.replace(isMistakes ? '/practice/mistakes' : `/practice/upcat/${subtestParam}?mode=${mode}`)}
-            />
-            <Button
-              label={isMistakes ? 'Back to Practice' : 'Back to mock exams'}
-              variant="ghost"
-              fullWidth
-              onPress={() => router.replace(homeHref)}
-            />
-          </View>
+          <Button
+            label={isMistakes ? 'Back to Practice' : 'Back to mock exams'}
+            variant="ghost"
+            fullWidth
+            onPress={() => router.replace(homeHref)}
+          />
         </View>
       </Screen>
     )

@@ -5,8 +5,8 @@ import type { ScreenScroller } from '../ui/Screen'
 
 /**
  * A results page's "Review N answers": opens the review and brings it into
- * view. The button sits below the review, so opening it alone looked like
- * nothing had happened.
+ * view. The button sits under the score and the review further down, so opening
+ * it alone would look like nothing had happened.
  */
 export function useReviewReveal() {
   const scrollRef = useRef<ScreenScroller>(null)

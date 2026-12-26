@@ -1,9 +1,8 @@
 import { View, Text } from 'react-native'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { Book1Outlined, CalendarDaysOutlined, StopwatchOutlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing, iosTextStyle } from '../../theme/tokens'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
+import { AppIcon } from '../icons/AppIcon'
 import { Screen } from '../ui/Screen'
 import { TwoColumn } from '../ui/TwoColumn'
 import { Card } from '../ui/Card'
@@ -21,7 +20,7 @@ export interface ChooserOption {
   title: string
   subtitle: string
   onPress: () => void
-  /** Drawn icon (Lineicons element). Decorative. */
+  /** Drawn icon (an AppIcon element). Decorative. */
   icon?: React.ReactNode
   /** Spoken name, when the visible title alone is ambiguous. */
   accessibilityLabel?: string
@@ -183,11 +182,11 @@ export function FlashcardModeChooser({ title, noun, context, total, dueCount, fa
   const fullCount = Math.min(total, 60)
   const quick: ChooserOption = {
     key: 'quick', title: 'Quick (15)', subtitle: 'About 15 sampled questions, shuffled',
-    icon: <Lineicons icon={StopwatchOutlined} size={20} color={t.textSecondary} />, onPress: () => onChoose('quick', instant),
+    icon: <AppIcon name="sprint" size={20} color={t.textSecondary} />, onPress: () => onChoose('quick', instant),
   }
   const full: ChooserOption = {
     key: 'full', title: 'Full', subtitle: `All ${fullCount} questions, in order`,
-    icon: <Lineicons icon={Book1Outlined} size={20} color={t.textSecondary} />, onPress: () => onChoose('full', instant),
+    icon: <AppIcon name="flashcards" size={20} color={t.textSecondary} />, onPress: () => onChoose('full', instant),
   }
   return (
     <SessionChooser
@@ -198,10 +197,10 @@ export function FlashcardModeChooser({ title, noun, context, total, dueCount, fa
       recommended={dueCount > 0
         ? {
             key: 'due', title: `Due today (${dueCount})`, subtitle: 'Cards scheduled for review, most overdue first',
-            actionLabel: 'Start review', icon: <Lineicons icon={CalendarDaysOutlined} size={24} color={t.accentText} />,
+            actionLabel: 'Start review', icon: <AppIcon name="calendar" />,
             onPress: () => onChoose('due', instant),
           }
-        : { ...quick, actionLabel: 'Start quick set', icon: <Lineicons icon={StopwatchOutlined} size={24} color={t.accentText} /> }}
+        : { ...quick, actionLabel: 'Start quick set', icon: <AppIcon name="sprint" /> }}
       options={dueCount > 0 ? [quick, full] : [full]}
       aside={(
         <ChooserAside title={`In this ${noun}`}>

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { AccessibilityInfo, View } from 'react-native'
+import { AccessibilityInfo, View, useWindowDimensions } from 'react-native'
 import { Lineicons } from '@lineiconshq/react-native-lineicons'
 import { XmarkOutlined, StopwatchOutlined, Flag1Outlined, Flag1Solid } from '@lineiconshq/free-icons'
 import { useTheme } from '../../../theme/ThemeContext'
-import { layout, radius, spacing, weight } from '../../../theme/tokens'
+import { radius, spacing, weight } from '../../../theme/tokens'
 import { selection } from '../../../lib/haptics'
 import { secondsUntil } from '../../../utils/sectionClock'
 import { decorative } from '../../ui/a11y'
@@ -71,9 +71,11 @@ interface TimerCapsuleProps {
   secs: number
   /** The clock that matters most right now (the section clock when there is one). */
   emphasis: boolean
+  /** Put the low-time words under the clock, where there is no room beside it. */
+  noteBelow?: boolean
 }
 
-export type RunnerTimer = Omit<TimerCapsuleProps, 'secs'> & {
+export type RunnerTimer = Omit<TimerCapsuleProps, 'secs' | 'noteBelow'> & {
   /** When this clock runs out (epoch ms). */
   endTime: number
 }
@@ -82,37 +84,43 @@ export type RunnerTimer = Omit<TimerCapsuleProps, 'secs'> & {
  * A timer capsule: `role="timer"`, tabular numerals, and a spoken
  * "Time left: 04:59". Low time adds a warning tint AND an outline, so the
  * change is never hue-only, and crossing 5 minutes or 1 minute says so in words
- * beside the clock for a few seconds.
+ * with the clock for a few seconds.
  */
-export function TimerCapsule({ label, secs, emphasis }: TimerCapsuleProps) {
+export function TimerCapsule({ label, secs, emphasis, noteBelow = false }: TimerCapsuleProps) {
   const { theme: t } = useTheme()
   const note = useLowTimeNote(label, secs)
   const low = secs <= LOW_TIME_SECS || note != null
   const fg = low ? t.warningStrong : emphasis ? t.textPrimary : t.textSecondary
+  const words = note ? <Text role="footnote" color={fg} chrome style={weight('600')}>{note}</Text> : null
   return (
     <View
       accessible
       accessibilityRole="timer"
       accessibilityLabel={`${label}: ${fmtClock(secs)}`}
-      style={{
-        flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
-        minHeight: 30, paddingHorizontal: spacing.md, borderRadius: radius.capsule,
-        backgroundColor: low ? t.warningSurface : t.surface,
-        borderWidth: 1, borderColor: low ? t.warningBorder : t.border,
-      }}
+      style={{ flexShrink: 0, alignItems: 'center' }}
     >
-      <View {...decorative}>
-        <Lineicons icon={StopwatchOutlined} size={14} color={fg} />
-      </View>
-      <Text
-        role={emphasis ? 'headline' : 'subheadline'}
-        color={fg}
-        chrome
-        style={{ fontVariant: ['tabular-nums'] }}
+      <View
+        style={{
+          flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
+          minHeight: 30, paddingHorizontal: spacing.md, borderRadius: radius.capsule,
+          backgroundColor: low ? t.warningSurface : t.surface,
+          borderWidth: 1, borderColor: low ? t.warningBorder : t.border,
+        }}
       >
-        {fmtClock(secs)}
-      </Text>
-      {note ? <Text role="footnote" color={fg} chrome style={weight('600')}>{note}</Text> : null}
+        <View {...decorative}>
+          <Lineicons icon={StopwatchOutlined} size={14} color={fg} />
+        </View>
+        <Text
+          role={emphasis ? 'headline' : 'subheadline'}
+          color={fg}
+          chrome
+          style={{ fontVariant: ['tabular-nums'] }}
+        >
+          {fmtClock(secs)}
+        </Text>
+        {noteBelow ? null : words}
+      </View>
+      {noteBelow ? words : null}
     </View>
   )
 }
@@ -122,7 +130,7 @@ export function TimerCapsule({ label, secs, emphasis }: TimerCapsuleProps) {
  * instead of the question, its choices and the question list (UX audit F41).
  * The screens keep their own watch on the end time to submit or move on.
  */
-function LiveTimer({ label, endTime, emphasis, ticking }: RunnerTimer & { ticking: boolean }) {
+function LiveTimer({ label, endTime, emphasis, ticking, noteBelow }: RunnerTimer & { ticking: boolean; noteBelow?: boolean }) {
   const [secs, setSecs] = useState(() => secondsUntil(endTime))
   useEffect(() => {
     if (!ticking) return
@@ -131,11 +139,11 @@ function LiveTimer({ label, endTime, emphasis, ticking }: RunnerTimer & { tickin
     const id = setInterval(tick, 1000)
     return () => clearInterval(id)
   }, [endTime, ticking])
-  return <TimerCapsule label={label} secs={secs} emphasis={emphasis} />
+  return <TimerCapsule label={label} secs={secs} emphasis={emphasis} noteBelow={noteBelow} />
 }
 
 export interface RunnerTopBarProps {
-  /** The subtest / section / set name, centred. */
+  /** The subtest / section / set name. */
   title: string
   position: number
   total: number
@@ -152,28 +160,37 @@ export interface RunnerTopBarProps {
   ticking?: boolean
 }
 
+/** The title row holds the main clock from this width up, measured at normal text size. */
+const TIMER_IN_TITLE_WIDTH = 360
+
 /**
- * The runner's translucent glass top bar (iOS redesign P4): a close glass
- * circle, the centred name over "Question N of M" (tabular figures), a
- * mark-for-review flag, then the timer capsule(s) and a thin 4pt answered-progress bar.
+ * The runner's translucent glass top bar: a close glass circle, the name over
+ * "Question N of M" (tabular figures), the clock that matters most and a
+ * mark-for-review flag in one row, over a thin 4pt answered-progress bar (with the
+ * total clock beside it in a section-timed exam). On a narrow screen or at large
+ * text the clocks move to a line of their own, so nothing is cut.
  * Text sits on glass in textPrimary/textSecondary (never accentText).
  */
 export function RunnerTopBar({
   title, position, total, answered, onLeave, leaveLabel = 'Leave', onMark, marked = false, timers = [], ticking = true,
 }: RunnerTopBarProps) {
   const { theme: t } = useTheme()
-  const spacer = <View style={{ width: layout.headerButton.hit }} />
+  const { width, fontScale } = useWindowDimensions()
+  // Bar text grows to 1.4x at most (<Text chrome>).
+  const roomy = width / Math.min(Math.max(fontScale, 1), 1.4) >= TIMER_IN_TITLE_WIDTH
+  const [main, ...others] = timers
 
   return (
     <Glass variant="header" testID="runner-top-bar" style={{ borderBottomWidth: 1, borderBottomColor: t.divider }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingTop: spacing.xs }}>
         <GlassIconButton icon={XmarkOutlined} accessibilityLabel={leaveLabel} onPress={onLeave} />
-        <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
-          <Text role="headline" chrome numberOfLines={1} style={{ textAlign: 'center' }}>{title}</Text>
-          <Text role="footnote" color={t.textSecondary} chrome style={{ fontVariant: ['tabular-nums'], textAlign: 'center' }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text role="headline" chrome numberOfLines={2}>{title}</Text>
+          <Text role="footnote" color={t.textSecondary} chrome style={{ fontVariant: ['tabular-nums'] }}>
             Question {position} of {total}
           </Text>
         </View>
+        {main && roomy ? <LiveTimer key={main.label} {...main} ticking={ticking} noteBelow /> : null}
         {onMark ? (
           <GlassIconButton
             icon={marked ? Flag1Solid : Flag1Outlined}
@@ -182,15 +199,20 @@ export function RunnerTopBar({
             accessibilityHint={marked ? undefined : 'Shows a flag on it in the question list'}
             onPress={() => { selection(); onMark() }}
           />
-        ) : spacer}
+        ) : null}
       </View>
       <View style={{ gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm }}>
-        {timers.length ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm }}>
+        {main && !roomy ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
             {timers.map(tm => <LiveTimer key={tm.label} {...tm} ticking={ticking} />)}
           </View>
         ) : null}
-        <ProgressBar value={total ? answered / total : 0} label={`Answered ${answered} of ${total}`} height={4} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <View style={{ flex: 1 }}>
+            <ProgressBar value={total ? answered / total : 0} label={`Answered ${answered} of ${total}`} height={4} />
+          </View>
+          {roomy ? others.map(tm => <LiveTimer key={tm.label} {...tm} ticking={ticking} />) : null}
+        </View>
       </View>
     </Glass>
   )

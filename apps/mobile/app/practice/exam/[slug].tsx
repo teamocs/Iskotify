@@ -24,6 +24,10 @@ import { subtestBreakdown, nextFocusSubtest } from '../../../utils/subtestBreakd
 import { upcatSubtestHref } from '../../../utils/practiceQuickStart'
 import { SUBTESTS } from '../../../utils/upcatExam'
 import { reviewAnswersLabel } from '../../../components/practice/resultsCopy'
+import { mockRules, structureSummary } from '../../../components/practice/mockFacts'
+import { CutoffNotes } from '../../../components/practice/CutoffNotes'
+import { ResultsTop } from '../../../components/practice/ResultsTop'
+import { Disclosure } from '../../../components/explore/Disclosure'
 import { groupSectionResults, questionSubtest, isReached } from '../../../utils/examSubmit'
 import type { ExamQuestion, RawUpcatQuestion, RawUpcatPassage } from '../../../utils/upcatExam'
 import { QuestionCard } from '../../../components/practice/QuestionCard'
@@ -37,9 +41,11 @@ import { QuestionNavPanel } from '../../../components/practice/QuestionNavPanel'
 import { useReviewReveal } from '../../../components/practice/useReviewReveal'
 import { RunnerFrame } from '../../../components/practice/runner/RunnerFrame'
 import { RunnerReview } from '../../../components/practice/runner/RunnerReview'
+import { reachedForReview } from '../../../components/practice/runner/reachedForReview'
 import { RunnerActions } from '../../../components/practice/runner/RunnerActions'
 import { SectionEndedSheet, type SectionEnded } from '../../../components/practice/runner/SectionEndedSheet'
 import { submitQuestionReport } from '../../../services/questionReports'
+import { PageTitle } from '../../../components/ui/PageTitle'
 import { Screen } from '../../../components/ui/Screen'
 import { Button } from '../../../components/ui/Button'
 import { StatNumber } from '../../../components/ui/StatNumber'
@@ -62,13 +68,16 @@ import { confirmAction, dismissDialog } from '../../../utils/confirmAction'
 import { runKeyFor, reorderByIds, reconstructBuiltExamFromRun, remapIndexedById, remapIndexes, remapSingleIndex, isRunExpired, timeLeftLabel } from '../../../utils/examRunPersistence'
 import { fullMockAllowedNow } from '../../../services/premiumGate'
 import { usePremium } from '../../../hooks/usePremium'
-import { UpgradeCard, FULL_MOCK_CAP_BODY } from '../../../components/premium/UpgradeCard'
+import { FULL_MOCK_CAP_BODY } from '../../../components/premium/UpgradeCard'
 import { lastSeenOrEmpty } from '../../../services/questionHistory'
 import { isRunActive, type RunnerEvent } from '../../../utils/runnerReducer'
 import { useRunner } from '../../../hooks/useRunner'
 
 /** Where Leave / Back go when there is no history (web reload, deep link). */
 const EXAM_HOME = '/practice/exam'
+
+/** Buttons that share a line while they fit, each whole on its own line when they do not. */
+const BESIDE = { flexGrow: 1, maxWidth: '100%' } as const
 
 /** A flattened exam question that remembers which section it belongs to. */
 interface FlatQuestion { q: ExamQuestion; sectionName: string }
@@ -123,22 +132,13 @@ function BackButton({ label = 'Back' }: { label?: string }) {
   )
 }
 
-/** A neutral bordered block (notes, cut-off context). Border only — no shadow. */
-function Panel({ children, tone = 'neutral' }: { children: React.ReactNode; tone?: 'neutral' | 'warning' }) {
+/** Something about this student's own attempt, before anything else on the page. */
+function Notice({ title, body }: { title?: string; body: string }) {
   const { theme: t } = useTheme()
   return (
-    <View
-      style={{
-        backgroundColor: tone === 'warning' ? t.warningSurface : t.surface,
-        borderWidth: 1,
-        borderColor: tone === 'warning' ? t.warningBorder : t.border,
-        borderRadius: radius.group,
-        borderCurve: 'continuous',
-        padding: spacing.lg,
-        gap: spacing.xs,
-      }}
-    >
-      {children}
+    <View style={{ backgroundColor: t.surface, borderRadius: radius.group, borderCurve: 'continuous', padding: spacing.lg, gap: spacing.xs }}>
+      {title ? <Text style={iosTextStyle('headline', t.textPrimary)} maxFontSizeMultiplier={2}>{title}</Text> : null}
+      <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>{body}</Text>
     </View>
   )
 }
@@ -785,130 +785,138 @@ export default function BlueprintExam() {
     const declared = minutesLabel(blueprint.totalTimeMinutes)
     const scaledMinutes = timing?.totalMinutes ?? blueprint.totalTimeMinutes
     const scaled = minutesLabel(scaledMinutes)
-    // Only a genuinely thinner exam is "matched to the items available now"; section
-    // minutes that merely differ from the blueprint total are not that.
+    // Only a genuinely thinner exam is shorter than the real one; section minutes
+    // that merely differ from the blueprint total are not that.
     const declaredItems = built.runnable.reduce((n, bs) => n + bs.section.itemCount, 0) + built.comingSoon.reduce((n, sct) => n + sct.itemCount, 0)
-    const isScaled = built.totalQuestions < declaredItems && scaledMinutes !== blueprint.totalTimeMinutes
+    const isShorter = built.totalQuestions < declaredItems
     const noItems = built.totalQuestions === 0
+    const examName = blueprint.acronym || blueprint.name
+    const rules = mockRules(blueprint)
+    const readySections = blueprint.sections.filter(sec => built.runnable.some(b => b.section.id === sec.id)).length
+    const forCourses = courseClusters.length > 0 && visibleNotes.length < blueprint.courseNotes.length
+    const stale = resumeAvailable && resumeStale
+    const savedMode = savedRunRef.current?.mode === 'sprint' ? 'Study Sprint' : 'mock'
+
+    /** Full Mock (or what unlocks it) and Study Sprint; quiet beside a saved attempt. */
+    const startActions = (saved: boolean) => (
+      <View style={saved ? { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm } : { gap: spacing.sm }}>
+        <Button
+          label={fullMockLocked ? 'Unlock Full Access' : 'Full Mock'}
+          variant={saved ? 'secondary' : 'primary'}
+          size={saved ? 'md' : 'lg'}
+          fullWidth={!saved}
+          style={saved ? BESIDE : undefined}
+          disabled={!fullMockLocked && noItems}
+          onPress={() => { if (fullMockLocked) router.push('/upgrade?from=full_mock_cap'); else requestStart('full') }}
+          accessibilityHint={saved && !fullMockLocked ? 'Starts a new attempt instead of resuming' : undefined}
+        />
+        <Button
+          label={`Study Sprint · ${STUDY_SPRINT_MINUTES} min`}
+          variant="secondary"
+          fullWidth={!saved}
+          style={saved ? BESIDE : undefined}
+          disabled={noItems}
+          onPress={() => requestStart('sprint')}
+        />
+      </View>
+    )
+
     return (
-      <Screen header={<View style={{ paddingTop: spacing.sm }}><BackButton /></View>}>
-        <View style={{ gap: spacing.xxl, paddingTop: spacing.xs }}>
-          <View style={{ gap: spacing.lg }}>
-            <Text accessibilityRole="header" style={iosTextStyle('title1', t.textPrimary)} maxFontSizeMultiplier={1.4}>
-              {blueprint.name}
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xxxl }}>
+      <Screen
+        header={<View style={{ paddingTop: spacing.sm }}><BackButton /></View>}
+        footer={stale ? (
+          <View style={{ gap: spacing.sm }}>
+            <Button label="Submit what I answered" onPress={submitStaleRun} fullWidth size="lg" />
+            <Button label="Discard" variant="secondary" fullWidth onPress={discardStaleRun} />
+          </View>
+        ) : resumeAvailable ? (
+          <View style={{ gap: spacing.sm }}>
+            <Button label="Resume where you left off" onPress={resumeExam} fullWidth size="lg" />
+            {startActions(true)}
+          </View>
+        ) : startActions(false)}
+      >
+        <PageTitle title={examName} lead={examName === blueprint.name ? undefined : blueprint.name} />
+        <View style={{ gap: spacing.xxl }}>
+          {stale ? (
+            <Notice
+              title="Your last attempt ran out of time"
+              body="You can submit the answers you gave (questions you never reached are not counted), or discard that attempt."
+            />
+          ) : resumeAvailable ? (
+            <Notice body={`Your saved ${savedMode} kept its clock running: ${timeLeftLabel(savedRunRef.current ?? { endTime: null }, Date.now())}.`} />
+          ) : null}
+          {fullMockLocked ? <Notice title="One free full mock per exam" body={FULL_MOCK_CAP_BODY} /> : null}
+
+          <View style={{ gap: spacing.md }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xxxl, rowGap: spacing.md }}>
               {/* What will really run: the built question count and the actual timer,
                   not the declared blueprint figures (a short pool builds fewer items). */}
-              <StatNumber value={built.totalQuestions} label="Items" />
-              <StatNumber value={scaled.value} unit={scaled.unit} label="Time" />
+              <StatNumber size="lg" value={built.totalQuestions} label="Items" />
+              <StatNumber size="lg" value={scaled.value} unit={scaled.unit} label="Time" />
             </View>
-            {isScaled ? (
-              <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={1.6}>
-                The full {blueprint.acronym || blueprint.name} runs {declared.value} {declared.unit}. Today&apos;s Full Mock timer is {scaled.value} {scaled.unit}, matched to the items available now.
+            {isShorter ? (
+              <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
+                Shorter than the real exam: {built.totalQuestions} items for now.
+              </Text>
+            ) : null}
+            {rules ? (
+              <Text accessibilityLabel={rules.spoken} style={iosTextStyle('subheadline', t.textPrimary)} maxFontSizeMultiplier={2}>
+                {rules.text}
               </Text>
             ) : null}
           </View>
-
-          {blueprint.mechanicsNote ? (
-            <Panel>
-              <Text style={iosTextStyle('body', t.textSecondary)} maxFontSizeMultiplier={1.6}>{blueprint.mechanicsNote}</Text>
-            </Panel>
-          ) : null}
-
-          {blueprint.hasGuessingPenalty ? (
-            <Panel tone="warning">
-              <Text style={iosTextStyle('headline', t.warningStrong)} maxFontSizeMultiplier={1.6}>Guessing penalty</Text>
-              <Text style={iosTextStyle('footnote', t.textPrimary)} maxFontSizeMultiplier={1.6}>
-                Wrong answers deduct {blueprint.guessingPenalty}; blanks are 0. Answer when you are reasonably sure.
-              </Text>
-            </Panel>
-          ) : null}
 
           <View>
-            <SectionHeader title="Structure" />
-            <View style={{ backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: radius.group, borderCurve: 'continuous', paddingHorizontal: spacing.lg }}>
-              {[...blueprint.sections].sort((a, b) => a.displayOrder - b.displayOrder).map((sec, i) => {
-                const builtSec = built.runnable.find(b => b.section.id === sec.id)
-                const live = !!builtSec
-                const secMinutes = timing?.sectionMinutes.get(sec.id) ?? sec.timeMinutes
-                return (
-                  <View
-                    key={sec.id}
-                    style={{
-                      minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md,
-                      paddingVertical: spacing.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: t.divider,
-                    }}
-                  >
-                    <Text style={[iosTextStyle('body', live ? t.textPrimary : t.textSecondary), { flexShrink: 1 }]} maxFontSizeMultiplier={1.6}>{sec.name}</Text>
-                    <Text style={[iosTextStyle('footnote', t.textSecondary), { fontVariant: ['tabular-nums'] }]} maxFontSizeMultiplier={1.6}>
-                      {builtSec ? `${builtSec.questions.length} items${blueprint.sectionBlocked && secMinutes ? ` · ${secMinutes} min` : ''}` : 'Not available yet'}
+            <Disclosure title="Structure" preview={structureSummary(blueprint.sections.length, readySections, blueprint.sectionBlocked)}>
+              <View style={{ gap: spacing.md }}>
+                {[...blueprint.sections].sort((a, b) => a.displayOrder - b.displayOrder).map(sec => {
+                  const builtSec = built.runnable.find(b => b.section.id === sec.id)
+                  const secMinutes = timing?.sectionMinutes.get(sec.id) ?? sec.timeMinutes
+                  return (
+                    <View key={sec.id} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: spacing.md }}>
+                      <Text style={[iosTextStyle('body', builtSec ? t.textPrimary : t.textSecondary), { flexShrink: 1 }]} maxFontSizeMultiplier={2}>{sec.name}</Text>
+                      <Text style={[iosTextStyle('subheadline', t.textSecondary), { fontVariant: ['tabular-nums'] }]} maxFontSizeMultiplier={2}>
+                        {builtSec ? `${builtSec.questions.length} items${blueprint.sectionBlocked && secMinutes ? ` · ${secMinutes} min` : ''}` : 'Not available yet'}
+                      </Text>
+                    </View>
+                  )
+                })}
+                {isShorter ? (
+                  <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
+                    {`The full ${examName} has ${declaredItems} items in ${declared.value} ${declared.unit}.`}
+                    {scaledMinutes === blueprint.totalTimeMinutes ? '' : ` This one gives you ${scaled.value} ${scaled.unit}, matched to its ${built.totalQuestions} items.`}
+                  </Text>
+                ) : null}
+              </View>
+            </Disclosure>
+            {visibleNotes.length > 0 ? (
+              <Disclosure title={forCourses ? 'Cut-offs for your courses' : 'Course cut-offs'}>
+                <CutoffNotes notes={visibleNotes} />
+              </Disclosure>
+            ) : null}
+            {blueprint.mechanicsNote || blueprint.hasGuessingPenalty ? (
+              <Disclosure title="Scoring and rules">
+                <View style={{ gap: spacing.sm }}>
+                  {blueprint.mechanicsNote ? (
+                    <Text style={iosTextStyle('body', t.textSecondary)} maxFontSizeMultiplier={2}>{blueprint.mechanicsNote}</Text>
+                  ) : null}
+                  {blueprint.hasGuessingPenalty ? (
+                    <Text style={iosTextStyle('body', t.textSecondary)} maxFontSizeMultiplier={2}>
+                      Wrong answers deduct {blueprint.guessingPenalty}; blanks are 0. Answer when you are reasonably sure.
                     </Text>
-                  </View>
-                )
-              })}
-            </View>
+                  ) : null}
+                </View>
+              </Disclosure>
+            ) : null}
           </View>
 
-          {visibleNotes.length ? (
-            <View>
-              <SectionHeader
-                title={courseClusters.length > 0 && visibleNotes.length < blueprint.courseNotes.length ? 'Cut-offs for your courses' : 'Course cut-offs'}
-                subtitle="Historical figures for context, not a prediction"
-              />
-              <View style={{ gap: spacing.sm }}>
-                {visibleNotes.map((cn, i) => (
-                  <Panel key={`${cn.courseCluster}-${i}`}>
-                    <Text style={iosTextStyle('headline', t.textPrimary)} maxFontSizeMultiplier={1.6}>{cn.courseCluster}</Text>
-                    <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={1.6}>{cn.note}</Text>
-                  </Panel>
-                ))}
-              </View>
+          {stale ? (
+            <View style={{ gap: spacing.md }}>
+              <SectionHeader title="Or start again" />
+              {startActions(true)}
             </View>
           ) : null}
-
-          <View style={{ gap: spacing.sm }}>
-            {resumeAvailable && resumeStale ? (
-              <>
-                <Panel tone="warning">
-                  <Text style={iosTextStyle('headline', t.warningStrong)} maxFontSizeMultiplier={1.6}>Your last attempt ran out of time</Text>
-                  <Text style={iosTextStyle('footnote', t.textPrimary)} maxFontSizeMultiplier={1.6}>
-                    You can submit the answers you gave (questions you never reached are not counted), or discard that attempt.
-                  </Text>
-                </Panel>
-                <Button label="Submit what I answered" onPress={submitStaleRun} fullWidth size="lg" />
-                <Button label="Discard" variant="secondary" fullWidth onPress={discardStaleRun} />
-              </>
-            ) : null}
-            {resumeAvailable && !resumeStale ? (
-              <>
-                <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={1.6}>
-                  {`Your saved ${savedRunRef.current?.mode === 'sprint' ? 'Study Sprint' : 'mock'} kept its clock running: ${timeLeftLabel(savedRunRef.current ?? { endTime: null }, Date.now())}.`}
-                </Text>
-                <Button label="Resume where you left off" onPress={resumeExam} fullWidth size="lg" />
-              </>
-            ) : null}
-            {fullMockLocked ? (
-              <UpgradeCard title="One free full mock per exam" body={FULL_MOCK_CAP_BODY} source="full_mock_cap" />
-            ) : (
-              <Button
-                label="Full Mock"
-                variant={resumeAvailable ? 'secondary' : 'primary'}
-                size={resumeAvailable ? 'md' : 'lg'}
-                fullWidth
-                disabled={noItems}
-                onPress={() => requestStart('full')}
-                accessibilityHint={resumeAvailable ? 'Starts a new attempt instead of resuming' : undefined}
-              />
-            )}
-            <Button
-              label={`Study Sprint · ${STUDY_SPRINT_MINUTES} min`}
-              variant="secondary"
-              fullWidth
-              disabled={noItems}
-              onPress={() => requestStart('sprint')}
-            />
-          </View>
         </View>
       </Screen>
     )
@@ -920,10 +928,8 @@ export default function BlueprintExam() {
     // Only the questions the student reached count, the same set the saved sessions use.
     // The review lists the same ones, so a mock handed in early does not open 200
     // questions nobody saw; those stay fresh for the next one.
-    const reached = questions.map((fq, i) => ({ ...fq, i })).filter(({ i }) => isReached(i, answers, visitedRef.current))
-    const reachedAnswers: Record<number, number> = {}
-    reached.forEach(({ i }, n) => { const a = answers[i]; if (a !== undefined) reachedAnswers[n] = a })
-    const total = reached.length
+    const reached = reachedForReview(questions, answers, i => isReached(i, answers, visitedRef.current))
+    const total = reached.listed.length
     const unreached = questions.length - total
     const score = scoreBlueprintExam(total, correct, wrong, blueprint.hasGuessingPenalty, blueprint.guessingPenalty)
     const pct = total ? Math.round((correct / total) * 100) : 0
@@ -934,23 +940,26 @@ export default function BlueprintExam() {
     const focusName = nextFocusSubtest(rows)
     const drillSubtest = slug === 'upcat' && focusName && (SUBTESTS as readonly string[]).includes(focusName) ? focusName : null
 
+    const retake = (variant: 'tinted' | 'ghost') => (
+      <Button label="Retake exam" variant={variant} fullWidth onPress={() => router.replace(`/practice/exam/${slug}`)} />
+    )
 
     return (
       <Screen scrollRef={review.scrollRef}>
         <View style={{ gap: spacing.xxl, paddingTop: spacing.lg }}>
-          {/* Peak-end moment: warm, short, then the facts. Never a verdict. */}
-          <View style={{ gap: spacing.xs }}>
-            <Text accessibilityRole="header" style={iosTextStyle('title1', t.textPrimary)} maxFontSizeMultiplier={1.4}>
-              Mock complete.
-            </Text>
-            <Text style={iosTextStyle('body', t.textSecondary)} maxFontSizeMultiplier={1.6}>
-              Here is how {blueprint.name} went. Every mock shows you what to practise next.
-            </Text>
-          </View>
-
-          {/* Fix 3: one neutral card regardless of score — no pass/fail colouring,
-              no percentile, no cut-off verdict. */}
-          <View style={{ gap: spacing.sm }}>
+          {/* The score is the same neutral card whatever it says: no pass/fail
+              colouring, no percentile, no cut-off verdict (Fix 3). */}
+          <ResultsTop
+            title="Mock complete."
+            actions={(
+              <>
+                <Button label={reviewAnswersLabel(total - correct)} onPress={review.reveal} fullWidth size="lg" />
+                {drillSubtest ? (
+                  <Button label={`Drill ${drillSubtest}`} variant="tinted" fullWidth onPress={() => router.push(upcatSubtestHref(drillSubtest) as never)} />
+                ) : retake('tinted')}
+              </>
+            )}
+          >
             <ResultsScoreCard
               pct={pct}
               correct={correct}
@@ -958,40 +967,44 @@ export default function BlueprintExam() {
               wrong={wrong}
               skipped={Math.max(0, total - correct - wrong)}
               headline={scoreDelta}
+              sections={rows}
             />
-            {blueprint.hasGuessingPenalty ? (
-              <Text style={[iosTextStyle('footnote', t.textSecondary), { textAlign: 'center' }]} maxFontSizeMultiplier={1.6}>
-                Penalty-adjusted: {Math.round(score.adjusted * 100) / 100}
-              </Text>
-            ) : null}
-          </View>
+          </ResultsTop>
 
           <ResultsBreakdown rows={rows} />
           {unreached > 0 ? (
-            <Text style={iosTextStyle('caption', t.textSecondary)} maxFontSizeMultiplier={1.6}>
+            <Text style={iosTextStyle('caption', t.textSecondary)} maxFontSizeMultiplier={2}>
               Questions you never reached are not counted.
             </Text>
           ) : null}
 
-          {visibleNotes.length > 0 ? (
-            <View>
-              <SectionHeader title="Course cut-off context" subtitle="Historical figures for context, not a prediction" />
-              <View style={{ gap: spacing.sm }}>
-                {visibleNotes.map((cn, i) => (
-                  <Panel key={`note-${cn.courseCluster}-${i}`}>
-                    <Text style={iosTextStyle('headline', t.textPrimary)} maxFontSizeMultiplier={1.6}>{cn.courseCluster}</Text>
-                    <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={1.6}>{cn.note}</Text>
-                  </Panel>
-                ))}
+          {blueprint.hasGuessingPenalty || blueprint.scoringNote || visibleNotes.length > 0 ? (
+            <Disclosure title="About this score">
+              <View style={{ gap: spacing.lg }}>
+                {blueprint.hasGuessingPenalty ? (
+                  <Text style={iosTextStyle('body', t.textPrimary)} maxFontSizeMultiplier={2}>
+                    Penalty-adjusted: {Math.round(score.adjusted * 100) / 100}
+                  </Text>
+                ) : null}
+                {blueprint.scoringNote ? (
+                  <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>{blueprint.scoringNote}</Text>
+                ) : null}
+                {visibleNotes.length > 0 ? (
+                  <View>
+                    <SectionHeader title="Course cut-off context" />
+                    <CutoffNotes notes={visibleNotes} />
+                  </View>
+                ) : null}
               </View>
-            </View>
+            </Disclosure>
           ) : null}
 
-          {/* Wave 3b: Review grouped by section, collapsed accordion, wrong-answers-first */}
+          {/* Collapsed by section, mistakes first. A direct child of this column:
+              "Review N answers" scrolls to its offset. */}
           <RunnerReview
-            items={reached.map(({ q, sectionName, i }) => ({
+            items={reached.listed.map(({ q: { q, sectionName }, number }) => ({
               id: q.questionId,
-              number: i + 1,
+              number,
               sectionName,
               questionText: q.questionText,
               options: q.options,
@@ -1004,23 +1017,13 @@ export default function BlueprintExam() {
               imageWidth: q.imageWidth,
               imageHeight: q.imageHeight,
             }))}
-            answers={reachedAnswers}
+            answers={reached.answers}
             expandAll={review.revealed}
             onLayout={review.onReviewLayout}
           />
 
-          {blueprint.scoringNote ? (
-            <Text style={iosTextStyle('caption', t.textSecondary)} maxFontSizeMultiplier={1.6}>{blueprint.scoringNote}</Text>
-          ) : null}
-
-          {/* Fix 3 + P4: one primary "Review N answers", then a tinted drill of the
-              skill to focus on next (a UPCAT subtest), else a tinted retake. */}
           <View style={{ gap: spacing.sm }}>
-            <Button label={reviewAnswersLabel(total - correct)} onPress={review.reveal} fullWidth size="lg" />
-            {drillSubtest ? (
-              <Button label={`Drill ${drillSubtest}`} variant="tinted" fullWidth onPress={() => router.push(upcatSubtestHref(drillSubtest) as never)} />
-            ) : null}
-            <Button label="Retake exam" variant={drillSubtest ? 'ghost' : 'tinted'} fullWidth onPress={() => router.replace(`/practice/exam/${slug}`)} />
+            {drillSubtest ? retake('ghost') : null}
             <Button label="Back to mock exams" variant="ghost" fullWidth onPress={() => router.replace('/practice/exam')} />
           </View>
         </View>
@@ -1084,7 +1087,6 @@ export default function BlueprintExam() {
       { cancelLabel: 'Keep working', destructive: unanswered > 0 },
     )
   }
-  const subjectTag = [q.mainSubject || fq.sectionName, q.topic].filter(Boolean).join(' · ')
   const options = (
     <OptionList
       options={q.options}
@@ -1104,7 +1106,7 @@ export default function BlueprintExam() {
       columnTestID="exam-reading-column"
       header={
         <ExamFocusHeader
-          title={sectionBlocked ? fq.sectionName : (blueprint?.acronym || blueprint?.name || 'Mock Exam')}
+          title={fq.sectionName || blueprint?.acronym || 'Mock Exam'}
           position={idx + 1}
           total={questions.length}
           answered={answeredIdxs.size}
@@ -1121,7 +1123,6 @@ export default function BlueprintExam() {
         <QuestionCard
           questionText={q.questionText}
           passageText={q.passageText}
-          subjectTag={subjectTag || undefined}
           imageUrl={q.imageUrl}
           imageAlt={q.imageAlt}
           imageWidth={q.imageWidth}

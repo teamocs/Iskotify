@@ -1,6 +1,7 @@
 import React from 'react'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native'
 import { pressSubmit } from '../../../../test-utils/submitRun'
+import { primaryActions } from '../../../../test-utils/primaryActions'
 import { setWebDialogHost } from '../../../../utils/confirmAction'
 import { Alert } from 'react-native'
 import BlueprintExam from '../[slug]'
@@ -203,6 +204,8 @@ describe('BlueprintExam: Batch B', () => {
       mockGetQuestionsByCategory.mockResolvedValue(new Map([['a', [A1, A2]], ['b', [B1, B2]]]))
       render(<BlueprintExam />)
       await waitFor(() => expect(screen.getByText('Full Mock')).toBeTruthy())
+      expect(screen.getByText('2 of 3 sections ready, each with its own clock')).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: 'Structure' }))
       expect(screen.getAllByText(/^2 items/).length).toBe(2)
       expect(screen.queryByText(/^5 items/)).toBeNull()
       expect(screen.getByText('Not available yet')).toBeTruthy()
@@ -230,6 +233,12 @@ describe('BlueprintExam: Batch B', () => {
       expect(screen.getByText('Discard')).toBeTruthy()
       expect(screen.queryByText('Resume where you left off')).toBeNull()
       expect(mockRecordAttempts).not.toHaveBeenCalled()
+      // The one maroon action is what to do with that attempt; a new start is still there, quieter.
+      expect(primaryActions()).toEqual(['Submit what I answered'])
+      expect(within(screen.getByTestId('screen-footer')).getByText('Discard')).toBeTruthy()
+      expect(screen.getByText('Your last attempt ran out of time')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Full Mock' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: /Study Sprint/ })).toBeTruthy()
     })
 
     it('Submit writes only the questions the student reached, under the saved startedAt', async () => {
@@ -512,12 +521,12 @@ describe('BlueprintExam: Batch B', () => {
     })
   })
 
-  describe('prestart: "matched to the items available now" copy', () => {
+  describe('prestart: "Shorter than the real exam" copy', () => {
     it('is not shown when every item is available and only the section minutes differ from the blueprint total', async () => {
       mockGetExamBlueprint.mockResolvedValue({ ...BLOCKED, totalTimeMinutes: 20 }) // sections run 5 + 10
       render(<BlueprintExam />)
       await waitFor(() => expect(screen.getByText('Full Mock')).toBeTruthy())
-      expect(screen.queryByText(/matched to the items available now/)).toBeNull()
+      expect(screen.queryByText(/Shorter than the real exam/)).toBeNull()
     })
 
     it('is shown when the built exam really has fewer items than the blueprint sections declare', async () => {
@@ -526,7 +535,9 @@ describe('BlueprintExam: Batch B', () => {
       })
       render(<BlueprintExam />)
       await waitFor(() => expect(screen.getByText('Full Mock')).toBeTruthy())
-      expect(screen.getByText(/matched to the items available now/)).toBeTruthy()
+      expect(screen.getByText('Shorter than the real exam: 4 items for now.')).toBeTruthy()
+      fireEvent.press(screen.getByRole('button', { name: 'Structure' }))
+      expect(screen.getByText(/^The full BM has 7 items in 15 min\./)).toBeTruthy()
     })
   })
 })

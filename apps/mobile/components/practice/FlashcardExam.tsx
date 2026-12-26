@@ -13,6 +13,7 @@ import { answersAsYouGo } from './runner/answersAsYouGo'
 import { selection, success } from '../../lib/haptics'
 import { ExamReviewSheet } from './ExamReviewSheet'
 import { ResultsScoreCard } from './ResultsScoreCard'
+import { ResultsTop } from './ResultsTop'
 import { resultCounts, reviewAnswersLabel } from './resultsCopy'
 import { QuestionNavPanel } from './QuestionNavPanel'
 import { RunnerFrame } from './runner/RunnerFrame'
@@ -21,16 +22,13 @@ import { RunnerReview } from './runner/RunnerReview'
 import { PracticeFocusHeader } from './runner/PracticeFocusHeader'
 import { useReviewReveal } from './useReviewReveal'
 import { Screen } from '../ui/Screen'
-import { PageTitle } from '../ui/PageTitle'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
-import { useTheme } from '../../theme/ThemeContext'
 import { usePreventLeave } from '../../hooks/usePreventLeave'
 import { confirmAction } from '../../utils/confirmAction'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useReviewMarks } from '../../hooks/useReviewMarks'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import { FileQuestionOutlined } from '@lineiconshq/free-icons'
+import { AppIcon } from '../icons/AppIcon'
 import { spacing } from '../../theme/tokens'
 import type { QuizQuestion } from '../../utils/mcDistractors'
 import { createTimingState, onIdxChange, finalizeTiming, stopTiming, type TimingState } from '../../utils/attemptTiming'
@@ -54,7 +52,6 @@ export interface FlashcardExamProps {
 
 export function FlashcardExam({ title, questions, listingSlug, subtest, topicId, deckId, instant = false, onExit }: FlashcardExamProps) {
   const db = useDb()
-  const { theme: t } = useTheme()
   // Redesign M3: navigator as a side panel on expanded widths, a sheet elsewhere.
   const expanded = useBreakpoint() === 'expanded'
   const { recordSession } = useRecordSession()
@@ -119,7 +116,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
     return (
       <Screen>
         <EmptyState
-          icon={<Lineicons icon={FileQuestionOutlined} size={24} color={t.textSecondary} />}
+          icon={<AppIcon name="flashcards" />}
           title="No questions available"
           body="There is nothing to practise in this set yet."
           actionLabel="Go back"
@@ -244,11 +241,40 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
     return (
       <Screen scrollRef={review.scrollRef}>
         <View style={{ gap: spacing.xxl, paddingTop: spacing.lg }}>
-          {/* Peak-end moment: warm, short, then the facts. Never a verdict. */}
-          <PageTitle title="Quiz complete." lead={`Here is how ${title} went.`} />
-
-          {/* Fix 3: one neutral card regardless of score — no pass/fail colouring. */}
-          <ResultsScoreCard pct={pct} correct={score} total={questions.length} wrong={counts.wrong} skipped={counts.skipped} />
+          {/* One neutral card whatever the score: no pass/fail colouring (Fix 3). */}
+          <ResultsTop
+            title="Quiz complete."
+            lead={title}
+            actions={(
+              <>
+                <Button label={reviewAnswersLabel(counts.wrong + counts.skipped)} onPress={review.reveal} fullWidth size="lg" />
+                <Button
+                  label="Retake quiz"
+                  variant="tinted"
+                  fullWidth
+                  onPress={() => {
+                    setAnswers({})
+                    setChecked(new Set())
+                    setIdx(0)
+                    setReported({})
+                    resetMarks()
+                    review.reset()
+                    setPhase('exam')
+                    // New attempt on the same mounted instance: fresh sessionKey +
+                    // timing baseline so the retake's rows don't blend with the
+                    // previous run's (see attemptStartRef/timingRef declaration above).
+                    const now = Date.now()
+                    attemptStartRef.current = now
+                    timingRef.current = createTimingState(0, now)
+                    submittedRef.current = false
+                    setSubmitting(false)
+                  }}
+                />
+              </>
+            )}
+          >
+            <ResultsScoreCard pct={pct} correct={score} total={questions.length} wrong={counts.wrong} skipped={counts.skipped} />
+          </ResultsTop>
 
           <RunnerReview
             items={questions.map((q, i) => ({
@@ -271,31 +297,7 @@ export function FlashcardExam({ title, questions, listingSlug, subtest, topicId,
             onLayout={review.onReviewLayout}
           />
 
-          {/* Fix 3 + P4: one primary "Review N answers", a tinted retake, the rest quiet. */}
           <View style={{ gap: spacing.sm }}>
-            <Button label={reviewAnswersLabel(counts.wrong + counts.skipped)} onPress={review.reveal} fullWidth size="lg" />
-            <Button
-              label="Retake quiz"
-              variant="tinted"
-              fullWidth
-              onPress={() => {
-                setAnswers({})
-                setChecked(new Set())
-                setIdx(0)
-                setReported({})
-                resetMarks()
-                review.reset()
-                setPhase('exam')
-                // New attempt on the same mounted instance: fresh sessionKey +
-                // timing baseline so the retake's rows don't blend with the
-                // previous run's (see attemptStartRef/timingRef declaration above).
-                const now = Date.now()
-                attemptStartRef.current = now
-                timingRef.current = createTimingState(0, now)
-                submittedRef.current = false
-                setSubmitting(false)
-              }}
-            />
             <Button
               label="Share score"
               variant="ghost"

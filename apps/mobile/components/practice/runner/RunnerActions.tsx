@@ -18,7 +18,7 @@ interface Labels {
 interface Props {
   isLast: boolean
   canGoBack: boolean
-  /** The current question has an answer: the primary reads Next (else Skip). */
+  /** The current question has an answer: the button reads Next (else a quiet Skip). */
   answered: boolean
   /** submit() is in flight — every control goes inert. */
   submitting?: boolean
@@ -43,11 +43,12 @@ interface Props {
 
 /**
  * The runner's bottom bar content (iOS redesign P4): Previous (a glass icon
- * circle) · Questions (gray) · the one primary action. The primary is Next
- * once the question is answered and Skip before; on the last question it is
+ * circle) · Questions (gray) · the way on. That is a quiet Skip until the
+ * question is answered, then the maroon Next; on the last question it is
  * Review, which opens the review sheet and never submits. When answers show as
  * you go, a pick is checked first (Check), and the last question reads Finish. A section-locked
- * exam's last question in a section reads Finish section.
+ * exam's last question in a section reads Finish section. On a narrow screen or at
+ * large text the last button takes its own line, so every control stays whole.
  */
 export function RunnerActions({
   isLast, canGoBack, answered, submitting = false, onBack, onSkip, onNext, onReview, onQuestions, onCheck, lastLabel = 'Review',
@@ -55,15 +56,15 @@ export function RunnerActions({
 }: Props) {
   const { theme: t } = useTheme()
 
-  let primary: { label: string; a11y?: string; onPress: () => void }
+  let primary: { label: string; a11y?: string; quiet?: boolean; onPress: () => void }
   if (onCheck) primary = { label: 'Check', a11y: 'Check my answer', onPress: onCheck }
   else if (isLast) primary = { label: lastLabel, a11y: labels?.review, onPress: onReview }
   else if (lastInSection && onFinishSection) primary = { label: 'Finish section', onPress: onFinishSection }
   else if (answered) primary = { label: 'Next', a11y: labels?.next, onPress: onNext }
-  else primary = { label: 'Skip', a11y: labels?.skip, onPress: onSkip ?? onNext }
+  else primary = { label: 'Skip', a11y: labels?.skip, quiet: true, onPress: onSkip ?? onNext }
 
   return (
-    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+    <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
       <GlassIconButton
         icon={ChevronLeftOutlined}
         accessibilityLabel={labels?.back ?? 'Previous question'}
@@ -94,8 +95,9 @@ export function RunnerActions({
         accessibilityLabel={primary.a11y}
         disabled={submitting}
         onPress={primary.onPress}
+        variant={primary.quiet ? 'secondary' : 'primary'}
         shape="pill"
-        style={{ flexGrow: 1 }}
+        style={{ flexGrow: 1, maxWidth: '100%' }}
       />
     </View>
   )

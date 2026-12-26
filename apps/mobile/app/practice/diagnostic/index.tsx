@@ -25,14 +25,17 @@ import { QuestionNavPanel } from '../../../components/practice/QuestionNavPanel'
 import { SessionDownloading, SessionLoading, SessionEmpty, SessionError } from '../../../components/practice/SessionStates'
 import { RunnerFrame } from '../../../components/practice/runner/RunnerFrame'
 import { RunnerActions } from '../../../components/practice/runner/RunnerActions'
+import { reachedForReview } from '../../../components/practice/runner/reachedForReview'
 import { RunnerReview } from '../../../components/practice/runner/RunnerReview'
 import { Screen } from '../../../components/ui/Screen'
 import { PageTitle } from '../../../components/ui/PageTitle'
 import { Button } from '../../../components/ui/Button'
 import { StatNumber } from '../../../components/ui/StatNumber'
-import { InsetGroup, InsetRow } from '../../../components/ui/InsetGroup'
+import { Disclosure } from '../../../components/explore/Disclosure'
 import { ResultsBreakdown } from '../../../components/practice/ResultsBreakdown'
-import { resultCounts } from '../../../components/practice/resultsCopy'
+import { ResultsTop } from '../../../components/practice/ResultsTop'
+import { useReviewReveal } from '../../../components/practice/useReviewReveal'
+import { resultCounts, reviewAnswersLabel } from '../../../components/practice/resultsCopy'
 import { isReached } from '../../../utils/examSubmit'
 import { DetailTopBar, goBackOr } from '../../../components/explore/DetailTopBar'
 import { useTheme } from '../../../theme/ThemeContext'
@@ -137,6 +140,7 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
   const [startedAt, setStartedAt] = useState(() => Date.now())
   // Indexes the student has actually seen; unreached questions are not written as attempts.
   const visitedRef = useRef<Set<number>>(new Set())
+  const review = useReviewReveal()
   // The saved run's time already ran out: offer Submit / Discard instead of Resume.
   const [resumeStale, setResumeStale] = useState(false)
   const [submitStale, setSubmitStale] = useState(false)
@@ -619,32 +623,37 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
     for (const q of questions) perSection.set(q.subject, (perSection.get(q.subject) ?? 0) + 1)
     const minutes = Math.round((questions.length * SECONDS_PER_QUESTION) / 60)
     return (
-      <Screen header={<DetailTopBar bare fallbackHref={homeHref} />}>
+      <Screen
+        header={<DetailTopBar bare fallbackHref={homeHref} />}
+        footer={<Button label="Start" onPress={() => beginRun(questions.length)} fullWidth size="lg" />}
+      >
         <PageTitle
           title={`${isBlueprint ? examLabel : subjectParam || 'UPCAT'} diagnostic`}
-          lead="A short check of where you are starting from. It shapes what Practice suggests next."
+          lead="See where you are starting from. It shapes what Practice suggests next."
         />
         <View style={{ gap: spacing.xxl }}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xxxl }}>
-            <StatNumber value={questions.length} label="Questions" />
-            <StatNumber value={minutes} unit="min" label="Time" />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xxxl, rowGap: spacing.md }}>
+            <StatNumber size="lg" value={questions.length} label="Questions" />
+            <StatNumber size="lg" value={minutes} unit="min" label="Time" />
           </View>
-          <InsetGroup header="What it covers" headerLevel={2} inset={false}>
-            {[...perSection].map(([name, n]) => (
-              <InsetRow key={name} title={name} value={`${n} ${n === 1 ? 'question' : 'questions'}`} />
-            ))}
-          </InsetGroup>
+          <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
+            The clock starts when you tap Start. If you have to leave, it stops and your answers are saved.
+          </Text>
+          <Disclosure title="What it covers" preview={perSection.size === 1 ? questions[0]?.subject : `${perSection.size} sections`}>
+            <View style={{ gap: spacing.md }}>
+              {[...perSection].map(([name, n]) => (
+                <View key={name} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: spacing.md }}>
+                  <Text style={[iosTextStyle('body', t.textPrimary), { flexShrink: 1 }]} maxFontSizeMultiplier={2}>{name}</Text>
+                  <Text style={iosTextStyle('subheadline', t.textSecondary)} maxFontSizeMultiplier={2}>{`${n} ${n === 1 ? 'question' : 'questions'}`}</Text>
+                </View>
+              ))}
+            </View>
+          </Disclosure>
           {isBlueprint && comingSoon.length > 0 ? (
             <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
               {`Not available yet: ${comingSoon.join(', ')}.`}
             </Text>
           ) : null}
-          <View style={{ gap: spacing.md }}>
-            <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
-              The clock starts when you tap Start. If you have to leave, it stops and your answers are saved.
-            </Text>
-            <Button label="Start" onPress={() => beginRun(questions.length)} fullWidth size="lg" />
-          </View>
         </View>
       </Screen>
     )
@@ -655,26 +664,23 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
     const now = Date.now() // read once: a stopped clock must not lose time while the page draws
     const timeLeft = savedRunRef.current ? timeLeftLabel(thawRun(savedRunRef.current, now), now) : ''
     return (
-      <Screen header={<DetailTopBar bare fallbackHref={homeHref} />}>
+      <Screen
+        header={<DetailTopBar bare fallbackHref={homeHref} />}
+        footer={(
+          <View style={{ gap: spacing.sm }}>
+            {resumeStale
+              ? <Button label="Submit what I answered" onPress={submitStaleRun} fullWidth size="lg" />
+              : <Button label="Resume where you left off" onPress={resumeExam} fullWidth size="lg" />}
+            <Button label={resumeStale ? 'Discard' : 'Start over'} variant="secondary" fullWidth onPress={startOver} />
+          </View>
+        )}
+      >
         <PageTitle
           title={resumeStale ? `Your last ${diagnosticName} ran out of time` : 'Resume where you left off?'}
           lead={resumeStale
             ? 'You can submit the answers you gave (questions you never reached are not counted), or discard that attempt and start fresh.'
             : `Your ${diagnosticName} answers are saved, and the clock stopped when you left: ${timeLeft}.`}
         />
-        <View style={{ gap: spacing.sm }}>
-          {resumeStale ? (
-            <>
-              <Button label="Submit what I answered" onPress={submitStaleRun} fullWidth size="lg" />
-              <Button label="Discard" variant="secondary" fullWidth onPress={startOver} />
-            </>
-          ) : (
-            <>
-              <Button label="Resume where you left off" onPress={resumeExam} fullWidth size="lg" />
-              <Button label="Start over" variant="secondary" fullWidth onPress={startOver} />
-            </>
-          )}
-        </View>
       </Screen>
     )
   }
@@ -685,31 +691,66 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
     const overallPct = score.overall.total ? Math.round((score.overall.correct / score.overall.total) * 100) : 0
     const weakest = weakestSubject(score.bySubject)
     const counts = resultCounts(questions.map(q => ({ correctIndex: q.answerIndex })), answers, i => isReached(i, answers, visitedRef.current))
-    return (
-      <Screen>
-        <View style={{ gap: spacing.xxl, paddingTop: spacing.lg }}>
-          <PageTitle
-            title={isBlueprint ? `${examLabel} diagnostic results` : 'Diagnostic results'}
-            lead={isBlueprint
-              ? `Your starting point in each ${examLabel} section. It shapes what Practice suggests next.`
-              : 'Your starting point in each subject. It shapes what Practice suggests next.'}
-          />
+    const rows = Object.entries(score.bySubject).map(([subject, b]) => ({
+      name: subject, correct: b.correct, total: b.total, pct: b.total ? Math.round((b.correct / b.total) * 100) : 0,
+    }))
+    // The review lists what the score counts: never a question the student did not see.
+    const reached = reachedForReview(questions, answers, i => isReached(i, answers, visitedRef.current))
 
+    // The one next step: an account for a guest, else practice where it helps most.
+    const nextStep = guest ? (
+      // The web glimpse (P4): the run is already on this device and joins the account made here.
+      <>
+        <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
+          These results stay on this device. Create a free account to keep them and get practice built around them.
+        </Text>
+        <Button label="Create a free account to save this and keep practising" onPress={() => router.push(GUEST_SIGNUP_HREF)} fullWidth size="lg" />
+      </>
+    ) : target?.kind === 'blueprint' ? (
+      // Review lists flashcard topics tagged to the exam: only send the student there
+      // when it has some, else a mock exam (which every runnable blueprint has).
+      canReview ? (
+        <Button label={`Review ${examLabel} topics`} onPress={() => router.push(`/practice/review/${target.slug}`)} fullWidth size="lg" />
+      ) : (
+        // The blueprint is runnable (that is how this diagnostic was built): straight to its prestart.
+        <Button label="Take a mock exam" onPress={() => router.push(`/practice/exam/${target.slug}`)} fullWidth size="lg" />
+      )
+    ) : (
+      // The UPCAT drill for the weakest subtest (all four when none was answered).
+      <Button
+        label={weakest ? `Practice weakest subject (${weakest})` : 'Practice all subjects'}
+        onPress={() => router.push(`/practice/upcat/${weakest ? encodeURIComponent(weakest) : 'all'}?mode=quick`)}
+        fullWidth
+        size="lg"
+      />
+    )
+
+    return (
+      <Screen scrollRef={review.scrollRef}>
+        <View style={{ gap: spacing.xxl, paddingTop: spacing.lg }}>
           {/* Neutral: the same ink at any score, never a pass/fail colour. */}
-          <ResultsScoreCard
-            pct={overallPct}
-            correct={score.overall.correct}
-            total={score.overall.total}
-            wrong={counts.wrong}
-            skipped={counts.skipped}
-          />
+          <ResultsTop
+            title={isBlueprint ? `${examLabel} diagnostic results` : 'Diagnostic results'}
+            lead="Your starting point. It shapes what Practice suggests next."
+            actions={(
+              <>
+                {nextStep}
+                <Button label={reviewAnswersLabel(counts.wrong + counts.skipped)} variant="tinted" onPress={review.reveal} fullWidth />
+              </>
+            )}
+          >
+            <ResultsScoreCard
+              pct={overallPct}
+              correct={score.overall.correct}
+              total={score.overall.total}
+              wrong={counts.wrong}
+              skipped={counts.skipped}
+              sections={rows}
+            />
+          </ResultsTop>
 
           <View style={{ gap: spacing.sm }}>
-            <ResultsBreakdown
-              rows={Object.entries(score.bySubject).map(([subject, b]) => ({
-                name: subject, correct: b.correct, total: b.total, pct: b.total ? Math.round((b.correct / b.total) * 100) : 0,
-              }))}
-            />
+            <ResultsBreakdown rows={rows} />
             {unreached > 0 ? (
               <Text style={iosTextStyle('caption', t.textSecondary)} maxFontSizeMultiplier={2}>
                 Questions you never reached are not counted.
@@ -723,8 +764,9 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
           </View>
 
           <RunnerReview
-            items={questions.map((q, i) => ({
-              id: q.id ?? String(i),
+            items={reached.listed.map(({ q, number }) => ({
+              id: q.id ?? String(number),
+              number,
               sectionName: q.subject,
               questionText: q.stem,
               options: q.options,
@@ -737,42 +779,14 @@ function DiagnosticRun({ subjectParam, examParamRaw, begin }: {
               imageWidth: q.imageWidth,
               imageHeight: q.imageHeight,
             }))}
-            answers={answers}
+            answers={reached.answers}
+            expandAll={review.revealed}
+            onLayout={review.onReviewLayout}
           />
 
-          {guest ? (
-            // The web glimpse (P4): the one next step is a free account. The run is
-            // already on this device and joins the account made here.
-            <View style={{ gap: spacing.sm }}>
-              <Text style={iosTextStyle('footnote', t.textSecondary)} maxFontSizeMultiplier={2}>
-                These results stay on this device. Create a free account to keep them and get practice built around them.
-              </Text>
-              <Button label="Create a free account to save this and keep practising" onPress={() => router.push(GUEST_SIGNUP_HREF)} fullWidth size="lg" />
-              <Button label="Back to start" variant="secondary" fullWidth onPress={() => router.replace(GUEST_INTRO_HREF)} />
-            </View>
-          ) : (
-          <View style={{ gap: spacing.sm }}>
-            {target?.kind === 'blueprint' ? (
-              // Review lists flashcard topics tagged to the exam: only send the student there
-              // when it has some, else a mock exam (which every runnable blueprint has).
-              canReview ? (
-                <Button label={`Review ${examLabel} topics`} onPress={() => router.push(`/practice/review/${target.slug}`)} fullWidth size="lg" />
-              ) : (
-                // The blueprint is runnable (that is how this diagnostic was built): straight to its prestart.
-                <Button label="Take a mock exam" onPress={() => router.push(`/practice/exam/${target.slug}`)} fullWidth size="lg" />
-              )
-            ) : (
-              // The UPCAT drill for the weakest subtest (all four when none was answered).
-              <Button
-                label={weakest ? `Practice weakest subject (${weakest})` : 'Practice all subjects'}
-                onPress={() => router.push(`/practice/upcat/${weakest ? encodeURIComponent(weakest) : 'all'}?mode=quick`)}
-                fullWidth
-                size="lg"
-              />
-            )}
-            <Button label="Back to Home" variant="secondary" fullWidth onPress={() => router.replace('/(tabs)')} />
-          </View>
-          )}
+          {guest
+            ? <Button label="Back to start" variant="ghost" fullWidth onPress={() => router.replace(GUEST_INTRO_HREF)} />
+            : <Button label="Back to Home" variant="ghost" fullWidth onPress={() => router.replace('/(tabs)')} />}
         </View>
       </Screen>
     )
