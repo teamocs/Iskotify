@@ -13,7 +13,7 @@ jest.mock('expo-sqlite', () => {
 jest.mock('expo-router', () => {
   const { AfterStart } = require('../../components/AfterStart')
   const { Text } = require('react-native')
-  const Stack = () => <AfterStart><Text>Profile page</Text></AfterStart>
+  function Stack() { return <AfterStart><Text>Profile page</Text></AfterStart> }
   Stack.Screen = () => null
   return { Stack, router: { replace: jest.fn(), push: jest.fn() }, usePathname: () => '/' }
 })
