@@ -25,7 +25,6 @@ function renderHeader(props: Partial<React.ComponentProps<typeof TodayHeader>> =
   return render(
     <TodayHeader
       fullName={LONG_NAME}
-      streakDays={0}
       remindersOn={false}
       onOpenReminders={jest.fn()}
       refreshControl={<Text testID="refresh-slot">refresh</Text>}
@@ -102,13 +101,6 @@ describe('TodayHeader', () => {
     })
   })
 
-  it('shows the streak as its own quiet line under the greeting', () => {
-    renderHeader({ streakDays: 13 })
-    const greeting = screen.getByTestId('today-header-greeting')
-    expect(within(greeting).queryByText(/13-day streak/)).toBeNull()
-    expect(screen.getByText('13-day streak')).toBeTruthy()
-  })
-
   it('steps a very long first name down to title1 on a phone so it wraps at word boundaries, never mid-word', () => {
     renderHeader({ fullName: 'Christophersonn Reyes' })
     const name = within(screen.getByTestId('today-header-greeting')).getByText('Christophersonn')
@@ -131,7 +123,7 @@ describe('TodayHeader', () => {
     const { rerender } = renderHeader({ remindersOn: false })
     expect(screen.getByRole('button', { name: 'Study reminders' }).props.accessibilityValue).toEqual({ text: 'Off' })
     rerender(
-      <TodayHeader fullName={LONG_NAME} streakDays={0} remindersOn onOpenReminders={jest.fn()} />,
+      <TodayHeader fullName={LONG_NAME} remindersOn onOpenReminders={jest.fn()} />,
     )
     expect(screen.getByRole('button', { name: 'Study reminders' }).props.accessibilityValue).toEqual({ text: 'On' })
   })

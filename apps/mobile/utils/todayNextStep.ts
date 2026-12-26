@@ -2,6 +2,7 @@
 // No React, no DB — fully unit-testable.
 
 import type { StudyPlanItemKind } from './studyPlan'
+import type { AppIconName } from '../components/icons/names'
 import { daysUntilDate, localDayOffsetMs } from './localDay'
 import type { UnfinishedExam } from '../services/examRuns'
 
@@ -19,6 +20,7 @@ export interface PlanItemCopy {
   route: string
   /** Verb for the one primary button ("Start practice"). */
   actionLabel: string
+  icon: AppIconName
 }
 
 /** Title, supporting line, destination and button verb for one plan item. */
@@ -30,6 +32,7 @@ export function planItemCopy(item: PlanItemLike, topicNameById: Map<string, stri
         detail: 'Keeps your spaced-repetition schedule on track',
         route: '/practice/due',
         actionLabel: 'Review cards',
+        icon: 'flashcards',
       }
     case 'topic_practice':
       return {
@@ -37,6 +40,7 @@ export function planItemCopy(item: PlanItemLike, topicNameById: Map<string, stri
         detail: `${item.targetCount} questions · your weakest area`,
         route: `/practice/${item.refId}`,
         actionLabel: 'Start practice',
+        icon: 'drill',
       }
     case 'mock_section':
       return {
@@ -45,6 +49,7 @@ export function planItemCopy(item: PlanItemLike, topicNameById: Map<string, stri
         detail: 'A full, timed dress rehearsal for the real exam',
         route: `/practice/exam/${item.refId}`,
         actionLabel: 'Start mock',
+        icon: 'mock',
       }
     case 'diagnostic':
       return {
@@ -53,6 +58,7 @@ export function planItemCopy(item: PlanItemLike, topicNameById: Map<string, stri
         // The screen picks the exam from the focus list as it is now.
         route: '/practice/diagnostic',
         actionLabel: 'Start diagnostic',
+        icon: 'diagnostic',
       }
   }
 }
@@ -109,6 +115,7 @@ function resumeCopy(r: ResumeMock): PlanItemCopy {
     detail: `${r.answered} of ${r.total} answered. ${r.timed ? 'The clock is still running.' : 'Your answers are saved.'}`,
     route: `/practice/exam/${r.slug}?resume=1`,
     actionLabel: r.sprint ? 'Resume sprint' : 'Resume mock',
+    icon: r.sprint ? 'sprint' : 'mock',
   }
 }
 

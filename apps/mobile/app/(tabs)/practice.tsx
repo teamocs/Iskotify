@@ -1,11 +1,6 @@
 import { useState, useCallback, useMemo, useEffect } from 'react'
 import { View, Text, Pressable, RefreshControl } from 'react-native'
 import { router, useFocusEffect } from 'expo-router'
-import { Lineicons } from '@lineiconshq/react-native-lineicons'
-import {
-  Search1Outlined, Calculator1Outlined, Notebook1Outlined, ClipboardOutlined,
-  FileQuestionOutlined, Books2Outlined, Book1Outlined,
-} from '@lineiconshq/free-icons'
 import { TabHeader } from '../../components/TabHeader'
 import { usePracticeData, type TopicRow } from '../../hooks/usePracticeData'
 import { useFocusListings } from '../../hooks/useFocusListings'
@@ -35,17 +30,19 @@ import { InsetGroup, InsetRow } from '../../components/ui/InsetGroup'
 import { ListRow } from '../../components/ui/ListRow'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { Text as RoleText } from '../../components/ui/Text'
-import { ExamChips, MockCard } from '../../components/practice/PracticeHero'
+import { AppIcon } from '../../components/icons/AppIcon'
+import { ExamChips, ExamTicket } from '../../components/practice/PracticeHero'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { WebRefreshButton } from '../../components/ui/WebRefreshButton'
 import { UpdatedAgo } from '../../components/ui/UpdatedAgo'
-import { focusRing, type WebPressableState } from '../../components/ui/a11y'
-import { NextStepCard } from '../../components/home/NextStepCard'
+import { decorative, focusRing, type WebPressableState } from '../../components/ui/a11y'
+import { NextStepRow } from '../../components/practice/NextStepRow'
 import { QuickStartRow } from '../../components/practice/QuickStartRow'
 import { Sheet } from '../../components/ui/Sheet'
 import { DeckRow } from '../../components/practice/DeckRow'
+import { subjectIcon } from '../../components/practice/subjectIcon'
 import { PracticeSearchSheet, NewDeckSheet, type SearchEntry } from '../../components/practice/PracticeSheets'
 import { AnswerStyleControl } from '../../components/practice/AnswerStyleControl'
 import { useAnswerStyle } from '../../hooks/useAnswerStyle'
@@ -55,10 +52,11 @@ import { confirmAction } from '../../utils/confirmAction'
 
 // Practice tab — redesign M2, direction C ("One Next Step").
 // Order of the page answers "what do I practise now?" before anything else:
-//   1. Next step   — ONE action, the tab's only maroon button, the same step
-//                    Today shows (hooks/useNextStep) until the plan is done
-//   2. Quick start — Diagnostic, Sprint, Drill, Mistakes (P4; surface tiles)
-//   3. Mock exams  — one card, switched by the exam chips, focus exams first
+//   1. Mock exams  — the hero: one exam ticket with the tab's only maroon
+//                    button, switched by the exam chips, focus exams first
+//   2. Next step   — one slim row, the same step Today shows
+//                    (hooks/useNextStep) until the plan is done
+//   3. Quick start — Diagnostic, Sprint, Drill, Mistakes (P4; surface tiles)
 //   4. Subjects    — A–Z, readiness as a number
 //   5. Your decks  — saved topic bundles, with due counts
 //   6. Tools       — Estimated Admission Score (UPCAT focus only), Notes, Requirements
@@ -274,7 +272,7 @@ export default function PracticeScreen() {
 
   // Today's step while its plan is open. With the plan done, empty or
   // unreadable there is always something else to practise here.
-  const nextStep: NextStep = sharedStep.kind === 'task' || sharedStep.kind === 'loading' ? sharedStep
+  const nextStep: Extract<NextStep, { kind: 'loading' | 'task' }> = sharedStep.kind === 'task' || sharedStep.kind === 'loading' ? sharedStep
     : nextCopy ? { kind: 'task', minutes: null, ...nextCopy } : { kind: 'loading' }
 
   const quickTiles = useMemo(() => quickStartTiles({
@@ -348,11 +346,12 @@ export default function PracticeScreen() {
 
   const mock = orderedBlueprints.find(b => b.slug === selectedExam)
     ?? focusBlueprint ?? orderedBlueprints[0] ?? null
+  // The ticket already is that step: no row repeating it.
+  const stepIsTicket = nextStep.kind === 'task' && !!mock && nextStep.route.split('?')[0] === `/practice/exam/${mock.slug}`
   const mocksSection = (
     <View testID="practice-mocks">
       <SectionHeader
         title="Mock exams"
-        subtitle="Timed, full-length practice"
         actionLabel={blueprints.status === 'ready' && blueprints.data.length > 0 ? 'See all' : undefined}
         onAction={() => go('/practice/exam')}
       />
@@ -362,7 +361,7 @@ export default function PracticeScreen() {
         <ErrorState title="Couldn't load mock exams" onRetry={() => setBlueprintsTry(n => n + 1)} />
       ) : !mock ? (
         <EmptyState
-          icon={<Lineicons icon={FileQuestionOutlined} size={24} color={t.textSecondary} />}
+          icon={<AppIcon name="mock" size={28} />}
           title="No mock exams yet"
           body="Mock exams appear here once they are published for your exams."
         />
@@ -373,7 +372,7 @@ export default function PracticeScreen() {
             selected={mock.slug}
             onSelect={setSelectedExam}
           />
-          <MockCard
+          <ExamTicket
             acronym={mock.acronym}
             name={mock.name}
             items={mock.items}
@@ -388,14 +387,14 @@ export default function PracticeScreen() {
 
   const subjectsSection = (
     <View testID="practice-subjects">
-      <SectionHeader title="Subjects" subtitle="Drill topic by topic" />
+      <SectionHeader title="Subjects" />
       {!loaded || readiness.status === 'loading' ? (
         <SkeletonRows label="Loading subjects" />
       ) : readiness.status === 'error' ? (
         <ErrorState title="Couldn't load your subjects" onRetry={() => setReadinessTry(n => n + 1)} />
       ) : subjectRows.length === 0 ? (
         <EmptyState
-          icon={<Lineicons icon={Books2Outlined} size={24} color={t.textSecondary} />}
+          icon={<AppIcon name="subjects" size={28} />}
           title="No subjects on this device yet"
           body="Choose an exam in Explore and its subjects download here for offline practice."
           actionLabel="Choose an exam"
@@ -410,7 +409,7 @@ export default function PracticeScreen() {
               // P4: icon tile · title over a thin 4pt mastery bar · tabular percent.
               <InsetRow
                 key={s.id}
-                icon={Book1Outlined}
+                icon={subjectIcon(s.name)}
                 title={s.name}
                 subtitle={topics}
                 accessibilityLabel={`${s.name}, ${topics}, ${s.pct == null ? 'not practised yet' : `ready ${s.pct}%`}`}
@@ -434,7 +433,7 @@ export default function PracticeScreen() {
       <SectionHeader title="Your decks" actionLabel="New deck" onAction={() => setDeckOpen(true)} />
       {decks.length === 0 ? (
         <Text style={[iosTextStyle('footnote', t.textSecondary), { paddingVertical: spacing.sm }]} maxFontSizeMultiplier={1.8}>
-          Bundle topics into a deck to review them together. Tap New deck to make one.
+          Group topics to review together.
         </Text>
       ) : (
         <RowGroup>
@@ -462,17 +461,17 @@ export default function PracticeScreen() {
       <RowGroup>
         {showEstimator ? (
           <InsetRow
-            icon={Calculator1Outlined}
+            icon="calculator"
             title="Estimated Admission Score"
             subtitle="An estimate based on historical cutoffs"
             onPress={() => go('/estimator')}
           />
         ) : null}
-        <InsetRow icon={Notebook1Outlined} title="Notes" subtitle="Your study notes and reminders" onPress={() => go('/notes')} />
+        <InsetRow icon="notebook" title="Notes" onPress={() => go('/notes')} />
         <InsetRow
-          icon={ClipboardOutlined}
+          icon="requirements"
           title="Requirements"
-          subtitle="Documents for your focus exams and scholarships"
+          subtitle="Documents for your exams and scholarships"
           onPress={() => go('/requirements')}
         />
       </RowGroup>
@@ -492,15 +491,15 @@ export default function PracticeScreen() {
         ]
       }}
     >
-      <Lineicons icon={Search1Outlined} size={22} color={t.textSecondary} />
+      <View {...decorative}><AppIcon name="search" size={24} color={t.textSecondary} /></View>
     </Pressable>
   )
 
   const primary = (
     <View style={{ gap: spacing.xxl }}>
-      <NextStepCard step={nextStep} onRetry={() => void refreshPlan()} />
-      <QuickStartRow tiles={quickTiles} onPress={openQuickTile} />
       {mocksSection}
+      {stepIsTicket ? null : <NextStepRow step={nextStep} />}
+      <QuickStartRow tiles={quickTiles} onPress={openQuickTile} />
       {subjectsSection}
     </View>
   )
@@ -521,7 +520,6 @@ export default function PracticeScreen() {
         header={(
           <TabHeader
             title="Practice"
-            subtitle="Mocks, drills and review"
             actions={(
               <>
                 {searchButton}

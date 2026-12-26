@@ -1,18 +1,15 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import { View, RefreshControl, Platform } from 'react-native'
-import Logo from '../../assets/images/logo.svg'
+import { View, RefreshControl } from 'react-native'
 import { Screen } from '../../components/ui/Screen'
 import { TwoColumn } from '../../components/ui/TwoColumn'
 import { WebRefreshButton } from '../../components/ui/WebRefreshButton'
 import { UpdatedAgo } from '../../components/ui/UpdatedAgo'
-import { decorative } from '../../components/ui/a11y'
 import { Text } from '../../components/ui/Text'
 import { TodayHeader } from '../../components/home/TodayHeader'
 import { RemindersSheet } from '../../components/home/RemindersSheet'
 import { NextStepCard } from '../../components/home/NextStepCard'
 import { TodaysPlanFold } from '../../components/home/TodaysPlanFold'
-import { FocusExamsFold } from '../../components/home/FocusExamsFold'
-import { ExamCountdowns } from '../../components/home/ExamCountdowns'
+import { TodayTiles } from '../../components/home/TodayTiles'
 import { NewsAndDates } from '../../components/home/NewsAndDates'
 import { ScholarshipProfilePrompt } from '../../components/home/ScholarshipProfilePrompt'
 import { spacing } from '../../theme/tokens'
@@ -27,8 +24,6 @@ import { cancelCountdownNotifications } from '../../services/notifications'
 import { useNextStep } from '../../hooks/useNextStep'
 import { useDb } from '../../hooks/useDb'
 import { useRefresh } from '../../hooks/useRefresh'
-import { pickCountdowns } from '../../utils/todayNextStep'
-import { isSchoolFocusSlug } from '../../utils/focusSlug'
 import { reviewContentSlugs } from '../../services/practiceSignals'
 import { invalidate } from '../../services/queryCache'
 import { admissionsUpdates as admissionsUpdatesTable } from '../../db/schema'
@@ -38,10 +33,10 @@ type LoadStatus = 'loading' | 'ready' | 'error'
 
 /**
  * Today (direction C "One Next Step", in the iOS language since P4). Answers
- * "what should I do now?" before anything else. The order is fixed by the
- * owner (2026-10-13): the One Next Step card (the screen's only primary
- * action), the exam countdown tiles, today's plan, then what's coming up.
- * Your exams and the scholarship prompt follow. On expanded widths the
+ * "what should I do now?" before anything else, as a calm bento in the
+ * owner's order (2026-10-13): one wide next-step tile (the screen's only
+ * primary action), a small tile per focus exam and the streak, today's plan,
+ * then a short "Coming up" and the scholarship prompt. On expanded widths the
  * first three sit in the main column and the rest beside them.
  *
  * Owned elsewhere now: readiness → Progress, scholarships and quick links →
@@ -150,14 +145,6 @@ export default function TodayScreen() {
     }
   }, [focusedListings, stats.loading, stats.error, scheduleReminders])
 
-  // Every dated focused exam gets a tile (none hidden behind a cap).
-  const countdownTiles = useMemo(
-    () => pickCountdowns(focusedListings.filter(l => l.type === 'exam' && !isSchoolFocusSlug(l.slug)), Date.now()),
-    [focusedListings],
-  )
-
-  const isDesktopWeb = Platform.OS === 'web' && bp === 'expanded'
-
   return (
     <Screen
       tabBarInset
@@ -174,7 +161,6 @@ export default function TodayScreen() {
     >
       <TodayHeader
         fullName={fullName}
-        streakDays={streakDays}
         remindersOn={remindersOn}
         onOpenReminders={() => setRemindersOpen(true)}
         refreshControl={<WebRefreshButton onRefresh={onRefresh} refreshing={refreshing} iconOnly={bp === 'compact'} />}
@@ -185,7 +171,21 @@ export default function TodayScreen() {
         primary={
           <View style={{ gap: spacing.xxl }}>
             <NextStepCard step={nextStep} onRetry={() => void refreshPlan()} />
-            <ExamCountdowns tiles={countdownTiles} />
+            <TodayTiles
+              focusedListings={focusedListings}
+              examListings={catalog.examListings}
+              blueprintSlugs={catalog.blueprintSlugs}
+              reviewSlugs={reviewSlugs ?? undefined}
+              availabilityKnown={catalog.loaded && reviewSlugs !== null}
+              blueprintInfo={catalog.blueprintInfo}
+              listingMockBest={catalog.listingMockBest}
+              listingAccuracy={listingAccuracy}
+              streakDays={streakDays}
+              onAddListing={addListing}
+              loading={!!stats.loading}
+              error={!!stats.error || !!catalog.error}
+              onRetry={retryExams}
+            />
             {studyPlan.loading ? null : (
               <TodaysPlanFold
                 items={studyPlan.items}
@@ -206,33 +206,13 @@ export default function TodayScreen() {
               admissionsStatus={admissionsStatus}
               onRetry={reloadAdmissions}
             />
-            <FocusExamsFold
-              focusedListings={focusedListings}
-              examListings={catalog.examListings}
-              blueprintSlugs={catalog.blueprintSlugs}
-              reviewSlugs={reviewSlugs ?? undefined}
-              availabilityKnown={catalog.loaded && reviewSlugs !== null}
-              blueprintInfo={catalog.blueprintInfo}
-              listingMockBest={catalog.listingMockBest}
-              listingAccuracy={listingAccuracy}
-              onAddListing={addListing}
-              loading={!!stats.loading}
-              error={!!stats.error || !!catalog.error}
-              onRetry={retryExams}
-            />
             {/* Last, and quiet: what the short onboarding no longer asks (P4). */}
             <ScholarshipProfilePrompt />
           </View>
         }
       />
 
-      {/* Sign-off: the brand lives here (and in the desktop sidebar), not as a header tile. */}
       <View style={{ alignItems: 'center', gap: spacing.sm, paddingTop: spacing.xxxl, paddingBottom: spacing.lg }}>
-        {isDesktopWeb ? null : (
-          <View {...decorative} style={{ opacity: 0.9 }}>
-            <Logo width={28} height={28} viewBox="0 0 512 512" />
-          </View>
-        )}
         <Text role="footnote" color={t.textSecondary} style={{ textAlign: 'center' }}>
           Para sa mga Iskolar ng Bayan
         </Text>
