@@ -1,6 +1,6 @@
 import { Platform, Pressable, View } from 'react-native'
 import { router } from 'expo-router'
-import { Bell1Outlined, Bell1Solid } from '@lineiconshq/free-icons'
+import { Bell1Outlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { layout, spacing } from '../../theme/tokens'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
@@ -38,7 +38,6 @@ const { visual: VISUAL, hit: HIT } = layout.headerButton
 
 interface Props {
   fullName: string
-  streakDays: number
   remindersOn: boolean
   onOpenReminders: () => void
   /** Web-only refresh control (renders nothing on native). */
@@ -58,7 +57,7 @@ interface Props {
  * The greeting is one accessible header ("Good morning, Ana"), never
  * truncated. Once it scrolls away the glass band reads "Today".
  */
-export function TodayHeader({ fullName, streakDays, remindersOn, onOpenReminders, refreshControl }: Props) {
+export function TodayHeader({ fullName, remindersOn, onOpenReminders, refreshControl }: Props) {
   const { theme: t } = useTheme()
   const compact = useBreakpoint() === 'compact'
   const firstName = fullName.trim().split(/\s+/)[0] || 'Student'
@@ -83,7 +82,8 @@ export function TodayHeader({ fullName, streakDays, remindersOn, onOpenReminders
           {refreshControl}
           {Platform.OS === 'web' ? null : ( // a browser cannot send them (utils/remindersSupported)
             <GlassIconButton
-              icon={remindersOn ? Bell1Solid : Bell1Outlined}
+              // On: the filled two-tone bell. Off: an outline.
+              icon={remindersOn ? 'bell' : Bell1Outlined}
               onPress={onOpenReminders}
               accessibilityLabel="Study reminders"
               accessibilityHint="Opens the study reminder settings"
@@ -125,9 +125,6 @@ export function TodayHeader({ fullName, streakDays, remindersOn, onOpenReminders
             </Text>
           </Text>
         </View>
-        {streakDays > 0 ? (
-          <Text role="subheadline" color={t.textSecondary}>{`${streakDays}-day streak`}</Text>
-        ) : null}
       </View>
     </LargeTitleHeader>
   )

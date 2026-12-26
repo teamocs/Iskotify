@@ -1,7 +1,5 @@
-import { useMemo } from 'react'
 import { View } from 'react-native'
 import { router } from 'expo-router'
-import { Megaphone1Outlined } from '@lineiconshq/free-icons'
 import { useTheme } from '../../theme/ThemeContext'
 import { layout, radius, spacing } from '../../theme/tokens'
 import { InsetGroup, InsetRow, IconTile } from '../ui/InsetGroup'
@@ -10,6 +8,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { ErrorState } from '../ui/ErrorState'
 import { Text } from '../ui/Text'
 import { TodaySectionHeader } from './TodaySectionHeader'
+import { useNow } from './useNow'
 import {
   buildNewsAndDatesFeed, entryDaysAway, type FocusedListingLike, type NoteReminderLike, type MergedFeedEntry,
 } from '../../utils/newsAndDatesFeed'
@@ -68,18 +67,17 @@ function DateTile({ date, local }: { date: number; local: boolean }) {
 }
 
 /**
- * "Coming up": the next few deadlines, dates and admissions news, soonest
- * first, on one inset group. A dated row leads with a calendar date tile and
- * ends with a calm relative time ("In 8 days"; warningStrong only within two
- * weeks). Every row names its official source host when the data has one.
+ * "Coming up": the next few deadlines and dates, soonest first, then at most
+ * one undated update by its title alone. Exam dates are not repeated here:
+ * they have their own tiles. A dated row leads with a calendar date tile, ends
+ * with a calm relative time ("In 8 days"; warningStrong only within two weeks)
+ * and names its official source host when the data has one.
  */
 export function NewsAndDates({ focusedListings, noteReminders, admissionItems, hasAnyFocus, admissionsStatus, onRetry }: Props) {
   const { theme: t } = useTheme()
-
-  const feed = useMemo(
-    () => buildNewsAndDatesFeed({ focusedListings, noteReminders, admissionItems, now: Date.now(), limit: COMING_UP_LIMIT }),
-    [focusedListings, noteReminders, admissionItems],
-  )
+  const feed = buildNewsAndDatesFeed({
+    focusedListings, noteReminders, admissionItems, now: useNow(), limit: COMING_UP_LIMIT, examsOnTiles: true,
+  })
 
   function onPressEntry(item: MergedFeedEntry) {
     if (item.kind === 'reminder') {
@@ -101,19 +99,18 @@ export function NewsAndDates({ focusedListings, noteReminders, admissionItems, h
     )
   } else {
     for (const item of feed) {
-      const source = item.sourceHost ? `Source: ${item.sourceHost}` : null
       if (item.date == null) {
         rows.push(
           <InsetRow
             key={item.key}
             title={item.title}
-            subtitle={[item.label, source].filter(Boolean).join(' · ')}
-            leading={<IconTile icon={Megaphone1Outlined} tone="neutral" />}
+            leading={<IconTile icon="news" tone="neutral" />}
             onPress={() => onPressEntry(item)}
           />,
         )
         continue
       }
+      const source = item.sourceHost ? `Source: ${item.sourceHost}` : null
       const local = item.kind === 'reminder'
       const days = entryDaysAway({ kind: item.kind, date: item.date })
       const when = relativeDay(days)
@@ -139,9 +136,7 @@ export function NewsAndDates({ focusedListings, noteReminders, admissionItems, h
         <EmptyState
           key="empty"
           title="Nothing coming up yet"
-          body={hasAnyFocus
-            ? 'No dates or news for your exams right now. Check back soon.'
-            : 'Add exams or scholarships to your focus to track their dates here.'}
+          body={hasAnyFocus ? undefined : 'Add exams or scholarships to your focus to track their dates here.'}
         />,
       )
     }

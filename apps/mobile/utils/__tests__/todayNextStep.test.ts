@@ -53,6 +53,7 @@ describe('planItemCopy', () => {
       detail: '10 questions · your weakest area',
       route: '/practice/t-alg',
       actionLabel: 'Start practice',
+      icon: 'drill',
     })
   })
 
@@ -128,7 +129,7 @@ describe('pickNextStep', () => {
       const step = pickNextStep({ ...base, loading: true, items: [item()], resume })
       expect(step).toEqual({
         kind: 'task', minutes: null, title: 'Finish your UPCAT mock',
-        detail: '12 of 40 answered. The clock is still running.', route: '/practice/exam/upcat?resume=1', actionLabel: 'Resume mock',
+        detail: '12 of 40 answered. The clock is still running.', route: '/practice/exam/upcat?resume=1', actionLabel: 'Resume mock', icon: 'mock',
       })
     })
 

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { router } from 'expo-router'
-import { GraduationCap1Outlined } from '@lineiconshq/free-icons'
 import { useDb } from '../../hooks/useDb'
 import { useTheme } from '../../theme/ThemeContext'
 import { radius, spacing } from '../../theme/tokens'
@@ -53,7 +52,7 @@ export function ScholarshipProfilePrompt() {
       style={{ backgroundColor: t.surface, borderRadius: radius.group, borderCurve: 'continuous', padding: spacing.lg }}
     >
       <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' }}>
-        <IconTile icon={GraduationCap1Outlined} />
+        <IconTile icon="scholarship" />
         <View style={{ flex: 1, minWidth: 0, gap: spacing.xs }}>
           <Text role="headline" {...heading(2)}>
             Complete your scholarship profile

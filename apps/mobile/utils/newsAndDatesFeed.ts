@@ -1,14 +1,10 @@
-// Pure helper for Home's merged "News & Dates" section (NewsAndDates) — replaces
-// the old separate "News & Events" + "Upcoming Dates" sections with one feed.
-// No React, no DB — fully unit-testable.
+// Pure helper for Today's "Coming up" (NewsAndDates). No React, no DB.
 //
-// Design decision (documented since "date-sorted merge" is ambiguous across two
-// axes — future deadlines vs. past-reported news): the three DATED sources
-// (focused-listing dates, note reminders, future admissions events) are
-// time-sensitive/actionable, so they always lead, soonest-first. General news
-// rows (admissions updates with no actionable future date) fill any remaining
-// slots, ranked by severity then recency — same ordering the old "News & Events"
-// shortlist used. The merged list is capped to `limit` (default 5).
+// Dated entries (focused-listing dates, note reminders, future admissions
+// events) lead, soonest first. At most ONE undated admissions update follows,
+// the most severe and recent, by its title only. An update whose event date
+// has passed is never included: installed apps keep rows that were deleted on
+// the server, so this filter is what keeps old news off Today.
 
 import { upcomingEvents, sortBySeverityThenDate } from './admissionsFeed'
 import type { FeedItem } from './admissionsFeed'
@@ -21,7 +17,7 @@ export interface MergedFeedEntry {
   key: string
   kind: FeedEntryKind
   title: string
-  /** 'Exam' | 'Deadline' | 'Reminder' | 'Event' for dated entries; the news body for 'news'. */
+  /** 'Exam' | 'Deadline' | 'Reminder' | 'Event' for dated entries; 'News' for an undated update. */
   label: string
   /** Epoch ms for dated entries; null for 'news' (no actionable date). */
   date: number | null
@@ -60,6 +56,16 @@ export interface BuildNewsAndDatesFeedOpts {
   /** Day-boundary offset (ms) — defaults to the device's; tests pin +8h. */
   offsetMs?: number
   limit?: number
+  /** Exam dates already show as countdown tiles: list an exam's application deadline instead. */
+  examsOnTiles?: boolean
+}
+
+/** Undated updates on Today; Explore has the full news. */
+const MAX_NEWS = 1
+
+/** The update is about a day before today. ISO dates compare as text. */
+function isOver(item: FeedItem, todayISO: string): boolean {
+  return !!item.eventDate && item.eventDate.slice(0, 10) < todayISO
 }
 
 export function buildNewsAndDatesFeed(opts: BuildNewsAndDatesFeedOpts): MergedFeedEntry[] {
@@ -74,12 +80,14 @@ export function buildNewsAndDatesFeed(opts: BuildNewsAndDatesFeedOpts): MergedFe
 
   const listingEntries: MergedFeedEntry[] = opts.focusedListings
     .map(l => {
-      const date = l.type === 'exam' ? (l.examDate ?? l.deadline) : (l.deadline ?? l.examDate)
+      const isExam = l.type === 'exam'
+      const examDate = isExam && opts.examsOnTiles ? null : l.examDate
+      const date = isExam ? (examDate ?? l.deadline) : (l.deadline ?? l.examDate)
       return {
         key: `listing-${l.slug}`,
         kind: 'listing' as const,
         title: l.title,
-        label: l.type === 'exam' ? 'Exam' : 'Deadline',
+        label: isExam && examDate != null ? 'Exam' : 'Deadline',
         date,
         slug: l.slug,
         sourceHost: firstSourceHost(l.sourceUrl ?? null) ?? undefined,
@@ -121,23 +129,24 @@ export function buildNewsAndDatesFeed(opts: BuildNewsAndDatesFeedOpts): MergedFe
       }
     })
     // Don't double-count an admissions event that lands on the same date as an
-    // already-tracked listing date (mirrors the old Upcoming Dates de-dupe).
-    .filter(a => !listingEntries.some(l => l.date === a.date))
+    // already-tracked listing date, here or on a countdown tile.
+    .filter(a => !listingEntries.some(l => l.date === a.date)
+      && !(opts.examsOnTiles && opts.focusedListings.some(l => l.type === 'exam' && l.examDate === a.date)))
 
   const dated = [...listingEntries, ...reminderEntries, ...admissionEntries]
     .filter(isStillAhead)
     .sort((a, b) => (a.date ?? 0) - (b.date ?? 0))
 
-  // News rows: every admissions item not already surfaced as a dated event above,
-  // ranked severity-then-recency (same as the old "News & Events" shortlist).
+  // News: what is left once dated events and anything already over are out.
   const usedAdmissionIds = new Set(futureEvents.map(e => e.id))
   const newsEntries: MergedFeedEntry[] = sortBySeverityThenDate(opts.admissionItems)
-    .filter(item => !usedAdmissionIds.has(item.id))
+    .filter(item => !usedAdmissionIds.has(item.id) && !isOver(item, nowISO))
+    .slice(0, MAX_NEWS)
     .map(item => ({
       key: `news-${item.id}`,
       kind: 'news' as const,
       title: item.title,
-      label: item.body,
+      label: 'News',
       date: null,
       severity: item.severity,
       slug: item.schoolSlug ?? null,

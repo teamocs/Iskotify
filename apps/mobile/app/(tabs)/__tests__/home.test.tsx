@@ -5,12 +5,12 @@ import HomeScreen from '../index'
 import { aria } from '../../../test-utils/aria'
 import { lightTheme } from '../../../theme/tokens'
 import { eyebrowDate } from '../../../components/home/TodayHeader'
-import { examTileDate } from '../../../components/home/ExamCountdowns'
+import { examTileDate } from '../../../components/home/TodayTiles'
 
 // Redesign M2 (direction C, "One Next Step"), in the iOS language since P4:
 // Today answers "what should I do now?" first. The order is fixed by the
-// owner (2026-10-13): the One Next Step card (the screen's only primary
-// action), the exam countdown tiles, today's plan, then Coming up.
+// owner (2026-10-13): the wide next-step tile (the screen's only primary
+// action), a tile per focus exam and the streak, today's plan, then Coming up.
 // Readiness moved to Progress, scholarships and quick links to Explore, the
 // estimator entry to Practice, and settings into Profile.
 
@@ -257,7 +257,7 @@ describe('Today', () => {
       expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull()
     })
 
-    it('ends with the tagline instead of repeating the logo tile', () => {
+    it('ends with the tagline', () => {
       render(<HomeScreen />)
       expect(screen.getByText('Para sa mga Iskolar ng Bayan')).toBeTruthy()
     })
@@ -326,7 +326,7 @@ describe('Today', () => {
       })
       render(<HomeScreen />)
       const hero = screen.getByTestId('next-step')
-      expect(within(hero).getByRole('header', { name: 'One next step' })).toBeTruthy()
+      expect(within(hero).getByRole('header', { name: 'Next' })).toBeTruthy()
       expect(within(hero).getByText('Practice Algebra')).toBeTruthy()
       expect(within(hero).getByText('About 10 min')).toBeTruthy()
       // The day's progress lives on the plan group's header.
@@ -395,14 +395,21 @@ describe('Today', () => {
       expect(refresh).toHaveBeenCalled()
     })
 
-    it('celebrates a finished plan and says how much is due tomorrow', () => {
+    it('says a finished plan is done, and how much there is tomorrow', () => {
       mockUseStudyPlan.mockReturnValue({
         ...emptyStudyPlan, allDone: true, tomorrowItemCount: 2, items: [planItem({ completedAt: 9 })],
       })
       render(<HomeScreen />)
-      expect(screen.getByText("That's today done. See you tomorrow.")).toBeTruthy()
+      expect(screen.getByRole('header', { name: 'Done for today' })).toBeTruthy()
       expect(screen.queryByText(/Tapos na/)).toBeNull()
-      expect(screen.getByText('Come back tomorrow for 2 more items.')).toBeTruthy()
+      expect(screen.getByText('2 items tomorrow')).toBeTruthy()
+    })
+
+    it('says nothing about tomorrow when nothing is due then', () => {
+      mockUseStudyPlan.mockReturnValue({ ...emptyStudyPlan, allDone: true, items: [planItem({ completedAt: 9 })] })
+      render(<HomeScreen />)
+      expect(screen.getByText('Done for today')).toBeTruthy()
+      expect(within(screen.getByTestId('next-step')).queryByText(/tomorrow/i)).toBeNull()
     })
 
     it('offers extra practice when nothing is due', () => {
@@ -444,11 +451,32 @@ describe('Today', () => {
       const markIncomplete = jest.fn().mockResolvedValue(true)
       mockUseStudyPlan.mockReturnValue({ ...emptyStudyPlan, markComplete, markIncomplete, items: [planItem({ id: 1, completedAt: 5 })] })
       render(<HomeScreen />)
+      fireEvent.press(screen.getByRole('button', { name: "Today's plan, 1 of 1 done" }))
       const box = screen.getByRole('checkbox', { name: 'Practice Algebra' })
       expect(aria(box, 'aria-checked')).toBe(true)
       fireEvent.press(box)
       expect(markIncomplete).toHaveBeenCalledWith(1)
       expect(markComplete).not.toHaveBeenCalled()
+    })
+
+    it('folds a finished plan into one line that opens again', () => {
+      mockUseStudyPlan.mockReturnValue({ ...emptyStudyPlan, items: [planItem({ id: 1, completedAt: 5 })] })
+      render(<HomeScreen />)
+      const fold = () => screen.getByRole('button', { name: "Today's plan, 1 of 1 done" })
+      expect(aria(fold(), 'aria-expanded')).toBe(false)
+      expect(screen.queryByRole('checkbox')).toBeNull()
+      fireEvent.press(fold())
+      expect(aria(fold(), 'aria-expanded')).toBe(true)
+      expect(screen.getByRole('checkbox', { name: 'Practice Algebra' })).toBeTruthy()
+    })
+
+    it('keeps the list open when the last item is ticked here, so it can be taken back', async () => {
+      mockUseStudyPlan.mockReturnValue({ ...emptyStudyPlan, items: [planItem({ id: 1 })] })
+      render(<HomeScreen />)
+      await act(async () => { fireEvent.press(screen.getByRole('checkbox', { name: 'Practice Algebra' })) })
+      mockUseStudyPlan.mockReturnValue({ ...emptyStudyPlan, items: [planItem({ id: 1, completedAt: 5 })] })
+      screen.rerender(<HomeScreen />)
+      expect(aria(screen.getByRole('checkbox', { name: 'Practice Algebra' }), 'aria-checked')).toBe(true)
     })
 
     it('announces politely when a check-off could not be saved', async () => {
@@ -502,7 +530,7 @@ describe('Today', () => {
     })
   })
 
-  // ── Your exams: countdown + focus exams ───────────────────────────────────
+  // ── Tiles: one per focus exam, and the streak ───────────────────────────────────
   describe('exam countdowns', () => {
     const two = [
       { slug: 'acet', priority: 2, title: 'ACET 2027', type: 'exam', examDate: manilaNoonInDays(40), deadline: null },
@@ -512,18 +540,18 @@ describe('Today', () => {
     it('shows a tile per dated focused exam, soonest first, with a tabular day count and its date', () => {
       mockUseHomeStats.mockReturnValue({ ...emptyStats, focusedListings: two })
       render(<HomeScreen />)
-      const tiles = within(screen.getByTestId('exam-countdowns')).getAllByRole('button')
+      const tiles = within(screen.getByTestId('today-tiles')).getAllByTestId(/^exam-tile-/)
       const upcatDate = examTileDate(two[1]!.examDate)
       const acetDate = examTileDate(two[0]!.examDate)
       expect(tiles.map(t => t.props.accessibilityLabel)).toEqual([
         `UPCAT 2027, 10 days to go, ${upcatDate}`,
         `ACET 2027, 40 days to go, ${acetDate}`,
       ])
-      const flat = flatStyle(within(screen.getByTestId('countdown-upcat')).getByText('10'))
+      const flat = flatStyle(within(screen.getByTestId('exam-tile-upcat')).getByText('10'))
       expect(flat.fontVariant).toEqual(['tabular-nums'])
       expect(flat.fontSize).toBe(34)
       // A calm footnote date line on each tile.
-      const date = flatStyle(within(screen.getByTestId('countdown-upcat')).getByText(upcatDate))
+      const date = flatStyle(within(screen.getByTestId('exam-tile-upcat')).getByText(upcatDate))
       expect(date).toMatchObject({ fontSize: 13, color: lightTheme.textSecondary })
     })
 
@@ -537,7 +565,7 @@ describe('Today', () => {
       }))
       mockUseHomeStats.mockReturnValue({ ...emptyStats, focusedListings: six })
       render(<HomeScreen />)
-      expect(within(screen.getByTestId('exam-countdowns')).getAllByRole('button')).toHaveLength(6)
+      expect(within(screen.getByTestId('today-tiles')).getAllByTestId(/^exam-tile-/)).toHaveLength(6)
     })
 
     it('reads "Today" on exam day', () => {
@@ -546,7 +574,7 @@ describe('Today', () => {
         focusedListings: [{ slug: 'upcat', priority: 1, title: 'UPCAT 2027', type: 'exam', examDate: manilaNoonInDays(0), deadline: null }],
       })
       render(<HomeScreen />)
-      const tile = screen.getByTestId('countdown-upcat')
+      const tile = screen.getByTestId('exam-tile-upcat')
       expect(within(tile).getByText('Today')).toBeTruthy()
       expect(tile.props.accessibilityLabel).toMatch(/^UPCAT 2027, today, /)
     })
@@ -555,7 +583,7 @@ describe('Today', () => {
       const { router } = require('expo-router')
       mockUseHomeStats.mockReturnValue({ ...emptyStats, focusedListings: two })
       render(<HomeScreen />)
-      fireEvent.press(screen.getByTestId('countdown-upcat'))
+      fireEvent.press(screen.getByTestId('exam-tile-upcat'))
       expect(router.push).toHaveBeenCalledWith('/listings/upcat')
     })
 
@@ -567,44 +595,67 @@ describe('Today', () => {
       expect(text).not.toMatch(/on pace|to catch up|behind/i)
     })
 
-    it('shows no tiles without a dated exam', () => {
+    it('shows the acronym when the exam has one, and speaks the full title too', () => {
+      mockUseHomeStats.mockReturnValue({ ...emptyStats, focusedListings: [{ ...two[1]!, title: 'University of the Philippines College Admission Test' }] })
+      mockUseHomeCatalog.mockReturnValue({ ...emptyCatalog, blueprintInfo: new Map([['upcat', { acronym: 'UPCAT', name: 'x' }]]) })
       render(<HomeScreen />)
-      expect(screen.queryByTestId('exam-countdowns')).toBeNull()
+      const tile = screen.getByTestId('exam-tile-upcat')
+      expect(within(tile).getByText('UPCAT')).toBeTruthy()
+      expect(tile.props.accessibilityLabel).toMatch(/^UPCAT, University of the Philippines College Admission Test, 10 days to go, /)
+    })
+
+    it('counts no days for an exam that is over', () => {
+      mockUseHomeStats.mockReturnValue({ ...emptyStats, focusedListings: [{ ...two[1]!, examDate: manilaNoonInDays(-1) }], listingAccuracy: { upcat: 64 } })
+      render(<HomeScreen />)
+      expect(screen.getByRole('button', { name: 'UPCAT 2027, practice accuracy 64%' })).toBeTruthy()
+    })
+  })
+
+  describe('streak tile', () => {
+    it('shows the streak beside the exams, once', () => {
+      mockUseHomeStats.mockReturnValue({ ...emptyStats, streakDays: 4 })
+      render(<HomeScreen />)
+      const tile = within(screen.getByTestId('today-tiles')).getByLabelText('4-day streak')
+      expect(within(tile).getByText('4')).toBeTruthy()
+      expect(screen.getAllByText(/streak/i)).toHaveLength(1)
+    })
+
+    it('is not there before there is one', () => {
+      render(<HomeScreen />)
+      expect(screen.queryByTestId('streak-tile')).toBeNull()
     })
   })
 
   describe('your exams', () => {
-    it('has an "All exams" link to Explore', () => {
+    it('the picker leads to every exam in Explore', () => {
       const { router } = require('expo-router')
       render(<HomeScreen />)
-      expect(screen.getByRole('header', { name: 'Your exams' })).toBeTruthy()
-      fireEvent.press(screen.getByRole('button', { name: 'All exams' }))
+      fireEvent.press(screen.getByRole('button', { name: 'Add an exam' }))
+      fireEvent.press(screen.getByRole('button', { name: 'See all exams' }))
       expect(router.push).toHaveBeenCalledWith('/(tabs)/explore')
     })
 
-    it('suggests the default exams when nothing is focused, plus one "Add an exam" row', () => {
+    it('with nothing in focus, one "Add an exam" opens the picker, exams with a mock first', () => {
+      const { router } = require('expo-router')
       mockUseHomeCatalog.mockReturnValue({
         ...emptyCatalog,
-        examListings: [
-          { slug: 'upcat', title: 'UPCAT', examDate: null },
-          { slug: 'acet', title: 'ACET', examDate: null },
-          { slug: 'dcat-dlsu', title: 'DCAT', examDate: null },
-        ],
+        blueprintSlugs: ['upcat'],
+        examListings: [{ slug: 'acet', title: 'ACET', examDate: null }, { slug: 'upcat', title: 'UPCAT', examDate: null }],
       })
       render(<HomeScreen />)
-      expect(screen.getByRole('button', { name: 'Add UPCAT to your exams' })).toBeTruthy()
-      expect(screen.getByRole('button', { name: 'Add ACET to your exams' })).toBeTruthy()
-      expect(screen.getByRole('button', { name: 'Add DCAT to your exams' })).toBeTruthy()
       expect(screen.getAllByRole('button', { name: 'Add an exam' })).toHaveLength(1)
-    })
-
-    it('adds a suggested exam when tapped (does not navigate)', () => {
-      const { router } = require('expo-router')
-      mockUseHomeCatalog.mockReturnValue({ ...emptyCatalog, examListings: [{ slug: 'upcat', title: 'UPCAT', examDate: null }] })
-      render(<HomeScreen />)
-      fireEvent.press(screen.getByRole('button', { name: 'Add UPCAT to your exams' }))
+      fireEvent.press(screen.getByRole('button', { name: 'Add an exam' }))
+      const options = screen.getAllByRole('button', { name: /^Add .* to Focus/ })
+      expect(options.map(o => o.props.accessibilityLabel)).toEqual(['Add UPCAT to Focus', 'Add ACET to Focus'])
+      fireEvent.press(options[0]!)
       expect(mockAddListing).toHaveBeenCalledWith('upcat')
       expect(router.push).not.toHaveBeenCalled()
+    })
+
+    it('"Add an exam" stays once there are exams', () => {
+      mockUseHomeStats.mockReturnValue({ ...emptyStats, focusedListings: [focusUpcat] })
+      render(<HomeScreen />)
+      expect(screen.getAllByRole('button', { name: 'Add an exam' })).toHaveLength(1)
     })
 
     const focusUpcat = { slug: 'upcat', priority: 1, title: 'UPCAT 2026', type: 'exam', examDate: null, deadline: null }
@@ -644,7 +695,8 @@ describe('Today', () => {
       mockUseHomeCatalog.mockReturnValue({ ...emptyCatalog, blueprintSlugs: ['upcat', 'acet', 'ustet'] })
       render(<HomeScreen />)
       await act(async () => {})
-      expect(screen.getByText('No score yet · Practice coming soon')).toBeTruthy()
+      expect(screen.getByText('No score yet')).toBeTruthy()
+      expect(screen.getByText('Practice coming soon')).toBeTruthy()
       fireEvent.press(screen.getByRole('button', { name: 'Random Exam, no score yet, practice coming soon' }))
       expect(router.push).toHaveBeenCalledWith('/listings/random-exam')
     })
@@ -698,7 +750,7 @@ describe('Today', () => {
       expect(router.push).not.toHaveBeenCalled()
     })
 
-    it('says the row is checking availability while its route waits on it', () => {
+    it('says the tile is checking availability while its route waits on it', () => {
       mockUseHomeStats.mockReturnValue({ ...emptyStats, focusedListings: [{ ...focusUpcat, slug: 'acet', title: 'ACET 2026' }] })
       mockUseHomeCatalog.mockReturnValue({ ...emptyCatalog, loaded: false })
       render(<HomeScreen />)
@@ -718,7 +770,7 @@ describe('Today', () => {
       mockUseHomeStats.mockReturnValue({ ...emptyStats, focusedListings: [{ ...focusUpcat, slug: 'random-exam', title: 'Random Exam' }] })
       mockUseHomeCatalog.mockReturnValue({ ...emptyCatalog, blueprintSlugs: ['upcat'] })
       render(<HomeScreen />)
-      await waitFor(() => expect(screen.getByText('No score yet · Practice coming soon')).toBeTruthy(), { timeout: 10_000 })
+      await waitFor(() => expect(screen.getByText('Practice coming soon')).toBeTruthy(), { timeout: 10_000 })
       // A new exam joins focus; its review content is still loading.
       mockReviewContentSlugs.mockReturnValue(new Promise(() => {}))
       mockUseHomeStats.mockReturnValue({
@@ -806,10 +858,10 @@ describe('Today', () => {
       expect(await screen.findByText('Nothing coming up yet')).toBeTruthy()
     })
 
-    it('shows a focused exam date with its day count', async () => {
+    it('shows a focused deadline with its day count', async () => {
       mockUseHomeStats.mockReturnValue({
         ...emptyStats,
-        focusedListings: [{ slug: 'upcat-2026', priority: 1, title: 'UPCAT 2026', type: 'exam', examDate: manilaNoonInDays(10), deadline: null }],
+        focusedListings: [{ slug: 'dost', priority: 1, title: 'DOST-SEI', type: 'scholarship', examDate: null, deadline: manilaNoonInDays(10) }],
       })
       render(<HomeScreen />)
       // Within two weeks: warningStrong (calm, not danger).
@@ -821,7 +873,7 @@ describe('Today', () => {
     it('a date further out reads in textSecondary', async () => {
       mockUseHomeStats.mockReturnValue({
         ...emptyStats,
-        focusedListings: [{ slug: 'upcat-2026', priority: 1, title: 'UPCAT 2026', type: 'exam', examDate: manilaNoonInDays(30), deadline: null }],
+        focusedListings: [{ slug: 'dost', priority: 1, title: 'DOST-SEI', type: 'scholarship', examDate: null, deadline: manilaNoonInDays(30) }],
       })
       render(<HomeScreen />)
       expect(flatStyle(await screen.findByText('In 30 days')).color).toBe(lightTheme.textSecondary)
@@ -855,6 +907,55 @@ describe('Today', () => {
       expect(await screen.findByText('DOST SEI Application Deadline')).toBeTruthy()
     })
 
+    const update = (o: object) => ({
+      id: 'u', reportDate: '2026-06-01', severity: 'urgent', schoolSlug: null, schoolName: 'UP', title: 'Update', body: 'A long article body.',
+      actionRequired: null, eventDate: null, eventType: null, sources: '[]', verified: false, remoteUpdatedAt: null, ...o,
+    })
+    const isoInDays = (days: number) => new Date(manilaNoonInDays(days)).toISOString().slice(0, 10)
+
+    // Rows deleted on the server stay on the phone: Today must drop them itself.
+    it('never shows an update whose date has passed', async () => {
+      mockAdmissionsRows.value = [update({ id: 'a', title: 'Yesterday', eventDate: isoInDays(-1) }), update({ id: 'b', title: 'This day', eventDate: isoInDays(0) })]
+      render(<HomeScreen />)
+      expect(await screen.findByText('This day')).toBeTruthy()
+      expect(screen.queryByText('Yesterday')).toBeNull()
+    })
+
+    it('drops an event when the day turns over while the app was away', async () => {
+      const { AppState } = require('react-native')
+      const wake: ((s: string) => void)[] = []
+      // Swapped by hand: restoring a spy would also strip the preset's own mock.
+      const listen = AppState.addEventListener
+      AppState.addEventListener = (_: string, cb: (s: string) => void) => { wake.push(cb); return { remove: jest.fn() } }
+      mockAdmissionsRows.value = [update({ title: 'This day', eventDate: isoInDays(0) })]
+      render(<HomeScreen />)
+      expect(await screen.findByText('This day')).toBeTruthy()
+      const tomorrow = Date.now() + DAY
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(tomorrow)
+      await act(async () => { wake.forEach(cb => cb('active')) })
+      expect(screen.queryByText('This day')).toBeNull()
+      clock.mockRestore()
+      AppState.addEventListener = listen
+    })
+
+    it('shows one undated update at most, by its title alone', async () => {
+      mockAdmissionsRows.value = [update({ id: 'a', title: 'First' }), update({ id: 'b', title: 'Second', severity: 'info' })]
+      render(<HomeScreen />)
+      expect(await screen.findByRole('button', { name: 'First' })).toBeTruthy()
+      expect(screen.queryByText('Second')).toBeNull()
+      expect(screen.queryByText(/article body/)).toBeNull()
+    })
+
+    it('does not repeat an exam that has a countdown tile', async () => {
+      mockUseHomeStats.mockReturnValue({
+        ...emptyStats,
+        focusedListings: [{ slug: 'upcat', priority: 1, title: 'UPCAT 2027', type: 'exam', examDate: manilaNoonInDays(20), deadline: null }],
+      })
+      render(<HomeScreen />)
+      expect(await screen.findByText('Nothing coming up yet')).toBeTruthy()
+      expect(within(screen.getByTestId('coming-up')).queryByText('UPCAT 2027')).toBeNull()
+    })
+
     it('shows at most three entries', async () => {
       mockUseHomeStats.mockReturnValue({
         ...emptyStats,
@@ -881,7 +982,7 @@ describe('Today', () => {
 
   // ── Structure ─────────────────────────────────────────────────────────────
   describe('structure', () => {
-    it('keeps the owner order: Next Step, countdowns, plan, then Coming up', () => {
+    it('keeps the owner order: next step, tiles, plan, then Coming up', () => {
       // Real data everywhere, so no EmptyState titles (also headers) render.
       mockUseStudyPlan.mockReturnValue({ ...emptyStudyPlan, items: [planItem()] })
       mockUseHomeStats.mockReturnValue({
@@ -891,13 +992,12 @@ describe('Today', () => {
       render(<HomeScreen />)
       const texts = allText()
       const idx = (label: string) => texts.indexOf(label)
-      expect(idx('One next step')).toBeGreaterThanOrEqual(0)
+      expect(idx('Next')).toBeGreaterThanOrEqual(0)
       // The countdown tile's day count comes next ("20").
-      expect(idx('20')).toBeGreaterThan(idx('One next step'))
+      expect(idx('20')).toBeGreaterThan(idx('Next'))
       expect(idx("Today's plan")).toBeGreaterThan(idx('20'))
       expect(idx('Coming up')).toBeGreaterThan(idx("Today's plan"))
-      expect(idx('Your exams')).toBeGreaterThan(idx('Coming up'))
-      // Greeting + the next step + three section headings, nothing more.
+      // Greeting, next step, plan, Coming up and its empty state, nothing more.
       expect(screen.getAllByRole('header').length).toBeLessThanOrEqual(5)
     })
 
@@ -921,7 +1021,7 @@ describe('Today', () => {
       expect(text).not.toMatch(/\bbehind\b/i)
       expect(text).not.toMatch(/only \d+ .*left/i)
       expect(text).not.toMatch(/Tapos na/)
-      expect(text).toMatch(/That's today done\. See you tomorrow\./)
+      expect(text).toMatch(/Done for today/)
     })
 
     it('renders no emoji anywhere', async () => {
@@ -932,13 +1032,14 @@ describe('Today', () => {
       expect(allText().join(' ')).not.toMatch(/\p{Extended_Pictographic}/u)
     })
 
-    it('puts the plan and the exams side by side on desktop', () => {
+    it('puts the day and Coming up side by side on desktop', () => {
       mockBp.value = 'expanded'
       render(<HomeScreen />)
       const row = screen.getByTestId('two-column')
       expect(row.props.style).toMatchObject({ flexDirection: 'row' })
       expect(within(row).getByTestId('next-step')).toBeTruthy()
-      expect(within(row).getByRole('header', { name: 'Your exams' })).toBeTruthy()
+      expect(within(row).getByTestId('today-tiles')).toBeTruthy()
+      expect(within(row).getByTestId('coming-up')).toBeTruthy()
     })
 
     it('stacks everything in one column on a phone', () => {
